@@ -35,6 +35,7 @@ longer adds up. A minimal example for two accounts:
 | `terminal.backend` | `chromeos`, `gnome`, `kitty`, `iterm2`, `macos-terminal`, `wt`, `none` |
 | `shell.*` · `tmux.keybindings` · `tile.*` | the wrappers and aliases `init --shell` generates, the three keys of the `.tmux.conf` block, the window layout rules |
 | `bot.*` · `recap.*` · `night.*` · `guard.*` | one-way Telegram, the evening diary, the night queue, the quota guard: all off or empty until you turn them on |
+| `quota.server` | the quota read from the server as claude.ai shows it, with each account's access token sent only to `api.anthropic.com` (`false`; `supervisor quota server on` turns it on). Off, `.credentials.json` is never opened and the numbers come from the statusline |
 | `language` | `it` or `en` |
 
 The full list with defaults: [`supervisor/config.example.json`](../supervisor/config.example.json).

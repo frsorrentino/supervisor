@@ -51,7 +51,11 @@ supervisor offload ~/film --recipe render   # the exact commit, the declared ass
   runs) writes one snapshot per host. `sessions` shows the other hosts'
   sessions as `HOST:name` and one line per host with load, RAM, disk and the
   heavy job's progress; `quota` merges the readings of every host and says
-  where the freshest came from. An unreachable host is a line with the age of
+  where the freshest came from. With the quota from the server on, `hosts poll`
+  also asks a `windows-native` host's helper, at most every 3 minutes, for the
+  quota read from the server with that machine's own tokens (`usage`, never
+  part of the status): a fresh one beats any statusline file. Update the helper
+  first (`supervisor host update win`). An unreachable host is a line with the age of
   its last good read, never a hang.
 - **A whole session elsewhere.** `launch <dir> --host win` starts a Claude
   session on a `windows-native` host with the `sessions` role, with Remote

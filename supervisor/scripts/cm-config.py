@@ -152,7 +152,10 @@ DEFAULTS = {
     # lanciata con --resume/--continue senza finestra o su un altro host: "new" sceglie una conversazione nuova con un
     # rimando alla vecchia, "needs_you" chiede alla persona, "off" non fa niente; watch_s = attesa del dialogo
     "resume_quota": {"windowless": "new", "watch_s": 10},
-    "quota": {"source": "~/.claude/fable-director", "warn_pct": 85},
+    # server (28/11/2026, supervisor-quota-dal-server-28-11): la quota letta dal server come la mostra claude.ai, col
+    # token d'accesso di ogni account mandato solo ad api.anthropic.com (cm-usage.py). Spento di base: spento,
+    # .credentials.json non si apre; lo accende `supervisor quota server on`
+    "quota": {"source": "~/.claude/fable-director", "warn_pct": 85, "server": False},
     # spento di default (l'utente, 10/09/2026): la master resta l'unico ingresso dal telefono; lo
     # sportello apre sessioni senza progetto, con nome casuale e cartella fissa, e costa un
     # processo sempre acceso

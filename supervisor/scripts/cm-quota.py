@@ -18,6 +18,15 @@ fresco e' peggio dell'ignoranza: si decide con sicurezza sulla cosa sbagliata.
 Per questo l'eta' della lettura sta in tabella accanto al numero, e una
 finestra gia' scaduta viene detta a chiare lettere.
 
+DAL SERVER, SE LA PERSONA LO ACCENDE (28/11/2026, supervisor-quota-dal-server-28-11): dopo un azzeramento manuale dei
+limiti la settimana e' rimasta all'89% con un file fresco, mentre claude.ai e il server dicevano 5%. Con `quota.server`
+acceso (`supervisor quota server on`; spento di base) il numero viene dal server come lo mostra claude.ai, col token
+d'accesso dell'account mandato solo ad api.anthropic.com (cm-usage.py), anche per un account senza sessioni finche' il
+suo token vale (8 ore dall'ultimo rinnovo di Claude Code); una lettura del server di un altro host, dal suo aiutante,
+vale come quella di qui. La statusline resta la riserva: col token scaduto, un 401, il server muto o una risposta in una
+forma inattesa il numero viene dal file, e in tabella c'e' il motivo. --json da' allora `fonte` (server o statusline) e
+`server_errore`; spento, niente cambia, nemmeno i campi.
+
 IL NUMERO INVARIATO (01/11/2026): la statusline riscrive il file solo se il numero cambia. Senza finestra delle 5 ore
 la settimana resta ferma per ore mentre l'account lavora, e l'eta' del file la dava per vecchia. Ogni risposta del
 modello a una sessione interattiva porta alla sua statusline il numero del momento: se il file non cambia, il numero e'
@@ -35,6 +44,7 @@ trascrizioni dell'account: cm-master-usage.week_origins).
 
 Uso: cm-quota.py [--json] [--no-screen]   (--no-screen: non legge gli schermi tmux per la bassa priorita')
      cm-quota.py --master [--json] [--days N] [--notify]   (il consumo della master per origine: cm-master-usage.py)
+     cm-quota.py server [on|off]   (la lettura dal server: senza argomento dice se e' accesa)
 """
 import glob
 import hashlib
@@ -54,6 +64,11 @@ _spec.loader.exec_module(cm)
 CFG = cm.load(warn=False)
 
 SOURCE = Path(cm.expand(CFG["quota"]["source"]))
+SERVER_ON = bool((CFG.get("quota") or {}).get("server"))   # 28/11: la lettura dal server, solo se accesa
+STATE = Path(cm.expand(CFG.get("state_dir") or "~/.local/state/cc-supervisor"))
+_uspec = importlib.util.spec_from_file_location("cm_usage", HERE / "cm-usage.py")
+U = importlib.util.module_from_spec(_uspec)
+_uspec.loader.exec_module(U)
 # Oltre questa eta' la lettura viene marcata. Due ore sono tarate sulla
 # finestra da 5 ore: e' la piu' veloce a muoversi.
 SOGLIA_VECCHIA = 2 * 3600
@@ -147,8 +162,34 @@ def account_hash(config_dir):
     return hashlib.sha256(str(config_dir).encode()).hexdigest()[:8]
 
 
+def dal_server(e, file, now):
+    """La lettura di leggi() da una lettura fresca del server ({at, data} di cm-usage, qui o dall'aiutante di un host)."""
+    d = e["data"]
+    reset = d.get("weekly_resets_at")
+    eta = now - float(e["at"])
+    return {"stato": "ok", "file": str(file), "fonte": "server", "server_errore": None,
+            "cinque_ore_pct": d.get("five_hour_used_pct"), "settimana_pct": d.get("weekly_used_pct"),
+            "reset_settimanale": reset, "reset_cinque_ore": d.get("five_hour_resets_at"),
+            "eta_secondi": round(eta), "letta_alle": int(float(e["at"])), "vecchia": eta > SOGLIA_VECCHIA,
+            "finestra_scaduta": bool(reset) and reset < now}
+
+
 def leggi(config_dir):
-    """Stato della quota per un account, o il motivo per cui non c'e'.
+    """Stato della quota per un account, o il motivo per cui non c'e'. Con quota.server acceso, la lettura fresca del
+    server (rifatta qui quando e' il momento: cm-usage.read); senza, o quando non vale, la statusline col motivo."""
+    q = leggi_statusline(config_dir)
+    if not SERVER_ON:
+        return q
+    now = time.time()
+    e = U.read(config_dir, STATE / U.CACHE_NAME, now, fetch_ok=True)
+    if U.fresh(e, now):
+        return dal_server(e, q["file"], now)
+    q.update(fonte="statusline", server_errore=U.error_of(e, now))
+    return q
+
+
+def leggi_statusline(config_dir):
+    """Stato della quota per un account dal file della statusline, o il motivo per cui non c'e'.
 
     L'account si identifica dalla cartella di configurazione, non dal nome: e'
     lo stesso criterio con cui la statusline sceglie il file, quindi i due non
@@ -222,11 +263,21 @@ def unisci_remote(nome, q):
         hm = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(hm)
         remote = hm.remote_quota(nome)
+        usage = hm.remote_usage(nome) if SERVER_ON else []
         q["consumatori"] = hm.remote_consumers().get(nome, {})
         risposta = risposta_recente(account_hash(cm.expand(CFG["accounts"][nome]["config_dir"])), hm.remote_transcripts(nome))
     except Exception:  # noqa: BLE001 — la quota locale si stampa comunque
         return q
     q.setdefault("provenienza", "local")
+    # 28/11: la lettura del server di un altro host (il suo aiutante, col token che ha li') vale come quella di qui, vince
+    # la piu' recente, e fresca vale piu' di ogni file della statusline, di qui o di un host
+    now = time.time()
+    for host, at, entry in usage:
+        data = U.parse(entry.get("body")) if isinstance(entry, dict) else None
+        if data and now - at <= U.FRESH_S and (q.get("fonte") != "server" or at > q["letta_alle"]):
+            q.update(dal_server({"at": at, "data": data}, q.get("file") or "", now), provenienza=host)
+    if q.get("fonte") == "server":
+        return q
     for host, mtime, d in remote:
         if q.get("stato") != "ok" or mtime > q["letta_alle"]:
             reset = d.get("weekly_resets_at")
@@ -309,7 +360,55 @@ def origini(letture):
     return out
 
 
+def perche(code, m):
+    """Il motivo, in parole, per cui il numero viene dalla statusline e non dal server (cm-usage)."""
+    code = str(code or "never")
+    if code.startswith("http_"):
+        return m("quota.why_http", code=code[5:])
+    known = ("no_credentials", "unreadable", "no_token", "expired", "unreachable", "unexpected", "stale", "never")
+    return m("quota.why_" + (code if code in known else "unexpected"))
+
+
+def server_cmd(args):
+    """`supervisor quota server [on|off]` (28/11): accende o spegne quota.server scrivendo SOLO quella chiave nella
+    config in uso (il resto del file com'e', in un passo solo; una config che non si legge non si tocca), e dice in una
+    riga cosa vuol dire. Senza argomento dice se e' accesa."""
+    m = lambda k, **kw: cm.msg(CFG, k, **kw)  # noqa: E731
+    a = args[0] if args else ""
+    if a not in ("", "on", "off"):
+        print(m("quota.server_usage"), file=sys.stderr)
+        return 2
+    if not a:
+        print(m("quota.server_is_on" if SERVER_ON else "quota.server_is_off"))
+        return 0
+    target = cm.config_path()
+    try:
+        raw = json.loads(target.read_text(encoding="utf-8")) if target.is_file() else {}
+        if not isinstance(raw, dict):
+            raise ValueError("not an object")
+    except (OSError, ValueError) as e:
+        print(m("quota.server_config_error", path=str(target), error=str(e)[:120]), file=sys.stderr)
+        return 1
+    raw["quota"] = dict(raw.get("quota") if isinstance(raw.get("quota"), dict) else {}, server=(a == "on"))
+    try:
+        mode = (target.stat().st_mode & 0o777) if target.is_file() else 0o600
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(target.name + f".{os.getpid()}.tmp")
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+        with os.fdopen(fd, "wb") as f:
+            f.write((json.dumps(raw, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
+        os.chmod(tmp, mode)
+        os.replace(tmp, target)
+    except OSError as e:
+        print(m("quota.server_config_error", path=str(target), error=str(e)[:120]), file=sys.stderr)
+        return 1
+    print(m("quota.server_on" if a == "on" else "quota.server_off"))
+    return 0
+
+
 def main():
+    if sys.argv[1:2] == ["server"]:   # 28/11: la lettura dal server, accesa o spenta dalla persona
+        return server_cmd(sys.argv[2:])
     if "--master" in sys.argv:   # 25/10/2026: il consumo della master per ora e per origine
         import runpy
         sys.argv = [str(Path(__file__).with_name("cm-master-usage.py"))] + [a for a in sys.argv[1:] if a != "--master"]
@@ -332,14 +431,16 @@ def main():
     print(m("quota.header"))
     print(m("quota.header_rule"))
     for nome, q in letture:
+        # 28/11: con quota.server acceso, un numero che non viene dal server lo dice, col motivo
+        fs = ("  " + m("quota.from_statusline", why=perche(q.get("server_errore"), m))) if q.get("fonte") == "statusline" else ""
         if q["stato"] != "ok":
-            print(f"{nome:<14} {q['stato']}")
+            print(f"{nome:<14} {q['stato']}{fs}")
             continue
         r = data_breve(q["reset_settimanale"]) if q["reset_settimanale"] else "-"
         eta = eta_umana(q["eta_secondi"]) + ("  " + m("quota.old_mark") if q["vecchia"] else "")
         if q.get("provenienza") not in (None, "local"):
             eta += "  " + m("quota.from_host", host=q["provenienza"])
-        print(f"{nome:<14} {pct(q['cinque_ore_pct']):>7} {pct(q['settimana_pct']):>10}  {r:<17} {eta}")
+        print(f"{nome:<14} {pct(q['cinque_ore_pct']):>7} {pct(q['settimana_pct']):>10}  {r:<17} {eta}{fs}")
     if CFG.get("hosts"):
         loc = {}
         try:
@@ -371,6 +472,9 @@ def main():
     if any(q["stato"] != "ok" for _, q in letture):
         print()
         print("  " + m("quota.missing_note"))
+    if any(q.get("fonte") == "statusline" for _, q in letture):
+        print()
+        print("  " + m("quota.server_note"))
     print()
     return 0
 

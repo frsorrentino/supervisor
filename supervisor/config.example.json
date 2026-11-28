@@ -201,7 +201,8 @@
   },
   "quota": {
     "source": "~/.claude/fable-director",
-    "warn_pct": 85
+    "warn_pct": 85,
+    "server": false
   },
   "desk": {
     "enabled": false,

@@ -493,13 +493,18 @@ def cmd_github(argv):
 
 
 # ------------------------------------------------------------------ il mattino
+_USAGE = []   # cm-usage, caricato una volta
+
+
 def quota_file(acc):
+    """La lettura della quota dell'account (le voci della statusline): dal server se quota.server e' acceso e la lettura
+    nella cache e' fresca, altrimenti il file della statusline; None se non c'e' (28/11, supervisor-quota-dal-server-28-11)."""
     conf = cm.expand(CFG["accounts"][acc]["config_dir"])
     f = Path(cm.expand(CFG["quota"]["source"])) / f"quota-{hashlib.sha256(str(conf).encode()).hexdigest()[:8]}.json"
-    try:
-        return json.loads(f.read_text())
-    except (OSError, ValueError):
-        return None
+    if not _USAGE:
+        _USAGE.append(_load("cm-usage"))
+    return _USAGE[0].data_for(conf, f, cm.expand(CFG.get("state_dir") or "~/.local/state/cc-supervisor"),
+                              bool((CFG.get("quota") or {}).get("server")))
 
 
 def quota_lines(now, key="avvisi.quota", none_key="avvisi.quota_none"):

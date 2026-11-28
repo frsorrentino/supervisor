@@ -772,6 +772,7 @@ def poll_one(name, force=False):
     except ad.HostError as e:
         snap.update({"error": e.code, "detail": e.detail[:200], "last_ok_at": prev.get("last_ok_at", 0),
                      "status": prev.get("status")})
+    usage_round(name, a, prev, snap)
     write_json(snap_path(name), snap)
     if not snap.get("error") and remote_alive(prev) != remote_alive(snap):
         relay_push_request()   # 09/10: una sessione remota aperta, chiusa o ferma su una domanda arriva subito all'app
@@ -1283,6 +1284,43 @@ def remote_quota(account):
         for q in (snap.get("status") or {}).get("quota") or []:
             if q.get("file") == want and q.get("data"):
                 out.append((name, q.get("mtime") or 0, q["data"]))
+    return out
+
+
+USAGE_EVERY_S = 180   # 28/11: la quota dal server di un host, al piu' ogni 3 minuti (come cm-usage.TTL_S sulla regia)
+
+
+def usage_round(name, a, prev, snap):
+    """28/11/2026 (supervisor-quota-dal-server-28-11): con quota.server acceso, la quota letta dal server dall'aiutante
+    dell'host col token che ha li' (verbo `usage`, mai dentro status), al piu' ogni USAGE_EVERY_S: snap["usage"] =
+    {read_at, items}. Un host che non risponde, un aiutante di prima senza il verbo o un errore lasciano le voci di
+    prima, che invecchiano da sole (ognuna ha il suo `at`). Spento, l'host non apre credenziali e la voce non c'e'."""
+    if name == "local" or not (CFG.get("quota") or {}).get("server"):
+        return
+    pu = prev.get("usage") if isinstance(prev.get("usage"), dict) else {}
+    items = [x for x in pu.get("items") or [] if isinstance(x, dict)]
+    if snap.get("error") or time.time() - float(pu.get("read_at") or 0) < USAGE_EVERY_S:
+        if pu:
+            snap["usage"] = pu
+        return
+    try:
+        d = a.call("usage", timeout=45)
+        snap["usage"] = {"read_at": time.time(), "items": [x for x in d.get("usage") or [] if isinstance(x, dict)]}
+    except ad.HostError as e:
+        snap["usage"] = {"read_at": time.time(), "items": items, "error": e.code}
+
+
+def remote_usage(account):
+    """28/11: le letture della quota dal server di `account` sugli altri host (usage_round): [(host, at, voce)], voce =
+    {config_dir, at, body} o {config_dir, at, error}. La cartella dell'account si riconosce dal nome, come in
+    remote_quota."""
+    out = []
+    a = (CFG.get("accounts") or {}).get(account) or {}
+    dirname = os.path.basename(cm.expand(a.get("config_dir") or "").rstrip("/"))
+    for name, snap in remote_snapshots().items():
+        for x in ((snap.get("usage") if isinstance(snap.get("usage"), dict) else {}).get("items") or []):
+            if isinstance(x, dict) and x.get("config_dir") == dirname and isinstance(x.get("at"), (int, float)) and not isinstance(x.get("at"), bool):
+                out.append((name, float(x["at"]), x))
     return out
 
 

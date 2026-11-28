@@ -578,6 +578,56 @@ function Cmd-Clean {
     Out-J @{ ok = $true }
 }
 
+function Cmd-Usage {
+    # 28/11/2026 (supervisor-quota-dal-server-28-11): la quota di ogni account letta dal server come la mostra
+    # claude.ai, chiesta dalla regia solo con quota.server acceso (mai da status). Per ogni cartella .claude* con
+    # .credentials.json se ne leggono solo accessToken ed expiresAt; il token va SOLO a api.anthropic.com, senza
+    # redirect, e non si salva, non si stampa, non si rinnova: scaduto non si chiama. Per cartella esce
+    # {config_dir, at, body} (five_hour, seven_day, limits: li legge la regia, cm-usage.parse) o {config_dir, at, error}
+    try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
+    $now = [int64][double]::Parse(((Get-Date).ToUniversalTime() - [datetime]'1970-01-01').TotalSeconds.ToString([Globalization.CultureInfo]::InvariantCulture), [Globalization.CultureInfo]::InvariantCulture)
+    $out = New-Object System.Collections.ArrayList
+    Get-ChildItem -Path $env:USERPROFILE -Directory -Force -Filter '.claude*' -ErrorAction SilentlyContinue | ForEach-Object {
+        $f = Join-Path $_.FullName '.credentials.json'
+        if (-not (Test-Path $f)) { return }
+        $item = @{ config_dir = $_.Name; at = $now }
+        $o = $null; $tok = $null; $r = $null
+        try { $o = (ReadJson $f).claudeAiOauth } catch {}
+        if ($o -and $o.accessToken) { $tok = [string]$o.accessToken }
+        if (-not $o) { $item.error = 'unreadable' }
+        elseif (-not $tok) { $item.error = 'no_token' }
+        elseif ($o.expiresAt -and ([double]$o.expiresAt / 1000) -le ($now + 60)) { $item.error = 'expired' }
+        else {
+            try {
+                $r = Invoke-WebRequest -Uri 'https://api.anthropic.com/api/oauth/usage' -UseBasicParsing -TimeoutSec 8 -MaximumRedirection 0 `
+                    -UserAgent 'supervisor-quota' -Headers @{ Authorization = ('Bearer ' + $tok); 'anthropic-beta' = 'oauth-2025-04-20'; Accept = 'application/json' }
+            } catch {
+                $code = $null
+                try { $code = [int]$_.Exception.Response.StatusCode } catch {}
+                $item.error = $(if ($code) { "http_$code" } else { 'unreachable' })
+            }
+            if ($r -and -not $item.error) {
+                if ([int]$r.StatusCode -ne 200) { $item.error = "http_$([int]$r.StatusCode)" }
+                else {
+                    try {
+                        $b = $r.Content | ConvertFrom-Json
+                        $body = @{ limits = @() }
+                        foreach ($k in 'five_hour', 'seven_day') {
+                            $w = $b.$k
+                            if ($w) { $body[$k] = @{ utilization = $w.utilization; resets_at = $w.resets_at } } else { $body[$k] = $null }
+                        }
+                        if ($b.limits) { $body.limits = @($b.limits | ForEach-Object { @{ kind = $_.kind; percent = $_.percent; resets_at = $_.resets_at } }) }
+                        $item.body = $body
+                    } catch { $item.error = 'unexpected' }
+                }
+            }
+        }
+        $tok = $null; $o = $null
+        [void]$out.Add($item)
+    }
+    Out-J @{ ok = $true; usage = @($out) }
+}
+
 switch ($Verb) {
     'version' {
         $v = @{}; foreach ($f in 'cm-remote.ps1', 'cm-bench.js', 'cm-webgl.html') { $p = Join-Path $Here $f; if (Test-Path $p) { $v[$f] = Sha $p } }
@@ -585,6 +635,7 @@ switch ($Verb) {
     }
     'probe' { Cmd-Probe }
     'status' { Cmd-Status }
+    'usage' { Cmd-Usage }
     'prepare' { Cmd-Prepare }
     'missing' { Cmd-Missing }
     'unpack' { Cmd-Unpack }

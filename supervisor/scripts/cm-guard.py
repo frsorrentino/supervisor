@@ -77,14 +77,27 @@ def log(line):
         f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {line}\n")
 
 
-def quota_of(account):
-    """(pct, reset_epoch, window) dell'account: le cinque ore se ci sono, altrimenti la settimana."""
+_USAGE = []   # cm-usage, caricato una volta
+
+
+def quota_data(account):
+    """La lettura della quota dell'account (le voci della statusline): dal server se quota.server e' acceso e la lettura
+    nella cache e' fresca (la rifanno `supervisor quota` e il relay: qui nessuna chiamata), altrimenti il file della
+    statusline; None se non c'e' (28/11/2026, supervisor-quota-dal-server-28-11: dopo un azzeramento manuale la
+    statusline diceva 89% e il server 5%)."""
     import hashlib
     conf = cm.expand(CFG["accounts"][account]["config_dir"])
     f = Path(cm.expand(CFG["quota"]["source"])) / f"quota-{hashlib.sha256(str(conf).encode()).hexdigest()[:8]}.json"
-    try:
-        d = json.loads(f.read_text())
-    except (OSError, ValueError):
+    if not _USAGE:
+        _USAGE.append(_load("cm-usage"))
+    return _USAGE[0].data_for(conf, f, cm.expand(CFG.get("state_dir") or "~/.local/state/cc-supervisor"),
+                              bool((CFG.get("quota") or {}).get("server")))
+
+
+def quota_of(account):
+    """(pct, reset_epoch, window) dell'account: le cinque ore se ci sono, altrimenti la settimana."""
+    d = quota_data(account)
+    if not d:
         return None, None, ""
     if d.get("five_hour_used_pct") is not None:
         return float(d["five_hour_used_pct"]), d.get("five_hour_resets_at"), "5h"
@@ -119,12 +132,8 @@ def switch_for(acc):
 
 def top_pct(acc):
     """La quota piu' alta dell'account (5 ore o settimana), o None."""
-    import hashlib
-    conf = cm.expand(CFG["accounts"][acc]["config_dir"])
-    f = Path(cm.expand(CFG["quota"]["source"])) / f"quota-{hashlib.sha256(str(conf).encode()).hexdigest()[:8]}.json"
-    try:
-        d = json.loads(f.read_text())
-    except (OSError, ValueError):
+    d = quota_data(acc)
+    if not d:
         return None
     vals = [float(v) for v in (d.get("five_hour_used_pct"), d.get("weekly_used_pct")) if v is not None]
     return max(vals) if vals else None
@@ -137,16 +146,12 @@ def auto_switch_run(t):
     accs = [a for a in (A.get("accounts") or []) if a in CFG["accounts"]]
     if not accs:
         return
-    import hashlib
     p = Path(cm.expand(CFG["state_dir"])) / "auto-switch.json"
     st = auto_switch_state()
     before = json.dumps(st, sort_keys=True)
     for acc in accs:
-        conf = cm.expand(CFG["accounts"][acc]["config_dir"])
-        f = Path(cm.expand(CFG["quota"]["source"])) / f"quota-{hashlib.sha256(str(conf).encode()).hexdigest()[:8]}.json"
-        try:
-            d = json.loads(f.read_text())
-        except (OSError, ValueError):
+        d = quota_data(acc)
+        if not d:
             continue
         vals = [float(v) for v in (d.get("five_hour_used_pct"), d.get("weekly_used_pct")) if v is not None]
         if not vals:
@@ -167,13 +172,10 @@ WEEK_S = 7 * 86400
 
 def week_of(account):
     """(pct, reset) della finestra settimanale dell'account, o (None, None)."""
-    import hashlib
-    conf = cm.expand(CFG["accounts"][account]["config_dir"])
-    f = Path(cm.expand(CFG["quota"]["source"])) / f"quota-{hashlib.sha256(str(conf).encode()).hexdigest()[:8]}.json"
+    d = quota_data(account)
     try:
-        d = json.loads(f.read_text())
         return float(d["weekly_used_pct"]), float(d["weekly_resets_at"])
-    except (OSError, ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError):
         return None, None
 
 

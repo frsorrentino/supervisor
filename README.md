@@ -257,7 +257,10 @@ you turn it on.
   prints the install command of a missing tool and runs none.
 - **Data.** It reads Claude Code's session registry, transcripts and settings,
   and the last lines of each session's tmux pane; it checks that
-  `.credentials.json` exists to recognize an account folder and never opens it.
+  `.credentials.json` exists to recognize an account folder and does not open
+  it, unless you turn on the quota from the server (`supervisor quota server
+  on`, off by default): then it reads only the access token and sends it only
+  to `api.anthropic.com`, never storing or renewing it.
   It writes its state folder (`~/.local/state/cc-supervisor/`), report images in
   a project's `docs/segnalazioni/`, and, only after your yes to `init`, the shim,
   one shell line and crontab lines. What can leave the machine, and only when

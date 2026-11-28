@@ -797,15 +797,20 @@ def status_age_min(row):
 
 
 def quota_warnings():
-    """Account con la settimana oltre quota.warn_pct (dai file della statusline, come `quota`)."""
+    """Account con la settimana oltre quota.warn_pct, come `quota`: dal server se quota.server e' acceso e la lettura
+    nella cache e' fresca (28/11, supervisor-quota-dal-server-28-11; qui nessuna chiamata), altrimenti dai file della
+    statusline."""
     import hashlib
     out = []
     src = Path(cm.expand(CFG["quota"]["source"]))
+    uspec = importlib.util.spec_from_file_location("cm_usage", HERE / "cm-usage.py")
+    us = importlib.util.module_from_spec(uspec)
+    uspec.loader.exec_module(us)
+    on, sd = bool((CFG.get("quota") or {}).get("server")), cm.expand(CFG.get("state_dir") or "~/.local/state/cc-supervisor")
     for name, a in CFG["accounts"].items():
-        h = hashlib.sha256(str(cm.expand(a["config_dir"])).encode()).hexdigest()[:8]
-        try:
-            d = json.load(open(src / f"quota-{h}.json"))
-        except (OSError, ValueError):
+        conf = cm.expand(a["config_dir"])
+        d = us.data_for(conf, src / f"quota-{hashlib.sha256(str(conf).encode()).hexdigest()[:8]}.json", sd, on)
+        if not d:
             continue
         pct = d.get("weekly_used_pct")
         if pct is not None and pct >= CFG["quota"]["warn_pct"] and (d.get("weekly_resets_at") or 0) > time.time():
