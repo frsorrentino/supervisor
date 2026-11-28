@@ -94,7 +94,12 @@ ID --ko R`, with `--prove N` when the task has more than one, or «Non va» from
 device) marks it ko with the reason; a step keeps who had said ok and when, and,
 as for a reopen, the confirmations written before stop counting, so the task
 waits for a new test marked ok or a new confirmation (28/11/2026,
-supervisor-ko-su-prova-ok-28-11).
+supervisor-ko-su-prova-ok-28-11). A test whose last result is ko waits for the
+session, not the person: it is not in the person's waiting items nor in their
+counts, the app's tests page offers no «Ora va» for it, and a «Va» from a device
+on it is refused; the session fixes it and writes a new test, which is the one
+the person sees (28/11/2026, a «Va» touched to try the button on a test already
+marked «Non va» closed the task; supervisor-prova-ko-fuori-per-te-28-11).
 
 A standing ok (since 23/10/2026 20:00, the maintainer from the phone:
 «Quando ci sono aggiornamenti di supervisor, effettuali direttamente»):

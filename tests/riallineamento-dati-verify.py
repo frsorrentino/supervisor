@@ -213,11 +213,9 @@ FIXREG = [
      "text": "home: apri la home; impostazioni: cambia tema", "options": None, "at": 1794849100, "answer": {"op": "prova", "arg": "1301,1302"},
      "tests": [{"id": 1301, "build": "1.4.0-rc2", "dove": "home", "fai": "apri la home", "atteso": "la riga nuova", "files": None, "state": "todo", "text": None, "at": 1794849100},
                {"id": 1302, "build": "1.4.0-rc2", "dove": "impostazioni", "fai": "cambia tema", "atteso": "resta scuro", "files": None, "state": "todo", "text": None, "at": 1794849100}],
-     "build": "1.4.0-rc2", "silence_ok": True},
-    {"id": W("nonva", 1290), "type": "carta", "kind": "nonva", "session": "delta", "task": "app-z", "_short": "login col codice", "files": None, "text": "Non entra col codice",
-     "options": None, "at": 1794849200, "answer": {"op": "prova", "arg": "1290", "result": "ok"},
-     "tests": [{"id": 1290, "build": "1.3.9", "dove": "login", "fai": "entra col codice", "atteso": "la home", "files": None, "state": "ko", "text": "Non entra col codice", "at": 1794849200}],
-     "build": "1.3.9"}]
+     "build": "1.4.0-rc2", "silence_ok": True}]
+# 1.168 (28/11/2026, supervisor-prova-ko-fuori-per-te-28-11): il registro non da' piu' voci «nonva» (una prova segnata
+# «Non va» aspetta la sessione, non la persona): la fixture non ne ha
 # 1.165 (28/11/2026, supervisor-verifiche-rosse-frasi-28-11): il registro non da' piu' voci «rosso» (prove tutte ok e
 # controllo rosso, la verifica della master); il rosso della fixture e' quello della guardia (task_red di app-w), col suo «Fatto»
 fx_state = {"sessions": [{"name": "win:alfa", "state": "idle"}, {"name": "delta", "state": "idle"}],

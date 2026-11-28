@@ -213,8 +213,16 @@ T.check("banco_prova BP8 «Non va» reaches the master quoting task, build, scre
         _ok and len(TALKS) == 1 and TALKS[0][0] == "master" and all(x in TALKS[0][1] for x in ("bp8", "b1", "chat", "si blocca", "--defect-of bp8")), _txt + str(TALKS))
 T.check("banco_prova BP8 no confirmation, the task stays open, the test leaves «to do» and is listed as not working",
         cm("confirmed", "bp8")[0] == 1 and show("bp8")["state"] != "done" and not ids_of("bp8") and any(k["task"] == "bp8" and k["text"] == "si blocca" for k in _p["ko"]), str(_p["ko"]))
-_ok, _ = tap(str(_i))
-T.check("banco_prova BP8 a change of mind: ok on a test marked not working is accepted", _ok and cm("confirmed", "bp8")[0] == 0, "")
+_ok, _txt = tap(str(_i))
+# 1.168 (28/11/2026, supervisor-prova-ko-fuori-per-te-28-11): prima «un ripensamento» era accettato; una prova «Non va»
+# aspetta la sessione e una prova nuova
+T.check("banco_prova BP8 «Va» on a test marked not working is refused, nothing written: it waits for the session and a new test",
+        _ok is False and "Non va" in _txt and cm("confirmed", "bp8")[0] == 1 and any(k["id"] == _i for k in prove()["ko"]), _txt)
+prova("bp8", build="b2", dove="chat", fai="scrivi")
+_i2 = ids_of("bp8")[0]
+_ok, _ = tap(str(_i2))
+T.check("banco_prova BP8 the session's new test (another build) takes its place: its «Va» confirms",
+        _i2 != _i and _ok and cm("confirmed", "bp8")[0] == 0, str(_i2))
 settle("bp8")
 
 add("bp9"); prova("bp9")

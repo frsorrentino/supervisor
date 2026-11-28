@@ -9,8 +9,9 @@ Un'attesa e' {id, type, kind, session, task, text, options, at, link, answer}:
   type   carta (dal registro: ok, scelta, pausa che aspetta la persona, prova, login) | chat (domanda in chat: la riga
          «Prossimi» con una voce «!», needs-you, una domanda AskUserQuestion)
   kind   ok | choice | pausa | prova | login | prossimi | needs_you | question; 1.150 limite; 1.151 (16/11/2026,
-         supervisor-riall-1-dati-16-11: le attese sono la fonte unica di ogni voce per te) nonva (una prova segnalata «Non
-         va», chiusa con «Ora va»), rosso (il compito rosso della guardia, task_red; dal 1.165 non i compiti con le
+         supervisor-riall-1-dati-16-11: le attese sono la fonte unica di ogni voce per te) nonva (fino al 1.168: una prova
+         segnalata «Non va», chiusa con «Ora va»; dal 1.168 non c'e' piu', la prova aspetta la sessione e torna per la
+         persona solo la prova nuova), rosso (il compito rosso della guardia, task_red; dal 1.165 non i compiti con le
          prove tutte ok e il controllo rosso, che si chiudono da soli), turno (un turno fallito, «Continua»), raccolta
          (la Prima raccolta, senza sessione). Ogni voce del registro porta il suo gruppo di decisione (decision: chiave,
          «Non ora» e «Lascia»); una prova il dettaglio di ciascuna (tests, build). La sessione e' il nome dello stato.
@@ -149,10 +150,10 @@ def registry_items(now_):
             out[-1]["silence_ok"] = all(x.get("silence_ok") is True for x in xs)   # 1.160: la regola del registro
             if all(x.get("silence_until") for x in xs):   # 1.159: la scadenza della voce = l'ultima delle sue prove
                 out[-1]["silence_until"] = max(int(x["silence_until"]) for x in xs)
-        for x in p.get("ko") or []:   # 1.151: segnalata «Non va»; si chiude con «Ora va» o «Non serve piu'»
-            out.append({"id": wid("nonva", x["id"]), "type": "carta", "kind": "nonva", "session": x.get("session"), "task": x["task"], "_short": x.get("short"),
-                        "files": [f for f in x.get("files") or []] or None, "text": x.get("text"), "options": None, "at": x.get("at"),
-                        "answer": {"op": "prova", "arg": str(x["id"]), "result": "ok"}, "tests": [_test(x, "ko")], "build": x.get("build")})
+        # 1.168 (28/11/2026, supervisor-prova-ko-fuori-per-te-28-11): una prova segnata «Non va» (p["ko"]) non e' piu' una
+        # voce per la persona: aspetta la sessione, che la corregge e scrive una prova nuova. Prima era «nonva», in Per te e
+        # nei conti di Ti aspetta col suo «Ora va»: alle 22:53 la persona l'ha toccato per provare il tasto, il registro
+        # l'ha presa per ok e il compito si e' chiuso. Torna per la persona solo la prova nuova, come carta «prova»
         # 1.165 (28/11/2026, supervisor-verifiche-rosse-frasi-28-11): i compiti con le prove tutte ok e il controllo rosso
         # (p["red"]) non sono piu' voci per la persona: li ricontrolla resettle e si chiudono da soli. Prima erano «rosso»,
         # col testo del controllo («AssertionError: …») in Ti aspetta. Resta il rosso della guardia (task_red, da _from_state)
@@ -255,7 +256,7 @@ def _from_state(state):
     return out
 
 
-LABELS = {"ok": "decide", "pausa": "decide", "login": "decide", "limite": "decide", "turno": "decide", "raccolta": "decide", "nonva": "verify", "rosso": "verify", "choice": "choose", "prova": "verify", "prossimi": "reply", "question": "reply", "needs_you": "reply"}
+LABELS = {"ok": "decide", "pausa": "decide", "login": "decide", "limite": "decide", "turno": "decide", "raccolta": "decide", "rosso": "verify", "choice": "choose", "prova": "verify", "prossimi": "reply", "question": "reply", "needs_you": "reply"}
 
 
 def _options(opts, cut=None):
@@ -311,9 +312,6 @@ def _actions_of(a, prova=False):
         return _actions_choice(a, opts, rec) + later + drop
     if k == "login":
         return later
-    if k == "nonva":
-        n = str((a.get("tests") or [{}])[0].get("id") or an.get("arg") or "")
-        return [_act("now_works", {"op": "prova", "arg": n, "result": "ok"}, "primary"), _act("retire", {"op": "prova", "arg": n, "result": "ritirata"})]
     if k == "rosso":
         return [_act("done", {"op": "attention_done", "arg": a.get("task"), "kind": "task_red"})] if a.get("type") == "chat" else []
     if k == "turno":

@@ -1020,6 +1020,16 @@
       "text": "The filter closes at once"
     },
     {
+      "id": "6f1c2d3e-1680-4000-8000-000000001680",
+      "op": "prova",
+      "session": null,
+      "arg": "38",
+      "device": "phone",
+      "issued": 1789214704,
+      "by": "phone-pixel7",
+      "result": "ok"
+    },
+    {
       "id": "6f1c2d3e-0904-4000-8000-000000000904",
       "op": "decisione",
       "session": null,
@@ -2329,7 +2339,7 @@
     {
       "id": "6f1c2d3e-0900-4000-8000-000000000900",
       "ok": true,
-      "text": "{\"at\": 1789214700, \"n\": 2, \"builds\": 1, \"groups\": [{\"build\": \"atlas-rc-2-4\", \"n\": 2, \"at\": 1789214100, \"tasks\": [\"atlas-checkout-layout\", \"atlas-cart-badge\"], \"prove\": [{\"id\": 41, \"task\": \"atlas-checkout-layout\", \"short\": \"Checkout layout\", \"build\": \"atlas-rc-2-4\", \"dove\": \"checkout\", \"fai\": \"Open the checkout with two items\", \"atteso\": \"The total stays on one line\", \"title\": \"Checkout layout of atlas-shop\", \"session\": \"atlas-shop\", \"project\": \"personal/atlas-shop\", \"at\": 1789214100, \"wid\": \"w672849311e\", \"silence_ok\": true}, {\"id\": 42, \"task\": \"atlas-cart-badge\", \"short\": \"Cart badge\", \"build\": \"atlas-rc-2-4\", \"dove\": \"home\", \"fai\": \"Add an item to the cart\", \"atteso\": \"The badge shows 1\", \"title\": \"Cart badge of atlas-shop\", \"session\": \"atlas-shop\", \"project\": \"personal/atlas-shop\", \"at\": 1789214100, \"wid\": \"w0309d64e51\", \"silence_ok\": true}]}], \"ko\": [{\"id\": 38, \"task\": \"atlas-search\", \"short\": \"Search filters\", \"build\": \"atlas-rc-2-3\", \"dove\": \"search\", \"fai\": \"Filter by size\", \"atteso\": \"The list narrows\", \"text\": \"The filter closes at once\", \"at\": 1789213000}], \"red\": [{\"task\": \"atlas-release-2-4\", \"short\": \"Release 2.4 of atlas-shop\", \"reason\": \"Tests ok, the release with this work is missing: the task closes by itself when it is out.\", \"at\": 1789214000}], \"archived\": [{\"task\": \"orbit-filter\", \"short\": \"Filter\", \"kind\": \"pause\", \"rule\": 4, \"text\": \"in archivio: nessun passo da 7 giorni e il compito non è in corso\", \"at\": 1789200000}]}",
+      "text": "{\"at\": 1789214700, \"n\": 2, \"builds\": 1, \"groups\": [{\"build\": \"atlas-rc-2-4\", \"n\": 2, \"at\": 1789214100, \"tasks\": [\"atlas-checkout-layout\", \"atlas-cart-badge\"], \"prove\": [{\"id\": 41, \"task\": \"atlas-checkout-layout\", \"short\": \"Checkout layout\", \"build\": \"atlas-rc-2-4\", \"dove\": \"checkout\", \"fai\": \"Open the checkout with two items\", \"atteso\": \"The total stays on one line\", \"title\": \"Checkout layout of atlas-shop\", \"session\": \"atlas-shop\", \"project\": \"personal/atlas-shop\", \"at\": 1789214100, \"wid\": \"w672849311e\", \"silence_ok\": true}, {\"id\": 42, \"task\": \"atlas-cart-badge\", \"short\": \"Cart badge\", \"build\": \"atlas-rc-2-4\", \"dove\": \"home\", \"fai\": \"Add an item to the cart\", \"atteso\": \"The badge shows 1\", \"title\": \"Cart badge of atlas-shop\", \"session\": \"atlas-shop\", \"project\": \"personal/atlas-shop\", \"at\": 1789214100, \"wid\": \"w0309d64e51\", \"silence_ok\": true}]}], \"ko\": [], \"red\": [{\"task\": \"atlas-release-2-4\", \"short\": \"Release 2.4 of atlas-shop\", \"reason\": \"Tests ok, the release with this work is missing: the task closes by itself when it is out.\", \"at\": 1789214000}], \"archived\": [{\"task\": \"orbit-filter\", \"short\": \"Filter\", \"kind\": \"pause\", \"rule\": 4, \"text\": \"in archivio: nessun passo da 7 giorni e il compito non è in corso\", \"at\": 1789200000}]}",
       "at": 1789214706
     },
     {
@@ -2348,6 +2358,12 @@
       "id": "6f1c2d3e-0903-4000-8000-000000000903",
       "ok": true,
       "text": "prova 38: segnalata alla master",
+      "at": 1789214706
+    },
+    {
+      "id": "6f1c2d3e-1680-4000-8000-000000001680",
+      "ok": false,
+      "text": "test 38: it is already marked «Not working», a «Works» does not count; wait for the session to fix it and write a new test",
       "at": 1789214706
     },
     {

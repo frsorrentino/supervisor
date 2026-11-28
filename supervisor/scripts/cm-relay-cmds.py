@@ -2390,6 +2390,8 @@ def prove_op(arg=None):
         x["project"] = S.project_of(x.get("project") or "", root)   # come state.sessions[].project
     for x in (p or {}).get("red", []):   # 1.165: reason e' la frase (cosa manca, si chiude da solo), mai l'uscita del controllo
         x["reason"] = x.pop("text", None)
+    if p:   # 1.168 (28/11, supervisor-prova-ko-fuori-per-te-28-11): una prova «Non va» aspetta la sessione, non la persona:
+        p["ko"] = []   # niente riga col suo «Ora va»; la master la vede in `task prove`
     return True, json.dumps(p or {"at": int(time.time()), "n": 0, "builds": 0, "groups": [], "ko": [], "red": [], "archived": []}, ensure_ascii=False)
 
 
@@ -2457,6 +2459,14 @@ def prova_op(cmd, arg):
                                  M("relay.prova_ko_to_master", device=where, task=r["task"], build=r["build"], dove=r["dove"], fai=r["fai"], atteso=r["atteso"], text=text), "--no-wait")
             if rc != 0:
                 return False, fail_line(out, "talk failed")
+        if result == "ok":
+            # 1.168 (28/11/2026, supervisor-prova-ko-fuori-per-te-28-11): un «Va» su una prova gia' segnata «Non va» non
+            # vale, tutto o niente: la prova aspetta la sessione e una prova nuova. Alle 22:53 un tocco su una riga rimasta
+            # in Per te l'aveva presa per ok e il compito si era chiuso
+            for n in ids:
+                r = tk.prova_info(con, n)
+                if r is not None and r["result"] == "ko":
+                    return False, M("relay.cmd_prova_is_ko", n=n)
         owner = {}
         for n in ids:
             r = tk.prova_info(con, n)
@@ -2583,8 +2593,9 @@ def decisions_summary():
     def read():
         def both(tk, con):
             d, p = tk.decisions(con), tk.prove_list(con)
+            # 1.168: ko resta 0 (chi somma n + ko + red trova sempre un numero): una prova «Non va» aspetta la sessione
             return {"decisions": {k: d[k] for k in ("n", "here", "tasks", "snoozed")},
-                    "prove": {"n": p["n"], "builds": p["builds"], "red": len(p["red"]), "ko": len(p["ko"])}}
+                    "prove": {"n": p["n"], "builds": p["builds"], "red": len(p["red"]), "ko": 0}}
         try:
             return _tasks_read(both) or {}
         except Exception:   # noqa: BLE001 — un extra: mai bloccare la push

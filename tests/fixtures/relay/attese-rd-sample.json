@@ -1,7 +1,7 @@
 {
   "attese": {
     "at": 1794850200,
-    "rev": "21b2fb15c5",
+    "rev": "48b51ea381",
     "items": [
       {
         "id": "wd44db7b16f",
@@ -259,72 +259,6 @@
         "blocking": true
       },
       {
-        "id": "w20a798a5c0",
-        "type": "carta",
-        "kind": "nonva",
-        "session": "delta",
-        "task": "app-z",
-        "files": null,
-        "text": "Non entra col codice",
-        "options": null,
-        "at": 1794849200,
-        "answer": {
-          "op": "prova",
-          "arg": "1290",
-          "result": "ok"
-        },
-        "tests": [
-          {
-            "id": 1290,
-            "build": "1.3.9",
-            "dove": "login",
-            "fai": "entra col codice",
-            "atteso": "la home",
-            "files": null,
-            "state": "ko",
-            "text": "Non entra col codice",
-            "at": 1794849200
-          }
-        ],
-        "build": "1.3.9",
-        "link": "https://app.example.test/#/attesa/w20a798a5c0",
-        "label": "verify",
-        "label_text": "Verifica",
-        "decision": null,
-        "plan_start": null,
-        "asks": null,
-        "where": null,
-        "card": null,
-        "description": null,
-        "advice": null,
-        "card_id": "w20a798a5c0",
-        "state": "open",
-        "answered": null,
-        "title": "login col codice",
-        "actions": [
-          {
-            "label": "Ora va",
-            "style": "primary",
-            "cmd": {
-              "session": null,
-              "op": "prova",
-              "arg": "1290",
-              "result": "ok"
-            }
-          },
-          {
-            "label": "Non serve più",
-            "style": "secondary",
-            "cmd": {
-              "session": null,
-              "op": "prova",
-              "arg": "1290",
-              "result": "ritirata"
-            }
-          }
-        ]
-      },
-      {
         "id": "w3fb836e1c5",
         "type": "chat",
         "kind": "turno",
@@ -425,13 +359,13 @@
   },
   "state": {
     "attese": {
-      "rev": "21b2fb15c5",
-      "n": 6,
+      "rev": "48b51ea381",
+      "n": 5,
       "closed": []
     },
     "tocca": {
-      "n": 6,
-      "prove": 3,
+      "n": 5,
+      "prove": 2,
       "decidi": 3,
       "rispondi": 0,
       "today": {
@@ -453,7 +387,7 @@
       {
         "name": "delta",
         "tocca": {
-          "prove": 2,
+          "prove": 1,
           "decidi": 1,
           "rispondi": 0,
           "guarda": 0,
