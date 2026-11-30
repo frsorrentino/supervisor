@@ -119,14 +119,21 @@ else:
   if [ "$stato" != idle ]; then
     cm_msg close.attached_busy "name=$BERSAGLIO" "state=$stato" >&2; exit 4
   fi
+  # 30/11/2026 (issue #5): rc 3 = nessuna scheda certa; gli altri (5 un terminale di cui supervisor non sa chiudere le schede,
+  # 4 osascript che non risponde o rifiuta, 6 una scheda che divide la finestra con altre) dicono che da qui non si puo', col
+  # motivo di cm-tile. Prima ogni uscita diceva «non trovo con certezza la sua scheda (rc 5)», anche sul Mac
+  senza_scheda() {   # $1 rc di cm-tile, $2 la sua uscita
+    if [ "$1" -eq 3 ]; then cm_msg close.attached_no_tab "name=$BERSAGLIO" "why=${2:-rc $1}" >&2
+    else cm_msg close.attached_cannot "name=$BERSAGLIO" "why=${2:-rc $1}" >&2; fi
+  }
   if [ "$PROVA" = si ]; then
     out=$(python3 "$CM_SCRIPTS/cm-tile.py" close-tab "$BERSAGLIO" --dry-run 2>&1); rc=$?
     [ $rc -eq 0 ] && { echo "  $(cm_msg close.would_close_tab "name=$BERSAGLIO" "tab=$out")"; exit 0; }
-    cm_msg close.attached_no_tab "name=$BERSAGLIO" "why=${out:-rc $rc}" >&2; exit 4
+    senza_scheda "$rc" "$out"; exit 4
   fi
   out=$(python3 "$CM_SCRIPTS/cm-tile.py" close-tab "$BERSAGLIO" 2>&1); rc=$?
   if [ $rc -ne 0 ]; then
-    cm_msg close.attached_no_tab "name=$BERSAGLIO" "why=${out:-rc $rc}" >&2; exit 4
+    senza_scheda "$rc" "$out"; exit 4
   fi
   for _ in $(seq 1 15); do cm_tmux has-session -t "=$BERSAGLIO" 2>/dev/null || break; sleep 1; done
   if cm_tmux has-session -t "=$BERSAGLIO" 2>/dev/null; then

@@ -926,19 +926,118 @@ def chiudi_scheda(nome, dry=False):
     return 0
 
 
+# 30/11/2026 (issue #5, dal Mac di un collega: «Salva e chiudi» dall'app non chiudeva mai una sessione con la finestra aperta,
+# close-tab usciva 5 appena il terminale non era ChromeOS). Il Terminale di macOS da AppleScript dice il tty di ogni scheda,
+# lo stesso che tmux da' come client_tty, e chiude finestre intere, non una scheda sola. Due chiamate: la lista (non apre il
+# Terminale se e' spento) e la chiusura, che ricontrolla che la finestra abbia ancora una sola scheda, quella di quel tty.
+# Le tabulazioni con `character id 9` fuori dal tell: dentro, `tab` e' la classe delle schede del Terminale.
+OSA_LIST = """on run
+	if application "Terminal" is not running then return ""
+	set sep to character id 9
+	set nl to character id 10
+	set out to ""
+	tell application "Terminal"
+		repeat with w in windows
+			try
+				set wid to id of w
+				set n to count of tabs of w
+				repeat with k in tabs of w
+					set out to out & wid & sep & n & sep & (tty of k) & nl
+				end repeat
+			end try
+		end repeat
+	end tell
+	return out
+end run"""
+OSA_CLOSE = """on run argv
+	set wid to (item 1 of argv) as integer
+	set t to item 2 of argv
+	if application "Terminal" is not running then return "gone"
+	tell application "Terminal"
+		try
+			set w to window id wid
+			if (count of tabs of w) is not 1 then return "shared"
+			if (tty of tab 1 of w) is not t then return "gone"
+		on error
+			return "gone"
+		end try
+		close w
+	end tell
+	return "ok"
+end run"""
+# la prima volta macOS chiede il permesso di controllare il Terminale: mai appesi su quella domanda (i test lo accorciano)
+OSA_TIMEOUT_S = int(os.environ.get("CM_OSA_TIMEOUT_S") or 20)
+
+
+def osa(script, *args):
+    """osascript con lo script e gli argomenti del suo `run`: (stdout, None) o (None, il motivo in una riga)."""
+    try:
+        p = subprocess.run(["osascript", "-e", script, *args], capture_output=True, text=True, timeout=OSA_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return None, M("tile.close_tab_osa_timeout", s=OSA_TIMEOUT_S)
+    except OSError as e:
+        return None, str(e)
+    if p.returncode != 0:
+        return None, " ".join((p.stderr or "").split())[:200] or f"rc {p.returncode}"
+    return p.stdout, None
+
+
+def chiudi_scheda_mac(nome, dry=False):
+    """30/11/2026 (issue #5): la scheda del Terminale di macOS che mostra la sessione, per tty. Un solo client tmux della
+    sessione, una sola scheda con il suo tty, e sola nella sua finestra: allora si chiude quella finestra e con
+    destroy-unattached la sessione finisce da sola, come chiudendo la scheda su ChromeOS. Altrimenti niente: meglio non
+    chiuderla che chiudere la scheda di un'altra sessione. 0 chiusa (o da chiudere, a secco), 3 nessuna scheda certa,
+    4 osascript non risponde o rifiuta, 6 la scheda divide la finestra con altre."""
+    ttys = sorted({r.split(" ", 1)[0] for r in tmux("list-clients", "-F", "#{client_tty} #{client_session}").stdout.splitlines()
+                   if " " in r and r.split(" ", 1)[1] == nome and r.split(" ", 1)[0]})
+    if len(ttys) != 1:
+        print(M("tile.close_tab_none", name=nome, n=len(ttys)), file=sys.stderr)
+        return 3
+    out, err = osa(OSA_LIST)
+    if err is not None:
+        print(M("tile.close_tab_osa", error=err), file=sys.stderr)
+        return 4
+    schede = [r.split("\t") for r in (out or "").splitlines()]
+    mie = [s for s in schede if len(s) == 3 and s[2].strip() == ttys[0]]
+    if len(mie) != 1:
+        print(M("tile.close_tab_none", name=nome, n=len(mie)), file=sys.stderr)
+        return 3
+    wid, n = mie[0][0].strip(), int(mie[0][1]) if mie[0][1].strip().isdigit() else 0
+    if n != 1:
+        print(M("tile.close_tab_shared", n=max(n - 1, 0)), file=sys.stderr)
+        return 6
+    if not dry:
+        out, err = osa(OSA_CLOSE, wid, ttys[0])
+        if err is not None:
+            print(M("tile.close_tab_osa", error=err), file=sys.stderr)
+            return 4
+        esito = (out or "").strip()
+        if esito != "ok":   # la finestra e' cambiata fra la lista e la chiusura
+            print(M("tile.close_tab_shared", n=1) if esito == "shared" else M("tile.close_tab_none", name=nome, n=0), file=sys.stderr)
+            return 6 if esito == "shared" else 3
+    print(M("tile.close_tab_mac", tty=ttys[0]))
+    return 0
+
+
 def main():
     argv = sys.argv[1:]
     if argv[:1] == ["close-tab"]:
-        # da cm-close.sh: senza bridge o fuori da ChromeOS 5, e close rifiuta senza ripieghi distruttivi
-        if not CLI or not os.path.exists(CLI):
-            sys.exit(5)
-        backend = subprocess.run([str(HERE / "cm-terminal.sh"), "detect"], capture_output=True, text=True).stdout.strip()
-        if backend not in ("chromeos", "fake"):
-            sys.exit(5)
+        # da cm-close.sh: un terminale che supervisor non sa chiudere esce 5 col motivo, e close rifiuta senza ripieghi
+        # distruttivi. 30/11 (issue #5): il Terminale di macOS per tty, senza chrome-bridge
         resto = [x for x in argv[1:] if x not in ("--dry-run", "--prova")]
         if not resto:
             sys.exit(2)
-        sys.exit(chiudi_scheda(resto[0], dry=any(x in argv for x in ("--dry-run", "--prova"))))
+        dry = any(x in argv for x in ("--dry-run", "--prova"))
+        backend = subprocess.run([str(HERE / "cm-terminal.sh"), "detect"], capture_output=True, text=True).stdout.strip()
+        if backend == "macos-terminal":
+            sys.exit(chiudi_scheda_mac(resto[0], dry=dry))
+        if backend not in ("chromeos", "fake"):
+            print(M("tile.close_tab_unsupported", backend=backend or "?"), file=sys.stderr)
+            sys.exit(5)
+        if not CLI or not os.path.exists(CLI):
+            print(M("tile.close_tab_no_bridge"), file=sys.stderr)
+            sys.exit(5)
+        sys.exit(chiudi_scheda(resto[0], dry=dry))
     if argv[:1] == ["open-tab"]:
         # da cm-terminal.sh: senza bridge o fuori da ChromeOS si torna 5 e il chiamante usa garcon
         if not CLI or not os.path.exists(CLI):

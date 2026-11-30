@@ -1,0 +1,39 @@
+{
+  "v": 1,
+  "sessions": [
+    {
+      "id": "9b7c2a10-5d41-4c3e-8f62-1d0e7a4b3c21",
+      "name": "atlas-shop",
+      "account": "personale",
+      "account_kind": null,
+      "project": "atlas-shop",
+      "state": "idle",
+      "since": 1789200000,
+      "turn_started": null,
+      "tool": null,
+      "tool_note": null,
+      "link": "",
+      "attached": true,
+      "followed": false,
+      "question": null,
+      "outcome": null,
+      "next": null,
+      "next_at": null,
+      "model": null,
+      "effort": null,
+      "context": null,
+      "fallback": null,
+      "icon": null,
+      "color": null,
+      "low_priority": null,
+      "suggestion": null,
+      "goal": null,
+      "handoff": null,
+      "changes": null,
+      "close_failed": {
+        "at": 1795000000,
+        "reason": "«atlas-shop» è aperta in una finestra, ma da qui non posso chiudere la sua scheda (la sua scheda divide la finestra con altre 1, e il Terminale chiude solo finestre intere): non la chiudo. Chiudi a mano la sua scheda del Terminale."
+      }
+    }
+  ]
+}

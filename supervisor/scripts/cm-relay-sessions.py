@@ -376,6 +376,46 @@ def close_armed():
     return d if isinstance(d, dict) else {}
 
 
+CLOSE_FAILED_S = 3600   # 1.169: per quanto lo stato dice che una chiusura armata non e' riuscita
+
+
+def close_failed_path():
+    return rdir() / "close-failed.json"
+
+
+def close_failed(now=None):
+    """1.169 (30/11/2026, issue #5 dal Mac di un collega: «Salva e chiudi» non chiudeva una sessione con la finestra aperta e
+    all'app non arrivava niente, close_tick lo scriveva solo in relay.log): le chiusure armate non riuscite dell'ultima ora,
+    {tmux: {name, at, reason}}. Escono con una chiusura nuova di quella sessione o dopo CLOSE_FAILED_S."""
+    now = float(now or time.time())
+    d = read_json(close_failed_path(), {})
+    return {k: v for k, v in (d.items() if isinstance(d, dict) else ()) if isinstance(v, dict) and now - float(v.get("at") or 0) < CLOSE_FAILED_S}
+
+
+def close_failed_set(tm, n, why, now):
+    """La frase di `supervisor close` senza il suo prefisso, in una riga."""
+    d = close_failed(now)
+    reason = S.one_line(re.sub(r"^\s*supervisor close:\s*", "", str(why or "")))[:240].strip()
+    d[tm] = {"name": n, "at": int(now), "reason": reason or None}
+    write_json(close_failed_path(), d)
+
+
+def close_failed_clear(tm):
+    d = read_json(close_failed_path(), {})
+    if isinstance(d, dict) and tm in d:
+        d.pop(tm)
+        write_json(close_failed_path(), d)
+
+
+def close_failed_of(rows, now=None):
+    """1.169: {nome dello stato: {at, reason}} per state.sessions[].close_failed, solo per le sessioni vive e non di nuovo in
+    chiusura (allora vale `closing`)."""
+    name = lambda r: S.short_name(r.get("name") or r.get("tmux") or "", prefixes())  # noqa: E731 — come closing_of
+    by_tm = {(r.get("tmux") or r.get("name")): name(r) for r in rows or []}
+    armed = close_armed()
+    return {by_tm[tm]: {"at": f.get("at"), "reason": f.get("reason")} for tm, f in close_failed(now).items() if tm in by_tm and tm not in armed}
+
+
 def close_one(n, row, chk, by, armed=None, handoff=None):
     """Chiude una sessione chiudibile: salva lo stato, `supervisor close`, una riga nel ledger. → None, o il motivo.
     19/11 (1.155): `handoff` = {file, reason} del salvataggio prima della chiusura; senza, closed.handoff false."""
@@ -388,6 +428,7 @@ def close_one(n, row, chk, by, armed=None, handoff=None):
         return (out.strip().splitlines() or ["close failed"])[0].strip()
     ledger_write("closed-from-app", session=rec["tmux"], session_id=rec.get("session_id") or "", by=by, dirty_n=rec.get("dirty_n"),
                  **({"armed": armed} if armed else {}))
+    close_failed_clear(rec["tmux"])
     return None
 
 
@@ -415,6 +456,7 @@ def close_arm(n, row, mode, by, now):
         d[tm] = {"name": n, "mode": mode, "at": int(now), "by": by or None, "session_id": row.get("session_id") or "",
                  "deadline": int(now) + CLOSE_FORCE_S if mode in ("force", "save") else None}
         write_json(close_armed_path(), d)
+        close_failed_clear(tm)
 
 
 def close_sessions(cmd, arg, session=""):
@@ -440,6 +482,8 @@ def close_sessions(cmd, arg, session=""):
     done, armed, kept, now = [], [], [], time.time()
     for n in names:
         chk, row = close_check(n, rows)
+        if row is not None:   # 1.169: una chiusura chiesta di nuovo toglie l'esito di quella non riuscita
+            close_failed_clear(row.get("tmux") or row.get("name"))
         if save and chk["blocked_by"] not in ("gone", "attached") and row is not None and row.get("session_id"):
             if chk["closable"] and not close_save_start(n, row):
                 kept.append(M("relay.cmd_close_kept", name=n, why=M("relay.close_why_force_failed")))
@@ -513,6 +557,7 @@ def close_tick(now=None):
             why = close_one(n, row, chk, a.get("by"), armed=a.get("mode"), handoff=hand)
             if why:
                 log(f"chiusura armata di {n} non riuscita: {why[:160]}")
+                close_failed_set(tm, n, why, now)   # 1.169: l'esito arriva all'app (sessions[].close_failed), non solo nel log
             armed.pop(tm); changed = True
         if changed:
             write_json(close_armed_path(), armed)

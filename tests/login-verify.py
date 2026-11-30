@@ -30,8 +30,12 @@ cfg.write_text(json.dumps({"language": "it", "state_dir": str(state), "workspace
                                         "professionale": {"config_dir": str(home / ".claude-pixel"), "label": "Studio"}},
                            "default_account": "personale"}))
 NOW = int(time.time())
+# 30/11/2026: la scadenza nuova a 30 giorni da adesso. Fissa al 07/12 dal 30/11 cadeva nei 7 giorni dell'avviso (WARN_S),
+# due() la dava ancora e LG2 ha fermato il controllo prima della release della 0.8.232
+EXP = NOW // 60 * 60 + 30 * 86400
+EXP_ISO = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(EXP))
 claude = home / ".local" / "bin" / "claude"
-claude.write_text('#!/bin/sh\n[ "$1 $2" = "auth status" ] && echo \'{"loggedIn": true, "loginExpiresAt": "2026-12-07T10:00:00Z"}\'\n')
+claude.write_text('#!/bin/sh\n[ "$1 $2" = "auth status" ] && echo \'{"loggedIn": true, "loginExpiresAt": "' + EXP_ISO + '"}\'\n')
 claude.chmod(0o755)
 ENV = {"PATH": "/usr/bin:/bin", "HOME": str(home), "CM_HOME": str(home), "CC_SUPERVISOR_CONFIG": str(cfg), "CM_TASKS_DB": str(tmp / "t.db"), "LANG": "it_IT.UTF-8"}
 state.mkdir()
@@ -58,7 +62,7 @@ after = json.loads((state / "login-expiry.json").read_text())
 due_after = json.loads(py(LOAD + "import json; print(json.dumps(L.due()))").stdout)
 T.check("LG2 task login-check with the cron's PATH: the «expired» item of an old reading goes away, the new expiry written for both accounts",
         [x["account"] for x in due_before] == ["professionale"] and due_after == [] and r2.returncode == 0
-        and after["accounts"]["professionale"]["expires_at"] == 1796637600 and after["at"] >= NOW, f"{due_before} {due_after} {r2.stdout}{r2.stderr} {after}")
+        and after["accounts"]["professionale"]["expires_at"] == EXP and after["at"] >= NOW, f"{due_before} {due_after} {r2.stdout}{r2.stderr} {after}")
 
 # LG3
 (state / "login-expiry.json").write_text(json.dumps(old))

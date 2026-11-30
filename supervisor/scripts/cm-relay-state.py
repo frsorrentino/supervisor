@@ -923,6 +923,10 @@ def build_state(src, now, fit=True):
         cl = (src.get("closing") or {}).get(x["name"])   # 1.120: una chiusura armata dall'app, solo quando c'e'
         if cl:
             x["closing"] = {"mode": cl.get("mode"), "at": cl.get("at"), "deadline": cl.get("deadline")}
+        # 1.169 (30/11/2026, issue #5): una chiusura armata non riuscita, col motivo, per un'ora; mai insieme a `closing`
+        cf = (src.get("close_failed") or {}).get(x["name"])
+        if cf and not x.get("closing"):
+            x["close_failed"] = {"at": cf.get("at"), "reason": cf.get("reason")}
         # 1.162 (26/11/2026, supervisor-relay-tappe-26-11): le tappe della prova del compito in verifica della sessione;
         # solo quando c'e' (assente = null): una chiave in piu' su ogni sessione faceva scattare il taglio a 8 KB
         sp = (src.get("steps") or {}).get(x["name"])
