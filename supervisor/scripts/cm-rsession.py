@@ -635,7 +635,10 @@ def cmd_talk(argv):
     quiet = _opt(rest, "--quiet", int(CFG["talk"]["quiet_s"]))
     inbox = _load("cm-inbox")
     who = os.environ.get("CM_TALK_SENDER") or CFG["talk"]["from_name"]   # 21/10: la firma e' chi scrive (cm-talk la mette)
-    rec = inbox.put(name, text, who, "")
+    # 01/12/2026 (supervisor-ok-inoltrato-win-01-12): il relay lascia il segno d'origine col nome dato qui (win:supervisor-app),
+    # la casella e' quella del nome risolto (win-supervisor-app). Senza il nome dato il segno non si prendeva, e un messaggio
+    # della persona dal telefono nasceva «session»: task ok e approve lo rifiutavano
+    rec = inbox.put(name, text, who, "", aliases=(argv[0],))
     a = adapter_for(hname, hosts().get(hname))
     try:
         d = a.session_post(name, text, who, "uds:" + os.environ.get("CLAUDE_CODE_MESSAGING_SOCKET", ""))

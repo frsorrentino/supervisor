@@ -94,9 +94,12 @@ def claim_origin(to, text, origin="relay"):
     return p
 
 
-def _take_claim(to, text):
-    """L'origine del segno che corrisponde a questo messaggio (il piu' vecchio, ancora valido), consumato; o None."""
-    now, key, best = time.time(), _text_key(text), None
+def _take_claim(to, text, aliases=()):
+    """L'origine del segno che corrisponde a questo messaggio (il piu' vecchio, ancora valido), consumato; o None.
+    `aliases` (01/12/2026, supervisor-ok-inoltrato-win-01-12): gli altri nomi della stessa destinataria. Il relay lascia
+    il segno col nome che pubblica (win:supervisor-app), `talk` verso un host scrive nella casella del nome risolto
+    (win-supervisor-app): senza l'altro nome il segno restava li' e un ok della persona dal telefono nasceva «session»."""
+    now, key, best, names = time.time(), _text_key(text), None, {to, *aliases}
     for p in sorted(claims_dir().glob("*.json")) if claims_dir().is_dir() else []:
         try:
             c = json.loads(p.read_text())
@@ -105,7 +108,7 @@ def _take_claim(to, text):
         if now - float(c.get("at") or 0) > CLAIM_TTL_S:
             p.unlink(missing_ok=True)
             continue
-        if c.get("to") == to and c.get("key") in (key, "*") and (best is None or c["at"] < best[1]["at"]):
+        if c.get("to") in names and c.get("key") in (key, "*") and (best is None or c["at"] < best[1]["at"]):
             best = (p, c)
     if best is None:
         return None
@@ -116,12 +119,13 @@ def _take_claim(to, text):
     return best[1].get("origin")
 
 
-def put(to, text, sender, to_cwd="", origin="session", quiet=False, transcript=None):
+def put(to, text, sender, to_cwd="", origin="session", quiet=False, transcript=None, aliases=()):
     """quiet (22/10): nessuna riga «talk» nel diario — i messaggi della persona salvati dall'hook non sono un talk.
-    transcript (23/10): la trascrizione della sessione, per risolvere l'origine dopo (`resolve`)."""
+    transcript (23/10): la trascrizione della sessione, per risolvere l'origine dopo (`resolve`).
+    aliases (01/12): gli altri nomi con cui il segno d'origine puo' chiamare `to` (_take_claim)."""
     if origin == "session":
         try:
-            origin = _take_claim(to, text) or origin
+            origin = _take_claim(to, text, aliases) or origin
         except OSError:
             pass
     text = mask_pin(text)

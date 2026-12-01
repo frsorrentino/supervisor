@@ -62,6 +62,16 @@ before delivering); the hook's own records never make a repeated text a
 duplicate. Only `terminal` and `relay` are good for an ok; `cron`,
 `unverified` and `session` are refused with the origin named. The ok quotes
 the message with its id, origin and recipient.
+A session on another host (`win:NAME`) cannot call this CLI. Its ok is
+recorded by the hosts round from its line «Ok della persona: <task> [scelta
+«X»] «<words>»», or by the root session quoting that session's inbox, and then
+only with a message of the relay from the last hour; the ok names the recipient
+and «recorded by» the root session. The box of a session on this machine stays
+its own. Since 01/12/2026 a message of the relay forwarded to a session on
+another host keeps origin `relay`. Before, the relay left its mark under the
+name it publishes (`win:NAME`) while `talk` wrote the record in the box of the
+resolved name (`win-NAME`), so the person's ok from the phone was born
+`session` and was refused (supervisor-ok-inoltrato-win-01-12).
 The relay's own oks («Approve» on the phone) are recorded inside the relay's
 process. Since 01/11/2026 `--text` alone is refused from every shell: no
 environment variable stands in for the person. This raises the bar and does not

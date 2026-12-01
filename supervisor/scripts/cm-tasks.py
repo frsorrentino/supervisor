@@ -51,7 +51,10 @@
                                                 18:53: «se io scrivo un ok è sempre valido»); vale un messaggio
                                                 dell'ultima ora scritto nel suo terminale (origin terminal, dalla
                                                 trascrizione) o arrivato dal relay; mai cron o session; un record ancora
-                                                unverified si aspetta fino a 15 s, poi «try again» (la sessione riprova)
+                                                unverified si aspetta fino a 15 s, poi «try again» (la sessione riprova).
+                                                Una sessione su un altro host non chiama questa CLI: il suo ok lo registra
+                                                il giro degli host («Ok della persona: …») o la master citando la sua
+                                                casella, solo con un messaggio del relay (01/12)
   supervisor task approve ID --by B --pin P [--text NOTA] [--what W] [--where D] [--choice C]
                                                 facoltativo (23/10 17:14): con il PIN della persona (supervisor pin set)
                                                 l'ok vale anche da una shell; il PIN non si scrive da nessun'altra parte
@@ -977,8 +980,17 @@ def inbox_approval_text(by, rec_id, note=None, task_session=None):
     rec = ib.load(rec_id)
     if not rec:
         sys.exit(f"task approve --inbox: no message {rec_id} in the inbox")
-    if rec.get("to") != caller:
-        sys.exit(f"task approve --inbox: message {rec_id} is for {rec.get('to')}, not for {caller or 'this shell'}: only the session that received an ok records it")
+    to = rec.get("to")
+    if to != caller:
+        # 01/12/2026 (supervisor-ok-inoltrato-win-01-12; il maintainer dal telefono a win:supervisor-app alle 07:03, rifiutato
+        # alle 07:39): una sessione su un altro host non chiama questa CLI. Il suo ok lo registra il giro degli host
+        # (cm-hosts.register_ok), oppure la master citando la sua casella: solo un messaggio del relay, cioe' della persona
+        # dal suo dispositivo, mai il testo di un'altra sessione. La casella di una sessione di qui resta solo sua
+        if not (caller and caller == root_session() and _remote_box(rec)):
+            sys.exit(f"task approve --inbox: message {rec_id} is for {to}, not for {caller or 'this shell'}: only the session that received an ok records it")
+        if rec.get("origin") != "relay":
+            sys.exit(f"task approve --inbox: message {rec_id} did not come from the person (origin {rec.get('origin') or '?'}): "
+                     f"for a session on another host the master records only a message of the relay, the person's own from their device")
     deadline = time.time() + INBOX_WAIT_S
     while rec.get("origin") == "unverified":
         # 23/10 16:22: Claude Code scrive la riga `user` della trascrizione dopo gli hook; di solito al momento
@@ -1001,7 +1013,15 @@ def inbox_approval_text(by, rec_id, note=None, task_session=None):
         sys.exit(f"task approve --inbox: message {rec_id} is {int(age // 60)} minutes old (at most {INBOX_MAX_AGE_S // 60})")
     quote = _user_words(rec.get("text"))
     when = time.strftime("%d/%m %H:%M", time.localtime(float(rec["created"])))
-    return f"{by}, {when}: «{quote}» (inbox {rec_id}, origin {origin}, to {caller})" + (f" — {note}" if note else "")
+    return (f"{by}, {when}: «{quote}» (inbox {rec_id}, origin {origin}, to {to}" + (f", recorded by {caller}" if to != caller else "") + ")"
+            + (f" — {note}" if note else ""))
+
+
+def _remote_box(rec):
+    """01/12/2026 (supervisor-ok-inoltrato-win-01-12): il record sta nella casella di una sessione su un altro host. Il nome
+    e' di una sessione remota (win:nome, o registrata da `launch --host`), oppure `talk` l'ha consegnato per la pipe di
+    un host (via «pipe:<host>»: lo scrive solo cm-rsession)."""
+    return is_remote_session(rec.get("to")) or str(rec.get("via") or "").startswith("pipe:")
 
 
 def _user_words(text, cap=400):
