@@ -11,19 +11,36 @@ quando la scheda e' sola li'; ogni altro esito dice perche'; lo stato porta sess
 CM1 la catena vera sul Terminale di macOS (osascript finto): una sessione lanciata con la finestra, `supervisor close`
     → la lista delle schede, la chiusura della finestra di quel tty, la sessione finita, «chiusa: beta»
 CM2 la scheda divide la finestra con un'altra: niente chiusura, il motivo, la sessione viva
-CM3 nessuna scheda con quel tty, o il Terminale spento: «non trovo con certezza la sua scheda», niente chiusura
+CM3 nessuna scheda con quel tty, o il Terminale spento: tre letture, poi «non trovo con certezza la sua scheda» col tty del
+    suo client tmux, niente chiusura
 CM4 osascript rifiuta (permesso negato) o non risponde: il motivo, niente chiusura
 CM5 la finestra cambia fra la lista e la chiusura: lo script di chiusura ricontrolla e non chiude
 CM6 a secco (--dry-run): «chiuderei: beta (la sua scheda «Terminale, la finestra di <tty>»)», nessuna chiusura
 CM7 un terminale di cui supervisor non sa chiudere le schede (gnome): il motivo, non «rc 5»
-CM8 gli script AppleScript: non accendono il Terminale spento, la chiusura ricontrolla una sola scheda e il tty
+CM8 gli script AppleScript: non accendono il Terminale spento, la lista chiede prima gli id delle finestre e poi legge
+    ognuna per id (02/12), la chiusura ricontrolla una sola scheda e il tty
 CM9 il relay: una «Salva e chiudi» la cui chiusura non riesce → sessions[].close_failed {at, reason} (la frase di close
     senza prefisso), mai insieme a closing; una chiusura chiesta di nuovo lo toglie; dopo un'ora non c'e' piu'; solo quella
 CM10 la fixture close-failed-sample.json (per l'app) e' quello che il relay scrive; details/relay.md ha la 1.169; le chiavi
     nuove in it.json e en.json
+
+02/12/2026 (issue #5, commento del collega sulla 0.8.233; task sup-chiusura-mac-corsa-02-12): «Salva e chiudi» falliva con
+«nessuna scheda certa per A (0 candidate)» mentre la master lanciava un'altra sessione. La lista leggeva le finestre per
+indice («repeat with w in windows» rilegge «item k of windows» a ogni giro): una finestra aperta durante il ciclo va davanti,
+una finestra si legge due volte e l'ultima si salta (1 lettura su 60 sul suo Mac).
+CM11 la corsa: la finestra della sessione e' l'ultima di quattro e, a ogni lettura, se ne apre un'altra dopo la seconda (come
+    sul suo Mac): la lettura la trova lo stesso, alla prima, e `supervisor close --dry-run` dice che chiuderebbe proprio
+    quella; la finestra nuova non si legge e non si tocca. La chiusura vera dopo la lettura e' quella di CM1: una sola
+    chiusura vera per server tmux, sempre l'ultima (il 02/12 una seconda sessione chiusa prima di CM1 ha lasciato, una volta
+    su cinque, il server del test spento)
+CM12 una lettura che non vede la sua scheda si rifa' dopo 1 s (trovata alla seconda); mai vista in tre letture: il motivo
+CM13 il motivo dice cosa mancava, mai «0 candidate»: nessun client tmux, piu' client, piu' schede con quel tty, la finestra
+    cambiata fra la lettura e la chiusura; le chiavi nuove in it.json e en.json
 """
+import contextlib
 import datetime
 import importlib.util
+import io
 import json
 import os
 import re
@@ -64,7 +81,7 @@ script = a[i + 1] if i >= 0 else ""
 rest = a[i + 2:] if i >= 0 else []
 kind = "close" if "close w" in script else ("list" if "tty of k" in script else "other")
 with open(os.environ["FAKE_OSA_LOG"], "a") as f:
-    f.write(json.dumps({"kind": kind, "args": rest, "script": script}) + "\n")
+    f.write(json.dumps({"kind": kind, "args": rest, "script": script, "at": time.time()}) + "\n")
 if os.environ.get("FAKE_OSA_HANG"):
     time.sleep(30)
 if os.environ.get("FAKE_OSA_FAIL"):
@@ -73,10 +90,41 @@ if os.environ.get("FAKE_OSA_FAIL"):
 p = os.environ["FAKE_TERM"]
 t = json.load(open(p))
 if kind == "list":
-    if t.get("running", True):
-        for w in t.get("windows", []):
+    # 02/12 (issue #5): le finestre in ordine dalla prima davanti, e una finestra nuova si apre davanti. FAKE_OSA_OPEN_AT=k: a
+    # ogni lettura, lette k finestre, se ne apre una (un'altra sessione lanciata in quel momento) e resta. FAKE_OSA_MISS=n: le
+    # prime n letture non vedono la finestra col tty FAKE_OSA_MISS_TTY (una mancata corrispondenza passeggera). Le due forme
+    # del ciclo come le valuta AppleScript: «repeat with w in windows» rilegge «item k of windows» a ogni giro, fino al numero
+    # contato all'inizio; «id of every window» chiede gli id una volta, e «window id X» e' sempre quella finestra.
+    if not t.get("running", True):
+        sys.exit(0)
+    wins = t.setdefault("windows", [])
+    nth = sum(1 for x in open(os.environ["FAKE_OSA_LOG"]) if x.strip() and json.loads(x)["kind"] == "list")
+    hide = os.environ.get("FAKE_OSA_MISS_TTY") if nth <= int(os.environ.get("FAKE_OSA_MISS") or 0) else None
+    open_at = int(os.environ.get("FAKE_OSA_OPEN_AT") or 0)
+
+    def opens():
+        n = 100 + sum(1 for w in wins if w["id"] >= 100)
+        wins.insert(0, {"id": n, "tabs": [f"/dev/ttys{n}"]})
+        json.dump(t, open(p, "w"))
+
+    def show(w):
+        if w is not None and not (hide and hide in w["tabs"]):
             for k in w["tabs"]:
                 print(f"{w['id']}\t{len(w['tabs'])}\t{k}")
+    if "repeat with w in windows" in script:
+        count = len(wins)
+        for k in range(count):
+            if open_at and k == open_at:
+                opens()
+            show(wins[k])
+    elif "id of every window" in script and "window id" in script:
+        for k, wid in enumerate([w["id"] for w in wins]):
+            if open_at and k == open_at:
+                opens()
+            show(next((w for w in wins if w["id"] == wid), None))
+    else:
+        sys.stderr.write("fake osascript: a list script in a form this fake does not model\n")
+        sys.exit(1)
     sys.exit(0)
 if kind == "close":
     wid, tty = int(rest[0]), rest[1]
@@ -164,28 +212,32 @@ with T.PrivateTmux() as tm:
                 FAKE_OSA_LOG=str(osa_log), FAKE_TERM=str(term), CM_OSA_TIMEOUT_S="2")
     base.pop("CM_RELAY_CM", None)
     tm("new-session", "-d", "-s", "master", "sleep 600", env=base)
-    r = subprocess.run([str(T.SCRIPTS / "cm-launch.sh"), str(beta)], capture_output=True, text=True, env=base, timeout=120)
-    sess = []
-    for _ in range(60):
-        out = subprocess.run([str(T.SCRIPTS / "supervisor"), "sessions", "--json"], capture_output=True, text=True, env=base, timeout=60).stdout
-        sess = [x for x in json.loads(out or "[]") if x.get("tmux") == "beta"]
-        if sess and sess[0].get("attached") and sess[0].get("status") == "idle":
-            break
-        time.sleep(0.5)
-    ready = bool(sess and sess[0].get("attached") and sess[0].get("status") == "idle")
-    tty = next((ln.split(" ", 1)[0] for ln in tm("list-clients", "-F", "#{client_tty} #{client_session}").stdout.splitlines()
-                if ln.endswith(" beta")), "")
+
+    def launch(path):
+        """La sessione di quella cartella lanciata con la sua finestra (un client tmux vero su un pty): (pronta, tty, rc, stderr)."""
+        r = subprocess.run([str(T.SCRIPTS / "cm-launch.sh"), str(path)], capture_output=True, text=True, env=base, timeout=120)
+        sess = []
+        for _ in range(60):
+            out = subprocess.run([str(T.SCRIPTS / "supervisor"), "sessions", "--json"], capture_output=True, text=True, env=base, timeout=60).stdout
+            sess = [x for x in json.loads(out or "[]") if x.get("tmux") == path.name]
+            if sess and sess[0].get("attached") and sess[0].get("status") == "idle":
+                break
+            time.sleep(0.5)
+        its = next((ln.split(" ", 1)[0] for ln in tm("list-clients", "-F", "#{client_tty} #{client_session}").stdout.splitlines()
+                    if ln.endswith(" " + path.name)), "")
+        return bool(sess and sess[0].get("attached") and sess[0].get("status") == "idle"), its, r.returncode, r.stderr[-300:]
+
+    res["ready"] = launch(beta)
+    tty = res["ready"][1]
     mac = dict(base, CC_SUPERVISOR_CONFIG=str(cfg_mac), PATH=f"{bindir}:{os.environ['PATH']}")
 
-    def close(*extra, env=None, **kv):
-        p = subprocess.run([str(T.SCRIPTS / "supervisor"), "close", "beta", "--subito", *extra], capture_output=True, text=True,
+    def close(*extra, env=None, name="beta", **kv):
+        p = subprocess.run([str(T.SCRIPTS / "supervisor"), "close", name, "--subito", *extra], capture_output=True, text=True,
                            env=dict(env or mac, **kv), timeout=120)
         return p.returncode, (p.stdout + p.stderr).strip(), osa_calls()
 
     def alive_beta():
         return tm("has-session", "-t", "=beta").returncode == 0
-
-    res["ready"] = (ready, tty, r.returncode, r.stderr[-300:])
     terminal([{"id": 11, "tabs": [tty]}])
     res["CM6"] = close("--dry-run")
     terminal([{"id": 11, "tabs": ["/dev/ttys004", tty]}])
@@ -203,6 +255,17 @@ with T.PrivateTmux() as tm:
     res["CM5"] = close(FAKE_OSA_SHARED_AT_CLOSE="1") + (alive_beta(),)
     osa_log.write_text("")
     res["CM7"] = close(env=dict(base, CC_SUPERVISOR_CONFIG=str(cfg_gnome))) + (alive_beta(),)
+    terminal([{"id": 11, "tabs": [tty]}])
+    t0 = time.time()
+    res["CM12"] = close("--dry-run", FAKE_OSA_MISS="1", FAKE_OSA_MISS_TTY=tty) + (time.time() - t0,)
+    terminal([{"id": 11, "tabs": [tty]}])
+    t0 = time.time()
+    res["CM12b"] = close("--dry-run", FAKE_OSA_MISS="9", FAKE_OSA_MISS_TTY=tty) + (time.time() - t0, alive_beta())
+    # la finestra di beta e' l'ultima di quattro e a ogni lettura se ne apre un'altra dopo la seconda, come sul Mac del collega
+    terminal([{"id": 21, "tabs": ["/dev/ttys000"]}, {"id": 22, "tabs": ["/dev/ttys006"]}, {"id": 23, "tabs": ["/dev/ttys002"]},
+              {"id": 11, "tabs": [tty]}])
+    res["CM11"] = close("--dry-run", FAKE_OSA_OPEN_AT="2") + (alive_beta(),)
+    res["CM11_term"] = json.loads(term.read_text())
     terminal([{"id": 12, "tabs": ["/dev/ttys004"]}, {"id": 11, "tabs": [tty]}])
     res["CM1"] = close()
     res["CM1_gone"] = T.wait_until(lambda: not alive_beta(), timeout=10)
@@ -225,10 +288,12 @@ T.check("CM2 its tab shares the window with another: nothing closed, the reason 
 
 rc3, out3, osa3, alive3 = res["CM3"]
 rc3b, out3b, osa3b, alive3b = res["CM3b"]
-T.check("CM3 no tab with that tty, or Terminal not running: «non trovo con certezza la sua scheda (nessuna scheda certa …)», nothing closed",
-        rc3 == 4 and "non trovo con certezza la sua scheda (nessuna scheda certa per beta (0 candidate))" in out3 and alive3
-        and rc3b == 4 and "nessuna scheda certa per beta (0 candidate)" in out3b and alive3b
-        and not [c for c in osa3 + osa3b if c["kind"] == "close"], f"{rc3} {out3!r} | {rc3b} {out3b!r}")
+NOTAB = f"non trovo con certezza la sua scheda (il suo client tmux è su {tty}, ma in 3 letture nessuna scheda del Terminale aveva quel tty)"
+T.check("CM3 no tab with that tty, or Terminal not running: read three times, then «non trovo con certezza la sua scheda (il suo "
+        "client tmux è su <tty>, ma in 3 letture nessuna scheda del Terminale aveva quel tty)», nothing closed",
+        rc3 == 4 and NOTAB in out3 and alive3 and rc3b == 4 and NOTAB in out3b and alive3b
+        and [c["kind"] for c in osa3] == ["list"] * 3 and [c["kind"] for c in osa3b] == ["list"] * 3,
+        f"{rc3} {out3!r} {[c['kind'] for c in osa3]} | {rc3b} {out3b!r} {[c['kind'] for c in osa3b]}")
 
 rc4, out4, osa4, alive4 = res["CM4"]
 rc4b, out4b, osa4b, alive4b, dt4b = res["CM4b"]
@@ -253,13 +318,35 @@ T.check("CM7 a terminal whose tabs supervisor cannot close (gnome): the reason, 
 
 scripts = {c["kind"]: c["script"] for c in osa1}
 ls, cs = scripts.get("list", ""), scripts.get("close", "")
-T.check("CM8 the AppleScripts: neither starts a Terminal that is not running; the closing checks again one tab and the tty; "
+T.check("CM8 the AppleScripts: neither starts a Terminal that is not running; the list asks for the windows' ids first and then "
+        "reads each window by its id, never «repeat with w in windows» (02/12); the closing checks again one tab and the tty; "
         "tabs and newlines built outside the tell (inside it `tab` is Terminal's class)",
         'if application "Terminal" is not running then return ""' in ls and ls.index("is not running") < ls.index('tell application "Terminal"')
         and ls.index("character id 9") < ls.index('tell application "Terminal"') and "tty of k" in ls
+        and "repeat with w in windows" not in ls and "set ids to id of every window" in ls and "set w to window id wid" in ls
+        and ls.index("id of every window") < ls.index("repeat ")
         and 'if application "Terminal" is not running then return "gone"' in cs and "(count of tabs of w) is not 1" in cs
         and "(tty of tab 1 of w) is not t" in cs and cs.index("is not running") < cs.index('tell application "Terminal"'),
-        f"{ls[:200]!r} | {cs[:200]!r}")
+        f"{ls[:600]!r} | {cs[:200]!r}")
+
+rc11, out11, osa11, alive11 = res["CM11"]
+wins11 = [w["id"] for w in res["CM11_term"].get("windows", [])]
+T.check("CM11 the race of issue #5 (02/12): the session's window is the last of four and another window opens while Terminal's "
+        "windows are read (after the second, as on the colleague's Mac): the reading still finds it, on the first try, and "
+        "`supervisor close --dry-run` would close that one; the window opened meanwhile is neither read nor touched",
+        rc11 == 0 and out11 == f"chiuderei: beta (la sua scheda «Terminale, la finestra di {tty}»)" and [c["kind"] for c in osa11] == ["list"]
+        and wins11 == [100, 21, 22, 23, 11] and alive11,
+        f"rc {rc11} {out11!r} {[c['kind'] for c in osa11]} windows {wins11} alive {alive11}")
+
+rc12, out12, osa12, dt12 = res["CM12"]
+rc12b, out12b, osa12b, dt12b, alive12b = res["CM12b"]
+gaps12 = [round(b["at"] - a["at"], 2) for a, b in zip(osa12b, osa12b[1:])]
+T.check("CM12 a reading that misses the session's tab is done again 1 s later: found on the second, the dry run says what it would "
+        "close; never seen in three readings, 1 s apart: the reason says its tmux client's tty and that no Terminal tab had it",
+        rc12 == 0 and out12 == f"chiuderei: beta (la sua scheda «Terminale, la finestra di {tty}»)" and [c["kind"] for c in osa12] == ["list", "list"]
+        and rc12b == 4 and NOTAB in out12b and [c["kind"] for c in osa12b] == ["list"] * 3 and len(gaps12) == 2
+        and all(0.9 <= g < 5 for g in gaps12) and alive12b and "candidate" not in out12b,
+        f"{rc12} {out12!r} {[c['kind'] for c in osa12]} {dt12:.1f}s | {rc12b} {out12b!r} {[c['kind'] for c in osa12b]} gaps {gaps12} {dt12b:.1f}s")
 
 
 # ------------------------------------------------------------------ CM9: il relay
@@ -339,5 +426,38 @@ T.check("CM10 the fixture close-failed-sample.json (for the app) is what the rel
         and all(w in c169 for w in ("close_failed", "reason", "closing", "macOS")) and all(k in IT and k in EN for k in NEWK)
         and not re.search(r"\b(the|cannot|window)\b", " ".join(IT[k] for k in NEWK if k in IT)),
         json.dumps(sample, ensure_ascii=False)[:600] + f" | 1.169 {bool(c169)} | {[k for k in NEWK if k not in IT or k not in EN]}")
+
+# ------------------------------------------------------------------ CM13: il motivo dice cosa mancava (02/12)
+TL = load("cm-tile")
+
+
+def tile_case(clients, answers):
+    """chiudi_scheda_mac di beta con questi client tmux e queste risposte di osascript: (rc, il motivo, chiamate a osascript)."""
+    left, seen = list(answers), []
+    TL.tmux = lambda *a: subprocess.CompletedProcess(list(a), 0, stdout="".join(f"{c} beta\n" for c in clients), stderr="")
+
+    def fake_osa(script, *args):
+        seen.append(args)
+        return (left.pop(0) if left else ""), None
+    TL.osa = fake_osa
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        rc = TL.chiudi_scheda_mac("beta")
+    return rc, err.getvalue().strip(), len(seen)
+
+
+c0 = tile_case([], [])
+c2 = tile_case(["/dev/ttys004", "/dev/ttys007"], [])
+t2 = tile_case(["/dev/ttys004"], ["11\t1\t/dev/ttys004\n12\t1\t/dev/ttys004\n"])
+gone = tile_case(["/dev/ttys004"], ["11\t1\t/dev/ttys004\n", "gone\n"])
+KEYS13 = ("tile.close_tab_no_client", "tile.close_tab_clients", "tile.close_tab_no_term_tab", "tile.close_tab_term_tabs", "tile.close_tab_gone")
+T.check("CM13 the reason says what was missing, never «0 candidate»: no tmux client attached, more than one client, more than one "
+        "Terminal tab with that tty, the window changed between the reading and the closing; the new keys in it and en",
+        c0 == (3, "nessun client tmux è attaccato a beta", 0)
+        and c2 == (3, "2 client tmux sono attaccati a beta, e non so quale sia la sua scheda", 0)
+        and t2 == (3, "2 schede del Terminale hanno il tty /dev/ttys004 del suo client tmux", 1)
+        and gone == (3, "la sua finestra è cambiata fra la lettura e la chiusura", 2)
+        and all(k in IT and k in EN for k in KEYS13) and not re.search(r"\b(the|cannot|window|tab)\b", " ".join(IT.get(k, "") for k in KEYS13)),
+        f"{c0} | {c2} | {t2} | {gone} | {[k for k in KEYS13 if k not in IT or k not in EN]}")
 T.rm(str(tmp))
 T.finish()

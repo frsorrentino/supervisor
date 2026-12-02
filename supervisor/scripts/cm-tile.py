@@ -931,15 +931,22 @@ def chiudi_scheda(nome, dry=False):
 # lo stesso che tmux da' come client_tty, e chiude finestre intere, non una scheda sola. Due chiamate: la lista (non apre il
 # Terminale se e' spento) e la chiusura, che ricontrolla che la finestra abbia ancora una sola scheda, quella di quel tty.
 # Le tabulazioni con `character id 9` fuori dal tell: dentro, `tab` e' la classe delle schede del Terminale.
+# 02/12/2026 (issue #5, il commento del collega sulla 0.8.233; sup-chiusura-mac-corsa-02-12): «repeat with w in windows»
+# rileggeva «item k of windows» a ogni giro, e una finestra aperta durante il ciclo (la master che lanciava un'altra sessione)
+# va davanti: una finestra letta due volte e l'ultima saltata, li' quella della sessione («0 candidate», una lettura su 60 sul
+# suo Mac). Ora gli id di tutte le finestre in una domanda sola, poi ognuna per id: una finestra aperta durante il ciclo non si
+# legge, e non e' quella della sessione, che c'era gia'.
 OSA_LIST = """on run
 	if application "Terminal" is not running then return ""
 	set sep to character id 9
 	set nl to character id 10
 	set out to ""
 	tell application "Terminal"
-		repeat with w in windows
+		set ids to id of every window
+		repeat with i from 1 to (count of ids)
+			set wid to item i of ids
 			try
-				set wid to id of w
+				set w to window id wid
 				set n to count of tabs of w
 				repeat with k in tabs of w
 					set out to out & wid & sep & n & sep & (tty of k) & nl
@@ -967,6 +974,9 @@ OSA_CLOSE = """on run argv
 end run"""
 # la prima volta macOS chiede il permesso di controllare il Terminale: mai appesi su quella domanda (i test lo accorciano)
 OSA_TIMEOUT_S = int(os.environ.get("CM_OSA_TIMEOUT_S") or 20)
+# 02/12/2026 (issue #5): una lettura che non trova la scheda della sessione si rifa', due volte a 1 s, prima di dire che non
+# c'e' (e prima che il relay scriva close_failed): la mancata corrispondenza puo' essere passeggera
+OSA_LIST_TRIES, OSA_RETRY_S = 3, 1
 
 
 def osa(script, *args):
@@ -987,20 +997,26 @@ def chiudi_scheda_mac(nome, dry=False):
     sessione, una sola scheda con il suo tty, e sola nella sua finestra: allora si chiude quella finestra e con
     destroy-unattached la sessione finisce da sola, come chiudendo la scheda su ChromeOS. Altrimenti niente: meglio non
     chiuderla che chiudere la scheda di un'altra sessione. 0 chiusa (o da chiudere, a secco), 3 nessuna scheda certa,
-    4 osascript non risponde o rifiuta, 6 la scheda divide la finestra con altre."""
+    4 osascript non risponde o rifiuta, 6 la scheda divide la finestra con altre. 02/12: con 3 il motivo dice cosa mancava
+    (il client tmux della sessione, o una scheda del Terminale col suo tty), mai piu' «0 candidate»."""
     ttys = sorted({r.split(" ", 1)[0] for r in tmux("list-clients", "-F", "#{client_tty} #{client_session}").stdout.splitlines()
                    if " " in r and r.split(" ", 1)[1] == nome and r.split(" ", 1)[0]})
     if len(ttys) != 1:
-        print(M("tile.close_tab_none", name=nome, n=len(ttys)), file=sys.stderr)
+        print(M("tile.close_tab_clients", name=nome, n=len(ttys)) if ttys else M("tile.close_tab_no_client", name=nome), file=sys.stderr)
         return 3
-    out, err = osa(OSA_LIST)
-    if err is not None:
-        print(M("tile.close_tab_osa", error=err), file=sys.stderr)
-        return 4
-    schede = [r.split("\t") for r in (out or "").splitlines()]
-    mie = [s for s in schede if len(s) == 3 and s[2].strip() == ttys[0]]
+    for lettura in range(1, OSA_LIST_TRIES + 1):
+        out, err = osa(OSA_LIST)
+        if err is not None:
+            print(M("tile.close_tab_osa", error=err), file=sys.stderr)
+            return 4
+        schede = [r.split("\t") for r in (out or "").splitlines()]
+        mie = [s for s in schede if len(s) == 3 and s[2].strip() == ttys[0]]
+        if mie or lettura == OSA_LIST_TRIES:
+            break
+        time.sleep(OSA_RETRY_S)
     if len(mie) != 1:
-        print(M("tile.close_tab_none", name=nome, n=len(mie)), file=sys.stderr)
+        print(M("tile.close_tab_term_tabs", tty=ttys[0], n=len(mie)) if mie else M("tile.close_tab_no_term_tab", tty=ttys[0], n=lettura),
+              file=sys.stderr)
         return 3
     wid, n = mie[0][0].strip(), int(mie[0][1]) if mie[0][1].strip().isdigit() else 0
     if n != 1:
@@ -1013,7 +1029,7 @@ def chiudi_scheda_mac(nome, dry=False):
             return 4
         esito = (out or "").strip()
         if esito != "ok":   # la finestra e' cambiata fra la lista e la chiusura
-            print(M("tile.close_tab_shared", n=1) if esito == "shared" else M("tile.close_tab_none", name=nome, n=0), file=sys.stderr)
+            print(M("tile.close_tab_shared", n=1) if esito == "shared" else M("tile.close_tab_gone"), file=sys.stderr)
             return 6 if esito == "shared" else 3
     print(M("tile.close_tab_mac", tty=ttys[0]))
     return 0
