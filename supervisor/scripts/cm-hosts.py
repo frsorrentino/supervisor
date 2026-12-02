@@ -944,10 +944,11 @@ def register_ok(host, names, mirror, task, choice, quote, now=None):
     chat la'), che diventa un record «terminal» della casella. Poi `task ok` a nome di quella sessione. → (ok, testo)."""
     now = now or time.time()
     ib = _load("cm-inbox")
+    words = _load("cm-core")._origin_of   # 02/12/2026: le parole della persona, senza il contenitore del relay ne' le righe delle schede
     rec = None
     for nm in names:
         for r in ib.messages(nm, include_all=True):
-            if r.get("origin") == "relay" and now - float(r.get("created") or 0) <= OK_MAX_AGE_S and _same_words(r.get("text"), quote):
+            if r.get("origin") == "relay" and now - float(r.get("created") or 0) <= OK_MAX_AGE_S and _same_words(words(str(r.get("text") or ""))[0], quote):
                 rec = r
         if rec:
             break

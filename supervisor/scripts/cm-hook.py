@@ -778,34 +778,65 @@ def launch_prompt(ib, name, text, p):
     return True
 
 
-ANSWERS_MAX = 6
+_TASKS_MOD = []
 
 
-def answers_pending_block(rec_id, reasons=True):
+def tasks_mod():
+    """cm-tasks.py, caricato una volta per esecuzione dell'hook (il prompt lo chiede fino a due volte, col tetto)."""
+    if not _TASKS_MOD:
+        spec = importlib.util.spec_from_file_location("cm_tasks", HERE / "cm-tasks.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _TASKS_MOD.append(mod)
+    return _TASKS_MOD[0]
+
+
+def answers_pending_block(rec_id, reasons=True, prompt="", short=False):
     """04/11/2026 (supervisor-ok-ovunque-04-11): a un messaggio della persona, se ci sono voci che aspettano una sua risposta
     (della sessione; alla master tutte), una riga con le voci e il comando unico che la registra una volta per tutti i
-    punti (app, orologio, master): `task ok … --inbox <questo messaggio>`. Niente se non ce ne sono o senza registro."""
+    punti (app, orologio, master): `task ok … --inbox <questo messaggio>`. Niente se non ce ne sono o senza registro.
+    02/12/2026 (sup-scheda-aperta-in-sessione-02-12): prima una riga per ogni scheda aperta della sessione, con il suo id, che
+    cosa chiede, le opzioni, la consigliata e il comando `task ok` esatto che cita questo messaggio (cm-tasks.person_lines);
+    le altre voci restano nella riga del 04/11. Niente se il messaggio porta gia' il blocco delle schede del relay (un
+    messaggio dell'app): sarebbe una seconda copia."""
     if not rec_id:
         return ""
     name = my_tmux_name()
     master = str((CFG.get("workspace") or {}).get("root_session_name") or "master")
     try:
-        spec = importlib.util.spec_from_file_location("cm_tasks", HERE / "cm-tasks.py")
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        mod = tasks_mod()
+        if mod.has_cards_block(prompt):
+            return ""
         con = mod.connect(create=False)
         if con is None:
             return ""
         try:
-            items = mod.awaiting_person(con, None if name == master or is_master() else name)
+            lines = mod.person_lines(con, {name}, master=name == master or is_master(), inbox=rec_id, reasons=reasons, short=short, session=name)
         finally:
             con.close()
     except Exception:   # noqa: BLE001 — un'informazione in piu': mai far cadere il prompt
         return ""
-    if not items:
+    return "\n".join(lines)
+
+
+def cards_start_block(p):
+    """02/12/2026 (sup-scheda-aperta-in-sessione-02-12): all'avvio — anche dopo /clear, che toglie la conversazione in cui la
+    scheda era nata — una riga per ogni scheda aperta della sessione, col comando `task ok` da usare quando la persona la
+    decide (l'id del suo messaggio arriva con il messaggio). Niente senza tmux, senza registro o senza schede."""
+    name = my_tmux_name()
+    if not name or (p.get("source", "startup") or "startup") not in ("startup", "resume", "clear", "compact", "fork"):
         return ""
-    shown = "; ".join((f"{t} ({w})" if reasons else t) for t, w in items[:ANSWERS_MAX]) + (f"; +{len(items) - ANSWERS_MAX}" if len(items) > ANSWERS_MAX else "")
-    return M("hook.answers_pending", items=shown, id=rec_id)
+    try:
+        mod = tasks_mod()
+        con = mod.connect(create=False)
+        if con is None:
+            return ""
+        try:
+            return "\n".join(mod.person_lines(con, {name}, session=name))
+        finally:
+            con.close()
+    except Exception:   # noqa: BLE001 — un'informazione in piu': mai far cadere l'avvio
+        return ""
 
 
 def commitments_block(ids=True, mine_ids=True):
@@ -1027,6 +1058,10 @@ def run_event(argv):
         if c:
             sys.stdout.write(c + "\n")
         mark("commitments")
+        cs = cards_start_block(p)   # 02/12: le schede aperte della sessione, anche dopo /clear
+        if cs:
+            sys.stdout.write(cs + "\n")
+        mark("cards")
         if handoff_line:
             sys.stdout.write(handoff_line + "\n")
         if src == "startup" and prev:   # 06/11: la conversazione di prima si riprende senza cercarne l'id
@@ -1076,7 +1111,7 @@ def run_event(argv):
             sys.stdout.write(local_time() + "\n")
         line = waiting_for_you()
         mark("waiting")
-        a = answers_pending_block(rec_id)   # 04/11: le voci che aspettano la persona, col comando unico
+        a = answers_pending_block(rec_id, prompt=p.get("prompt") or "")   # 04/11: le voci che aspettano la persona; 02/12 le schede
         c = commitments_block(mine_ids=not a)   # P2 (22/10): gli impegni dal registro, non dai messaggi delle sessioni
         mark("commitments")
         # 19/11 (supervisor-contesto-compatto-19-11): tutto quello che supervisor aggiunge a un prompt sta sotto un tetto;
@@ -1085,8 +1120,8 @@ def run_event(argv):
         def size():
             return len("\n".join(x for x in (line, c, a) if x))
         if not (CFG.get("tasks") or {}).get("commitments_full") and size() > cap:
-            if a:   # prima i motivi delle voci (restano gli id e il comando), poi l'indice ai soli conti
-                a = answers_pending_block(rec_id, reasons=False)
+            if a:   # prima i motivi delle voci e il testo lungo delle schede (restano id, opzioni e comandi), poi l'indice ai soli conti
+                a = answers_pending_block(rec_id, reasons=False, prompt=p.get("prompt") or "", short=True)
             if c and size() > cap:
                 c = commitments_block(ids=False)
         for x in (line, c, a):

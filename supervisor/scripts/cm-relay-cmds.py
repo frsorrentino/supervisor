@@ -370,7 +370,8 @@ def share_multi(cmd, tm, session, sids, row=None):
     except Exception as e:   # noqa: BLE001 — host irraggiungibile, scp fallito
         return False, M("relay.cmd_report_not_saved", error=str(e)[:200])
     msg = M("report.prompt", date=time.strftime("%d/%m/%Y"), text=text or M("relay.report_image_only"))
-    rc, out = relay_talk(tm, prefix_for(cmd, tm) + " " + msg + ("\n" + "\n".join(lines) if lines else ""), "--no-wait")
+    block, rid = person_cards(session, tm)   # 02/12 (sup-scheda-aperta-in-sessione-02-12): anche qui scrive la persona
+    rc, out = talk_with_cards(tm, prefix_for(cmd, tm) + " " + msg + ("\n" + "\n".join(lines) if lines else "") + block, rid, "--no-wait")
     if rc != 0:
         return False, fail_line(out, "talk failed")
     if saved_in_inbox(out):
@@ -394,7 +395,8 @@ def share_file(cmd, tm, session, row, mime, data, name, text):
         return False, M("relay.cmd_report_bad_name")
     dest = inbox_save(Place(row), clean, data)
     msg = M("relay.share_file", name=clean, mime=mime, size=_human_size(len(data)), path=str(dest))
-    rc, out = relay_talk(tm, prefix_for(cmd, tm) + " " + msg + ("\n\n" + text if text else ""), "--no-wait")
+    block, rid = person_cards(session, tm)   # 02/12 (sup-scheda-aperta-in-sessione-02-12): anche qui scrive la persona
+    rc, out = talk_with_cards(tm, prefix_for(cmd, tm) + " " + msg + ("\n\n" + text if text else "") + block, rid, "--no-wait")
     if rc != 0:
         return False, fail_line(out, "talk failed")
     if saved_in_inbox(out):
@@ -632,7 +634,8 @@ def result_note(cmd, arg):
     tm = x.get("tmux") or x.get("session")
     at = M("relay.result_note_at", s=_pos_text(pos)) if pos is not None else ""
     msg = M("relay.result_note_prompt", title=x["title"], version=x["version"], versions=versions, at=at, path=x["path"], text=text)
-    rc, out = relay_talk(tm, prefix_for(cmd, tm) + " " + msg, "--no-wait")
+    block, nid = person_cards(x.get("session") or tm, tm)   # 02/12 (sup-scheda-aperta-in-sessione-02-12): anche qui scrive la persona
+    rc, out = talk_with_cards(tm, prefix_for(cmd, tm) + " " + msg + block, nid, "--no-wait")
     if rc != 0:
         return False, fail_line(out, "talk failed")
     results_mod().add_note(rid, text, pos)
@@ -1067,6 +1070,47 @@ def with_scope(cmd, text):
     except Exception as e:   # noqa: BLE001 — config o calendario rotti: il prompt parte senza contesto
         log(f"studio: blocco non costruito ({type(e).__name__}): prompt senza scope")
         return text
+
+
+def person_cards(session, tm):
+    """02/12/2026 (sup-scheda-aperta-in-sessione-02-12): il blocco delle schede aperte della sessione da mettere in fondo al
+    messaggio dell'app (cm-tasks.cards_block), e l'id che avra' il record del messaggio nella casella, gia' scritto nel comando
+    `task ok --inbox` delle righe. Il messaggio dell'app arriva a una sessione di qui per il suo socket, come messaggio di
+    un'altra sessione, e li' l'hook del prompt non aggiunge niente: il 02/12, dopo /clear, la sessione non sapeva della scheda
+    e l'ok della persona non e' stato registrato. A una sessione su un altro host la riga «Ok della persona: …» (niente id: il
+    giro degli host cerca il messaggio dalle parole). ("", None) senza schede; un errore non fa mai perdere il messaggio."""
+    try:
+        tk = _load("cm-tasks")
+        con = tk.connect(create=False)
+        if con is None:
+            return "", None
+        try:
+            remote = tk.is_remote_session(tm)
+            rid = None if remote else _load("cm-inbox").new_id(tm)
+            # anche alla master solo le sue: l'elenco di tutte le sessioni resta quello dell'hook ai messaggi scritti li'
+            lines = tk.person_lines(con, {session, tm}, inbox=rid, remote=remote, session=tm)
+        finally:
+            con.close()
+        return (tk.cards_block(lines), rid) if lines else ("", None)
+    except Exception as e:   # noqa: BLE001 — il messaggio parte senza il blocco
+        log(f"schede: blocco non costruito ({type(e).__name__}): messaggio senza")
+        return "", None
+
+
+def talk_with_cards(tm, text, rid, *opts):
+    """relay_talk con il segno che da' al record l'id `rid` scritto nel blocco delle schede (cm-inbox.claim_origin): put()
+    lo preferisce al segno senza id di relay_talk. Se `talk` non l'ha consumato (non ha scritto il record), si toglie."""
+    pre = None
+    if rid:
+        try:
+            pre = _load("cm-inbox").claim_origin(tm, text, "relay", rec_id=rid)
+        except Exception:   # noqa: BLE001 — senza segno il record ha un altro id: il comando lo dice («no message»)
+            pre = None
+    try:
+        return relay_talk(tm, text, *opts)
+    finally:
+        if pre:
+            pre.unlink(missing_ok=True)
 
 
 def projects_list():
@@ -2877,7 +2921,8 @@ def execute(cmd):
             if not is_live(tm) and cmd.get("reopen") is True:
                 # 1.65 (14/10, dall'analisi dei concorrenti): una sessione chiusa si riapre per session_id e riceve subito il
                 # prompt (`talk --reopen`); se il rilancio non riesce il messaggio resta nella sua casella
-                rc, out = relay_talk(tm, prefix_for(cmd, tm) + " " + with_scope(cmd, text), "--no-wait", "--reopen")
+                block, rid = person_cards(session, tm)   # 02/12: le schede aperte della sessione, in fondo al messaggio
+                rc, out = talk_with_cards(tm, prefix_for(cmd, tm) + " " + with_scope(cmd, text) + block, rid, "--no-wait", "--reopen")
                 if rc != 0:
                     return False, fail_line(out, "talk failed")
                 if saved_in_inbox(out):
@@ -2906,7 +2951,8 @@ def execute(cmd):
             row = next((r for r in (_json_cmd("sessions", "--json", "--no-screen") or []) if (r.get("tmux") or r.get("name")) == tm), None)
             # 1.42: un prompt dettato in modalita' live porta le istruzioni vocali dopo il prefisso (timeline e transcript le tolgono)
             voice = " " + M("relay.prompt_voice") if cmd.get("voice") is True else ""
-            rc, out = relay_talk(tm, prefix_for(cmd, tm) + voice + " " + with_scope(cmd, text), "--no-wait")
+            block, rid = person_cards(session, tm)   # 02/12 (sup-scheda-aperta-in-sessione-02-12): le schede aperte della sessione
+            rc, out = talk_with_cards(tm, prefix_for(cmd, tm) + voice + " " + with_scope(cmd, text) + block, rid, "--no-wait")
             if rc != 0:
                 return False, fail_line(out, "talk failed")
             if saved_in_inbox(out):

@@ -199,6 +199,14 @@ A `prompt` with `scope: "studio"` gets, after the device's prefix, a
 of the next 60 days, the line of `calendar.studio_rule` when it is set — a
 blank line, then the text. An unknown scope is ignored. `transcript` and the
 timeline drop the block, so the entry ends with the text sent.
+A `prompt` to a session with cards waiting for the person (02/12/2026,
+sup-scheda-aperta-in-sessione-02-12) gets, after the text, a blank line and a
+`[cards]` … `[/cards]` block: supervisor's lines, one per open card of that
+session, with the card's id, what it asks, the options and the advised one,
+and how to record the answer (for a session of this machine the `task ok`
+command quoting the message's own inbox record, for a session on another host
+the line «Ok della persona: …»). `transcript` and the timeline drop this block
+too; the app sees no new key and nothing else changes.
 Contract 1.74 serves the app's Night page (21/10/2026, additive, `v` stays
 1). Op `nights` (`session` and `arg` null) is a read on request, never in
 `/state`; `ops` lists it last. It answers `{nights: [{date, title,

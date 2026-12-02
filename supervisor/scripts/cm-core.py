@@ -1032,6 +1032,11 @@ def _origin_of(text):
                     break
             if rest.startswith("[studio]\n") and "\n[/studio]" in rest:
                 rest = rest.split("\n[/studio]", 1)[1].strip()   # 1.73: il contesto dello scope «studio», messo dal relay
+            # 02/12/2026 (sup-scheda-aperta-in-sessione-02-12): le righe delle schede aperte che il relay mette in fondo
+            # (cm-tasks.cards_block) sono di supervisor, non della persona: la chat, il registro e il giro degli host le tolgono
+            cut = rest.rfind("\n\n[cards]\n")
+            if cut >= 0 and rest.rstrip().endswith("[/cards]"):
+                rest = rest[:cut].rstrip()
             return rest, origin
     return text, "pc"
 

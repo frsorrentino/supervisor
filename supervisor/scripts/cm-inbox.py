@@ -81,25 +81,41 @@ def _text_key(text):
     return hashlib.sha256(str(text).encode("utf-8", "surrogateescape")).hexdigest()[:16] if text is not None else "*"
 
 
-def claim_origin(to, text, origin="relay"):
+REC_ID = re.compile(r"[0-9a-f]{6}")
+
+
+def new_id(to):
+    """02/12/2026 (sup-scheda-aperta-in-sessione-02-12): un id libero nella casella di `to`, per chi deve scriverlo nel messaggio
+    prima che il record nasca (il relay, nel comando `task ok --inbox` delle righe delle schede): lo passa a claim_origin."""
+    while True:
+        rid = secrets.token_hex(3)
+        if not (box(to) / f"{rid}.json").exists():
+            return rid
+
+
+def claim_origin(to, text, origin="relay", rec_id=None):
     """88c86e (16/10): il relay segnava «relay» DOPO il suo `talk` (mark_origin), e chi leggeva il record nel frattempo
     (la master, appena consegnato) vedeva «session». Ora il relay lascia un segno PRIMA di `talk`: put() lo consuma e
     scrive l'origine giusta gia' alla creazione. `text` None = il prossimo messaggio per `to` (la segnalazione, il cui
-    testo lo compone cm-report.sh). La CLI non ha un'opzione per farlo: lo fa solo il processo del relay."""
+    testo lo compone cm-report.sh). La CLI non ha un'opzione per farlo: lo fa solo il processo del relay.
+    `rec_id` (02/12/2026, sup-scheda-aperta-in-sessione-02-12): l'id che il record deve avere (new_id), gia' scritto nel
+    messaggio stesso."""
     d = claims_dir()
     d.mkdir(parents=True, exist_ok=True)
     p = d / f"{secrets.token_hex(6)}.json"
     with open(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
-        json.dump({"to": to, "key": _text_key(text), "origin": origin, "at": time.time()}, f)
+        json.dump({"to": to, "key": _text_key(text), "origin": origin, "at": time.time(), **({"id": rec_id} if rec_id else {})}, f)
     return p
 
 
-def _take_claim(to, text, aliases=()):
+def _take_claim(to, text, aliases=(), full=False):
     """L'origine del segno che corrisponde a questo messaggio (il piu' vecchio, ancora valido), consumato; o None.
     `aliases` (01/12/2026, supervisor-ok-inoltrato-win-01-12): gli altri nomi della stessa destinataria. Il relay lascia
     il segno col nome che pubblica (win:supervisor-app), `talk` verso un host scrive nella casella del nome risolto
-    (win-supervisor-app): senza l'altro nome il segno restava li' e un ok della persona dal telefono nasceva «session»."""
+    (win-supervisor-app): senza l'altro nome il segno restava li' e un ok della persona dal telefono nasceva «session».
+    02/12/2026: prima un segno con l'id del record (claim_origin rec_id), poi il piu' vecchio; `full` torna il segno intero."""
     now, key, best, names = time.time(), _text_key(text), None, {to, *aliases}
+    rank = lambda c: (0 if c.get("id") else 1, float(c.get("at") or 0))  # noqa: E731
     for p in sorted(claims_dir().glob("*.json")) if claims_dir().is_dir() else []:
         try:
             c = json.loads(p.read_text())
@@ -108,7 +124,7 @@ def _take_claim(to, text, aliases=()):
         if now - float(c.get("at") or 0) > CLAIM_TTL_S:
             p.unlink(missing_ok=True)
             continue
-        if c.get("to") in names and c.get("key") in (key, "*") and (best is None or c["at"] < best[1]["at"]):
+        if c.get("to") in names and c.get("key") in (key, "*") and (best is None or rank(c) < rank(best[1])):
             best = (p, c)
     if best is None:
         return None
@@ -116,23 +132,29 @@ def _take_claim(to, text, aliases=()):
         best[0].unlink()   # consumato una volta sola: due put concorrenti non lo prendono entrambi
     except OSError:
         return None
-    return best[1].get("origin")
+    return best[1] if full else best[1].get("origin")
 
 
 def put(to, text, sender, to_cwd="", origin="session", quiet=False, transcript=None, aliases=()):
     """quiet (22/10): nessuna riga «talk» nel diario — i messaggi della persona salvati dall'hook non sono un talk.
     transcript (23/10): la trascrizione della sessione, per risolvere l'origine dopo (`resolve`).
-    aliases (01/12): gli altri nomi con cui il segno d'origine puo' chiamare `to` (_take_claim)."""
+    aliases (01/12): gli altri nomi con cui il segno d'origine puo' chiamare `to` (_take_claim).
+    02/12/2026: il segno puo' portare l'id del record (claim_origin rec_id), se e' ancora libero in questa casella."""
+    rid = None
     if origin == "session":
         try:
-            origin = _take_claim(to, text, aliases) or origin
+            c = _take_claim(to, text, aliases, full=True)
         except OSError:
-            pass
+            c = None
+        if c:
+            origin, rid = c.get("origin") or origin, c.get("id")
     text = mask_pin(text)
     d = box(to)
     d.mkdir(parents=True, exist_ok=True)
     now = time.time()
-    rec = {"id": secrets.token_hex(3), "to": to, "to_cwd": os.path.realpath(to_cwd) if to_cwd else "", "from": sender,
+    if not (isinstance(rid, str) and REC_ID.fullmatch(rid)) or (d / f"{rid}.json").exists():
+        rid = secrets.token_hex(3)
+    rec = {"id": rid, "to": to, "to_cwd": os.path.realpath(to_cwd) if to_cwd else "", "from": sender,
            "text": text, "created": now, "expires": now + EXPIRES_S, "status": "pending", "delivered_at": None, "via": None,
            # 0319ab (14/10): «relay» solo per cio' che consegna il relay (talk_as dentro il suo processo), mai dalla CLI
            "origin": origin}

@@ -459,6 +459,32 @@ def tmux_session(name):
     return hits[0] if len(hits) == 1 else name
 
 
+def _names(session):
+    """Un nome di sessione, o piu' nomi della stessa (il nome nell'app e quello tmux), come insieme; None resta None (tutte)."""
+    if session is None:
+        return None
+    return {session} if isinstance(session, str) else {n for n in session if n}
+
+
+def session_matches(stored, names, live=None):
+    """Il compito, scritto per la sessione `stored`, e' di una di queste? 02/12/2026 (sup-scheda-aperta-in-sessione-02-12): anche
+    col nome breve senza il prefisso dell'account («cliente-com» per «pix-cliente-com»), quando nessuna sessione viva
+    ha quel nome breve. `task add` lo corregge solo se la sessione e' viva in quel momento (tmux_session): un compito scritto
+    prima del lancio restava senza la sua sessione, e la sessione senza le sue schede. `live` e' una lista vuota da passare
+    fra le chiamate di una stessa lettura: le sessioni vive si chiedono a tmux una volta sola, e solo se serve."""
+    if not stored or not names:
+        return False
+    if stored in names:
+        return True
+    pfx = [a.get("tmux_prefix") for a in ((_cfg()[1] or {}).get("accounts") or {}).values() if a.get("tmux_prefix")]
+    if not any(n.startswith(p) and n[len(p):] == stored for n in names for p in pfx):
+        return False
+    live = [] if live is None else live
+    if not live:
+        live.append(_live_tmux())
+    return stored not in live[0]
+
+
 def add(con, contract, topic=None):
     """(id, errori). Il contratto entra solo se valido; i vincoli pertinenti si aggiungono a task.constraints."""
     errs = validate(contract)
@@ -2337,11 +2363,12 @@ def answer_plan(con, tids, ok_at=None, choice=None, prove_ids=None, ko=None):
 
 def awaiting_person(con, session=None):
     """Le voci che aspettano una risposta della persona, per l'hook del prompt: [(task, che cosa)]. `session` None = tutte
-    (la master), altrimenti quelle della sessione. La stessa lettura dell'app: carta, prove in vigore, pausa per la persona."""
-    out = []
+    (la master), altrimenti quelle della sessione (un nome o i suoi nomi, session_matches). La stessa lettura dell'app: carta,
+    prove in vigore, pausa per la persona."""
+    out, names, live = [], _names(session), []
     for row in con.execute("SELECT * FROM tasks WHERE state IN (%s) ORDER BY updated_at DESC" % ",".join("?" * len(OPEN_STATES)), OPEN_STATES).fetchall():
         sess = row["session"] or (_contract_task(row).get("where") or {}).get("session")
-        if session is not None and sess != session:
+        if names is not None and not session_matches(sess, names, live):
             continue
         tid = row["id"]
         if row["state"] == "awaiting_ok":
@@ -2356,6 +2383,93 @@ def awaiting_person(con, session=None):
         if pz:
             out.append((tid, "pause: " + " ".join(str(pz["reason"]).split())[:60]))
     return out
+
+
+# 02/12/2026 (sup-scheda-aperta-in-sessione-02-12; il maintainer dall'app alle 12:22: «Il suggerimento del modulo nuovo è
+# superato. Era stato già approvato in chat, ma continua ad apparire»). Una sessione del secondo account aveva una scheda di
+# scelta aperta; alle 11:23 /clear, alle 11:46 l'ok della persona dall'app. Il messaggio dell'app arriva a una sessione di qui
+# per il suo socket, come messaggio di un'altra sessione, e li' l'hook del prompt non aggiunge niente: nella conversazione nuova
+# la scheda non c'era, l'ok non e' stato registrato e la scheda e' rimasta nell'app. Ora una riga per scheda aperta: l'hook a
+# ogni messaggio scritto nella sessione e all'avvio (anche dopo /clear), il relay dentro il messaggio dell'app, fra
+# CARDS_TAG e CARDS_END; chi legge le parole della persona (la chat dell'app, il registro, il giro degli host) toglie il blocco.
+CARDS_TAG, CARDS_END = "[cards]", "[/cards]"
+CARD_WHAT_MAX, CARD_WHAT_SHORT, CARDS_MAX = 140, 60, 6
+
+
+def has_cards_block(text):
+    """Il testo finisce col blocco delle schede del relay (un messaggio dell'app)."""
+    t = str(text or "").rstrip()
+    return t.endswith(CARDS_END) and f"\n{CARDS_TAG}\n" in t
+
+
+def open_cards(con, session=None):
+    """Le schede aperte (ok o scelta) che aspettano la persona, delle sessioni `session` (un nome o i suoi nomi; None: tutte),
+    la piu' recente prima: [{task, session, card, what, options, advice}]. Una scheda e' quella dell'app: il compito in
+    awaiting_ok e la sua ultima richiesta senza risposta ne' chiusura (open_card), con il card_id che l'app mostra."""
+    names, live, out = _names(session), [], []
+    for row in con.execute("SELECT * FROM tasks WHERE state='awaiting_ok' ORDER BY updated_at DESC").fetchall():
+        sess = row["session"] or (_contract_task(row).get("where") or {}).get("session")
+        if names is not None and not session_matches(sess, names, live):
+            continue
+        r = open_card(con, row["id"])
+        if r is None:
+            continue
+        c = card_of(con, row["id"])
+        out.append({"task": row["id"], "session": sess, "card": (c or {}).get("card_id") or "", "what": r["what"],
+                    "options": json.loads(r["options"]) if r["options"] else None, "advice": advice_of(r["advice"])})
+    return out
+
+
+def card_lines(cards, inbox=None, remote=False, short=False, session=""):
+    """Una riga per scheda: id, compito, che cosa chiede, opzioni e consigliata, e come registrare la risposta della persona.
+    Con `inbox` il comando `task ok` esatto che cita quel messaggio; senza (all'avvio, dopo /clear) lo stesso comando con il
+    posto per l'id del messaggio; `remote` (una sessione su un altro host, dove la CLI non c'e') la riga «Ok della persona: …»
+    che registra il giro degli host. `short`: che cosa chiede, piu' corto (il tetto del contesto del prompt). Al massimo
+    CARDS_MAX schede, poi quante altre."""
+    out, cap = [], (CARD_WHAT_SHORT if short else CARD_WHAT_MAX)
+    for c in cards[:CARDS_MAX]:
+        what = " ".join(str(c.get("what") or "").split())
+        what = what if len(what) <= cap else what[:cap - 1].rstrip() + "…"
+        adv = c.get("advice") or {}
+        if c.get("options"):
+            head = M("tasks.card_line_choice", card=c["card"], task=c["task"], what=what, options=" | ".join(f"«{o}»" for o in c["options"]),
+                     rec=adv.get("option") or M("tasks.card_rec_none"))
+        else:
+            rec = M("tasks.card_rec_none") if not adv else M("tasks.card_rec_no" if adv.get("approve") is False else "tasks.card_rec_yes")
+            head = M("tasks.card_line_ok", card=c["card"], task=c["task"], what=what, rec=rec)
+        if remote:
+            how = M("tasks.card_how_remote_choice" if c.get("options") else "tasks.card_how_remote_ok", task=c["task"])
+        else:
+            cmd = M("tasks.card_cmd", task=c["task"], inbox=inbox or M("tasks.card_inbox_later"),
+                    choice=M("tasks.card_choice_arg") if c.get("options") else "")
+            how = M("tasks.card_how_inbox", cmd=cmd) if inbox else M("tasks.card_how_later", cmd=cmd, name=session or "<sessione>")
+        out.append(head + " " + how)
+    if len(cards) > CARDS_MAX:
+        out.append(M("tasks.cards_more", n=len(cards) - CARDS_MAX))
+    return out
+
+
+def person_lines(con, names, master=False, inbox=None, remote=False, reasons=True, short=False, session=""):
+    """Cio' che aspetta la persona, per una sessione: una riga per scheda aperta della sessione (card_lines); poi, con il
+    messaggio (`inbox`), la riga del 04/11 con le altre voci — prove e pause, alla master quelle di ogni sessione — e il comando
+    unico. [] se non c'e' niente. L'hook la stampa a ogni messaggio della persona e all'avvio; il relay la mette nel messaggio
+    dell'app. A una sessione su un altro host solo le schede: le prove si segnano con la CLI, che li' non c'e'."""
+    names = _names(names) or set()
+    cards = open_cards(con, names)
+    lines = card_lines(cards, inbox=inbox, remote=remote, short=short, session=session)
+    if remote or not inbox:
+        return lines
+    seen = {c["task"] for c in cards}
+    items = [x for x in awaiting_person(con, None if master else names) if x[0] not in seen]
+    if items:
+        shown = "; ".join((f"{t} ({w})" if reasons else t) for t, w in items[:CARDS_MAX]) + (f"; +{len(items) - CARDS_MAX}" if len(items) > CARDS_MAX else "")
+        lines.append(M("hook.answers_pending", items=shown, id=inbox))
+    return lines
+
+
+def cards_block(lines):
+    """Il blocco che il relay aggiunge al messaggio dell'app: una riga vuota, CARDS_TAG, chi parla, le righe, CARDS_END."""
+    return "\n\n" + "\n".join([CARDS_TAG, M("tasks.cards_head")] + list(lines) + [CARDS_END]) if lines else ""
 
 
 def _answer_spawn(*args):

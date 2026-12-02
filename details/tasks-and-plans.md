@@ -72,6 +72,24 @@ another host keeps origin `relay`. Before, the relay left its mark under the
 name it publishes (`win:NAME`) while `talk` wrote the record in the box of the
 resolved name (`win-NAME`), so the person's ok from the phone was born
 `session` and was refused (supervisor-ok-inoltrato-win-01-12).
+A session sees the cards that wait for the person on it, at every message and
+after `/clear` (02/12/2026, sup-scheda-aperta-in-sessione-02-12: after a
+`/clear` no line of the new conversation named a choice card, the person's ok
+from the app was never recorded and the card stayed in the app). Each open card
+of the session, ok or choice, has its line: the card's id, the task, what it
+asks, the options with the advised one, and the `task ok` command that records
+the answer. The `UserPromptSubmit` hook prints it at each message typed in the
+session, with that message's inbox id in the command; `SessionStart` prints it
+at every start (`startup`, `resume`, `clear`, `compact`), with the message's id
+still to fill. A message from the app reaches a session of this machine through
+its socket, as another session's message, where the prompt hook adds nothing:
+the relay puts the same lines at the end of the message, between `[cards]` and
+`[/cards]`, with the id the message's record gets in the inbox; to a session on
+another host the line says how to write «Ok della persona: …» instead. The
+app's chat, the registry's quote and the hosts round drop the block, so the
+person's words stay theirs. A task written with a session's short name (without
+the account's prefix, as `supervisor sessions` shows it) belongs to the session
+that runs with the prefix, when no live session has the short name.
 The relay's own oks («Approve» on the phone) are recorded inside the relay's
 process. Since 01/11/2026 `--text` alone is refused from every shell: no
 environment variable stands in for the person. This raises the bar and does not
