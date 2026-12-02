@@ -22,6 +22,8 @@ CR8 `relay closes`: le chiusure dall'app fase per fase (comando, richiesta, turn
 CR9 il tetto del passaggio di consegne viene da close.save_timeout_s (lo stesso di `supervisor close`), 180 s senza
 CR10 contratto 1.170 in details/relay.md, le fixture del contratto (…0842 con modes, …1700, …1701: quello che il codice
      risponde, in inglese) e i messaggi it/en
+CR11 una chiusura di prima della 1.170 com'e' davvero nel ledger (il watch-cmd di close ha name e session_id vuoti): le
+     fasi si ritrovano dal testo della risposta, che comincia col nome della sessione
 """
 import datetime
 import importlib.util
@@ -410,6 +412,37 @@ buf2 = io.StringIO()
 with redirect_stdout(buf2):
     attempt(lambda: RL.main(["closes", "--days", "1"]))
 T.check("CR8 the text report has one line per closing and the medians by mode", "alfa" in buf2.getvalue() and "mediana" in buf2.getvalue(), buf2.getvalue()[:400])
+# CR11 (02/12 sera, le misure del Chromebook: 17 chiusure di prima tutte senza fasi): la riga watch-cmd vera di un close ha
+# name e session_id vuoti, perche' la sessione sta in `arg`, non in `session`; la si ritrova dal testo della risposta, che
+# comincia col nome; «alfa-due» non e' «alfa»
+reset()
+base = time.time() - 3000
+for line in [
+    {"ts": iso(base), "event": "watch-cmd", "session_id": "", "cwd": "", "account": "", "pid": 7, "op": "close", "name": "", "by": "phone-pixel8", "ok": True,
+     "text": "alfa: scrive il passaggio di consegne se serve, poi si chiude (al più 180 s)"},
+    {"ts": iso(base + 2), "event": "prompt", "session_id": "S-A", "cwd": str(alfa)},
+    {"ts": iso(base + 10), "event": "watch-cmd", "session_id": "", "cwd": "", "account": "", "pid": 7, "op": "close", "name": "", "by": "phone-pixel8", "ok": True,
+     "text": "alfa-due: scrive il passaggio di consegne se serve, poi si chiude (al più 180 s)"},
+    {"ts": iso(base + 30), "event": "stop", "session_id": "S-A", "cwd": str(alfa)},
+    {"ts": iso(base + 41), "event": "closed-from-app", "session": "alfa", "session_id": "S-A", "by": "phone-pixel8", "armed": "save"},
+    {"ts": iso(base + 500), "event": "watch-cmd", "session_id": "", "cwd": "", "account": "", "pid": 7, "op": "close", "name": "", "by": "phone-pixel8", "ok": True,
+     "text": "win:app: scrive il passaggio di consegne se serve, poi si chiude (al più 180 s)"},
+    {"ts": iso(base + 684), "event": "closed-from-app", "session": "win:app", "session_id": "S-W", "by": "phone-pixel8", "armed": "save"},
+]:
+    with open(state / "ledger.jsonl", "a") as f:
+        f.write(json.dumps(line, ensure_ascii=False) + "\n")
+buf11 = io.StringIO()
+with redirect_stdout(buf11):
+    rc11, err11 = attempt(lambda: RL.main(["closes", "--days", "1", "--json"]))
+try:
+    rep11 = json.loads(buf11.getvalue() or "[]")
+except ValueError:
+    rep11 = []
+a11 = next((x for x in rep11 if x.get("session") == "alfa"), {})
+w11 = next((x for x in rep11 if x.get("session") == "win:app"), {})
+T.check("CR11 a closing from before 1.170 as the ledger really has it (watch-cmd of close with name and session_id empty, the session in the answer's text): its phases — 2 s, turn 28 s, wait 11 s, total 41 s; «alfa-due» is not «alfa»; on win the total",
+        rc11 == 0 and (a11.get("asked_s"), a11.get("turn_s"), a11.get("wait_s"), a11.get("total_s")) == (2, 28, 11, 41) and w11.get("total_s") == 184,
+        f"{a11} {w11} {err11}")
 reset()
 alive.write_text(json.dumps([row()]))
 RL.execute({"op": "close", "arg": "alfa", "save": True, "by": "phone"})

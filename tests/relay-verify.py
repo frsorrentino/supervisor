@@ -1527,11 +1527,14 @@ rep22.mkdir(parents=True, exist_ok=True)
 _Im22.frombytes("RGB", (1600, 1600), _os22.urandom(1600 * 1600 * 3)).save(rep22 / "2026-09-12-checkout-is-grey.jpg", "JPEG", quality=95)
 jpg22 = str(rep22 / "2026-09-12-checkout-is-grey.jpg")
 r22f = send_cmd(dict(fcmd[0], id="6f1c2d3e-0140-4000-8000-000000000204", arg=jpg22))
-doc22f = (STORE.get("file") or {}).get("6f1c2d3e-0140-4000-8000-000000000204") or {}
+r22g = send_cmd(dict(fcmd[0], id="6f1c2d3e-0140-4000-8000-000000000205", arg=jpg22, fit=True))
+doc22f = (STORE.get("file") or {}).get("6f1c2d3e-0140-4000-8000-000000000205") or {}
 blob22f = C.decrypt(doc22f, k) if doc22f else {}
-T.check("R22 (1.24) a listed image over the cap is reduced to a JPEG that fits (enc ≤ 1 500 000)",
-        _os22.path.getsize(jpg22) > 1_200_000 and r22f and r22f["ok"] is True and blob22f.get("mime") == "image/jpeg"
-        and len(doc22f.get("enc") or "") <= 1_500_000 and _b64.b64decode(blob22f.get("data") or "")[:2] == b"\xff\xd8", f"{_os22.path.getsize(jpg22)} {r22f} {len(doc22f.get('enc') or '')}")
+T.check("R22 (1.24, 1.171) a listed image over the envelope is no longer reduced silently: «too large», nothing written; with fit: true a JPEG that fits (enc ≤ 1 500 000), with fitted",
+        _os22.path.getsize(jpg22) > 1_200_000 and r22f and r22f["ok"] is False and r22f["text"] == f"too large: {_os22.path.getsize(jpg22)} max {RL.FILE_ONE_MAX}"
+        and "6f1c2d3e-0140-4000-8000-000000000204" not in (STORE.get("file") or {})
+        and r22g and r22g["ok"] is True and blob22f.get("mime") == "image/jpeg" and (blob22f.get("fitted") or {}).get("from_bytes") == _os22.path.getsize(jpg22)
+        and len(doc22f.get("enc") or "") <= 1_500_000 and _b64.b64decode(blob22f.get("data") or "")[:2] == b"\xff\xd8", f"{_os22.path.getsize(jpg22)} {r22f} {r22g} {len(doc22f.get('enc') or '')}")
 T.check("R22 (1.24) /state ops carries file", "file" in json.loads(relay("push", "--dry-run").stdout).get("ops", []), "")
 # R29 (contratto 1.34, 04/10): il file a pezzi — con parts true meta e pezzi da ~1 MB, fino a 25 MB
 big29 = _os22.urandom(2 * 1024 * 1024 + 12345)

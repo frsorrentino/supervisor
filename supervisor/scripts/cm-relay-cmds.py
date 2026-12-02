@@ -426,30 +426,70 @@ def prune_share(now, node="share"):
     write_json(seen_p, seen)
 
 
-def _fit_image(data, cap_enc):
-    """Un'immagine troppo grande per la busta diventa JPEG, sempre piu' piccola, finche' la busta cifrata ci sta
-    (base64 di base64 e AES-GCM: si stima dal JPEG e si verifica sulla busta vera). None se non ci sta mai."""
+FIT_SOURCE_MAX = 100 * 1024 * 1024   # 1.171: il file piu' grande che il relay legge per ridurlo, su richiesta (`fit`)
+FIT_PIXELS_MAX = 64 * 1000 * 1000    # 1.171: oltre, un'immagine che non e' JPEG non si decodifica: la memoria del relay
+FIT_STEPS = ((2048, 85), (1600, 80), (1280, 75), (1024, 70), (800, 65), (640, 60))   # lato lungo e qualita' del JPEG
+FIT_MIMES = ("image/jpeg", "image/png", "image/webp", "image/bmp", "image/x-ms-bmp", "image/tiff", "image/gif")   # 1.171: quelle che PIL legge
+
+
+def fit_image(data, fits):
+    """1.171 (02/12/2026, sup-file-originali-02-12): un'immagine che PIL apre, ridotta a JPEG col lato lungo da 2048 px in
+    giu' finche' `fits(jpeg)` e' vero; solo quando il comando lo chiede, mai in silenzio (fino alla 1.170 _fit_image lo
+    faceva da sola per la busta). La rotazione EXIF va nei pixel (01/11: il JPEG nuovo non porta l'EXIF), la trasparenza
+    su bianco; un JPEG grande si decodifica gia' ridotto (draft), un'altra immagine fino a FIT_PIXELS_MAX. Un'immagine di
+    piu' fotogrammi non si riduce (se ne perderebbero), salvo l'MPO dei telefoni, un JPEG con la sua mappa di profondita'.
+    (jpeg, (w, h)), o (None, il perche' per l'app)."""
     from io import BytesIO
     try:
         from PIL import Image, ImageOps
+    except ImportError:
+        return None, M("relay.fit_why_not_image")
+    try:
         im = Image.open(BytesIO(data))
-        im.load()
-    except Exception:   # noqa: BLE001 — non e' un'immagine che PIL sa leggere
-        return None
-    im = ImageOps.exif_transpose(im).convert("RGB")   # 01/11: il JPEG nuovo non porta l'EXIF: la rotazione va applicata ai pixel
-    side = max(im.size)
-    for edge, q in ((2048, 85), (1600, 80), (1280, 75), (1024, 70), (800, 65), (640, 60)):
-        if edge < side:
+        fmt = im.format
+        if getattr(im, "is_animated", False) and fmt != "MPO":
+            return None, M("relay.fit_why_frames")
+        w0, h0 = im.size
+        if fmt in ("JPEG", "MPO"):
+            k = min(1.0, FIT_STEPS[0][0] / max(w0, h0, 1))
+            im.draft("RGB", (max(1, round(w0 * k)), max(1, round(h0 * k))))
+        elif w0 * h0 > FIT_PIXELS_MAX:
+            return None, M("relay.fit_why_pixels")
+        im = ImageOps.exif_transpose(im)
+        if im.mode in ("RGBA", "LA", "PA") or (im.mode == "P" and "transparency" in im.info):
+            rgba = im.convert("RGBA")
+            im = Image.new("RGB", rgba.size, (255, 255, 255))
+            im.paste(rgba, mask=rgba.getchannel("A"))
+        else:
+            im = im.convert("RGB")
+    except Image.DecompressionBombError:
+        return None, M("relay.fit_why_pixels")
+    except Exception:   # noqa: BLE001 — non e' un'immagine che PIL sa leggere, o e' troncata
+        return None, M("relay.fit_why_not_image")
+    for edge, q in FIT_STEPS:
+        im2 = im
+        if edge < max(im.size):
             im2 = im.copy()
             im2.thumbnail((edge, edge))
-        else:
-            im2 = im
         buf = BytesIO()
         im2.save(buf, "JPEG", quality=q, optimize=True)
-        out = buf.getvalue()
-        if len(C.encrypt({"mime": "image/jpeg", "data": base64.b64encode(out).decode()}, key()).get("enc") or "") <= cap_enc:
-            return out
-    return None
+        if fits(buf.getvalue()):
+            return buf.getvalue(), im2.size
+    return None, M("relay.fit_why_never_fits", px=FIT_STEPS[-1][0])
+
+
+def _too_large(size, cap, mime):
+    """1.34: «too large: <byte> max <byte>», uguale in tutte le lingue (l'app ne legge le cifre). 1.171: il rifiuto di
+    un'immagine che il relay sa ridurre porta `fit: true`, cosi' l'app propone la riduzione solo a un relay che la fa, e
+    solo per un file che la riduzione puo' leggere; in /state niente, per il tetto degli 8 KB."""
+    text = M("relay.cmd_file_too_large", size=size, max=cap)
+    return (False, text, {"fit": True}) if mime in FIT_MIMES and size <= FIT_SOURCE_MAX else (False, text)
+
+
+def _envelope(mime, data, k_, fitted=None):
+    """1.24: il doc di /file/<id> in un solo {v, enc}: in chiaro {mime, data base64}, e dalla 1.171 `fitted` quando il
+    relay l'ha ridotta su richiesta."""
+    return C.encrypt(dict({"mime": mime, "data": base64.b64encode(data).decode()}, **({"fitted": fitted} if fitted else {})), k_)
 
 
 FILE_PART_BYTES = 1024 * 1024        # 1.34: un pezzo, prima della cifratura (in /file circa 1,4 MB di base64)
@@ -457,12 +497,13 @@ FILE_PARTS_MAX = 25 * 1024 * 1024    # 1.34: il tetto di un file a pezzi
 FILE_ONE_MAX = S.FILE_ENC_MAX * 9 // 16 - 100   # il file piu' grande che sta in un solo {v, enc} (due base64)
 
 
-def file_parts(data, mime, name, k_, part=FILE_PART_BYTES):
-    """1.34: (meta, [pezzi]) — meta = {v, enc} di {n, size, sha256, mime, name}; ogni pezzo = {v, enc} dei suoi byte
-    grezzi (`C.encrypt_raw`)."""
+def file_parts(data, mime, name, k_, part=FILE_PART_BYTES, extra=None):
+    """1.34: (meta, [pezzi]) — meta = {v, enc} di {n, size, sha256, mime, name} (1.171: piu' `extra`, cioe' `fitted` di
+    un'immagine ridotta su richiesta); ogni pezzo = {v, enc} dei suoi byte grezzi (`C.encrypt_raw`)."""
     import hashlib
     chunks = [data[i:i + part] for i in range(0, len(data), part)] or [b""]
     meta = {"n": len(chunks), "size": len(data), "sha256": hashlib.sha256(data).hexdigest(), "mime": mime, "name": name}
+    meta.update(extra or {})
     return C.encrypt(meta, k_), [C.encrypt_raw(c, k_) for c in chunks]
 
 
@@ -470,8 +511,9 @@ def file_open(cmd, session, tm, arg):
     """1.24 (02/10, chiesto dalla sessione dell'app, approvato dal maintainer alle 09:10): aprire dal telefono un file
     che compare nella conversazione. arg = il `path` esatto di transcript.entries[].files[]; si serve SOLO un percorso
     che compare nei `files` del transcript di quella sessione. Il file va in /file/<id del comando>, busta {v, enc}
-    come /share, in chiaro {mime, data base64}; oltre S.FILE_ENC_MAX di `enc` un'immagine si riduce (JPEG), il
-    resto si rifiuta. Il dispositivo lo cancella dopo averlo letto; il relay quelli non letti dopo SHARE_TTL_S (10 minuti)."""
+    come /share, in chiaro {mime, data base64}; oltre S.FILE_ENC_MAX di `enc` si rifiuta (1.171: un'immagine si
+    riduce solo se il comando lo chiede, `fit`). Il dispositivo lo cancella dopo averlo letto; il relay quelli non
+    letti dopo SHARE_TTL_S (10 minuti)."""
     path = str(arg or "").strip()
     row = next((r for r in (_json_cmd("sessions", "--json", "--no-screen") or []) if (r.get("tmux") or r.get("name")) == tm), None)
     tr = core.transcript_of(row) if row else None
@@ -516,57 +558,88 @@ def file_open(cmd, session, tm, arg):
     if not path or not listed:
         return False, M("relay.cmd_file_not_listed")
     src, name = path, re.split(r"[\\/]", path)[-1]
+    # 1.171 (02/12/2026, sup-file-originali-02-12): il file va com'e'; ridotto solo se il comando lo chiede (`fit`), e solo
+    # un'immagine. Fino alla 1.170, senza pezzi, un'immagine oltre la busta diventava un JPEG piu' piccolo senza dirlo
+    parts, fit = cmd.get("parts") is True, cmd.get("fit") is True
+    import mimetypes
+    mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
     if host and host != "local":
-        # 10/10: il file sta sull'host della sessione (D:\… su win): misurato la' contro FILE_PARTS_MAX, poi copiato
-        # qui; da li' la strada di sempre, e la web locale riceve il percorso della copia
+        # 10/10: il file sta sull'host della sessione (D:\… su win): misurato la' contro il tetto, poi copiato qui; da li'
+        # la strada di sempre, e la web locale riceve il percorso della copia. Con fit il tetto della copia e' quello della
+        # riduzione: un'immagine oltre FILE_PARTS_MAX si riduce qui
+        cap = FIT_SOURCE_MAX if fit else FILE_PARTS_MAX
         try:
-            got, size = _load("cm-hosts").fetch_file(host, path, FILE_PARTS_MAX)
+            got, size = _load("cm-hosts").fetch_file(host, path, cap)
         except Exception:   # noqa: BLE001 — host irraggiungibile, scp fallito: per il telefono e' illeggibile
             got, size = None, -1
         if got is None:
-            if size > FILE_PARTS_MAX:
-                return False, M("relay.cmd_file_too_large", size=size, max=FILE_PARTS_MAX)
+            if size > cap:
+                if fit:
+                    return False, M("relay.cmd_file_cannot_reduce", why=M("relay.fit_why_too_large", size=size, max=cap))
+                return _too_large(size, cap, mime)
             return False, M("relay.cmd_file_unreadable")
         src = str(got)
     try:
-        data = Path(src).read_bytes()
+        size = os.path.getsize(src)
     except FileNotFoundError:
         # 26/11/2026 (supervisor-issue4-osservazioni-26-11): la conversazione lo nomina ma non c'e' piu' (spostato, cancellato, una
         # cartella temporanea): uno stato normale, non «illeggibile» (#4: «missing or unreadable» ×63)
         return False, M("relay.cmd_file_gone", name=name)
     except OSError:
         return False, M("relay.cmd_file_unreadable")
-    import mimetypes
-    mime = mimetypes.guess_type(name)[0] or "application/octet-stream"
     cid = str(cmd.get("id") or "")
     if cmd.get("_local"):
-        # 1.35: la web app locale lo prende intero da GET /api/file/<id>, senza tetto ne' pezzi: qui solo il rimando
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cid):
+        # 1.35: la web app locale lo prende intero da GET /api/file/<id>, senza tetto ne' pezzi: qui solo il rimando, senza
+        # leggerlo (1.171: un file di qualche giga non passa piu' dalla memoria del relay)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cid) or not os.path.isfile(src) or not os.access(src, os.R_OK):
             return False, M("relay.cmd_file_unreadable")
         write_json(local_dir("file") / f"{cid}.json", {"path": src, "mime": mime, "name": name})
-        return True, M("relay.cmd_file_ready", mime=mime, size=len(data))
-    if cmd.get("parts") is True:
-        # 1.34: a pezzi, fino a FILE_PARTS_MAX; senza `parts` (un'app vecchia) tutto come prima
+        return True, M("relay.cmd_file_ready", mime=mime, size=size)
+    # oltre il tetto il rifiuto arriva senza leggere il file; senza pezzi il tetto vero e' la busta cifrata, misurata dopo
+    if fit and size > FIT_SOURCE_MAX and not (parts and size <= FILE_PARTS_MAX):
+        return False, M("relay.cmd_file_cannot_reduce", why=M("relay.fit_why_too_large", size=size, max=FIT_SOURCE_MAX))
+    if not fit and size > (FILE_PARTS_MAX if parts else FILE_ONE_MAX + 4096):
+        return _too_large(size, FILE_PARTS_MAX if parts else FILE_ONE_MAX, mime)
+    try:
+        data = Path(src).read_bytes()
+    except FileNotFoundError:
+        return False, M("relay.cmd_file_gone", name=name)
+    except OSError:
+        return False, M("relay.cmd_file_unreadable")
+    k_, fitted = key(), None
+    if parts:
+        # 1.34: a pezzi, fino a FILE_PARTS_MAX; senza `parts` (un'app vecchia) una busta sola
         if len(data) > FILE_PARTS_MAX:
-            return False, M("relay.cmd_file_too_large", size=len(data), max=FILE_PARTS_MAX)
+            if not fit:
+                return _too_large(len(data), FILE_PARTS_MAX, mime)
+            small, how = fit_image(data, lambda j: len(j) <= FILE_PARTS_MAX)
+            if small is None:
+                return False, M("relay.cmd_file_cannot_reduce", why=how)
+            fitted = {"w": how[0], "h": how[1], "from_bytes": len(data)}
+            data, mime, name = small, "image/jpeg", os.path.splitext(name)[0] + ".jpg"
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cid):
             return False, M("relay.cmd_file_unreadable")
-        k_ = key()
-        meta, parts = file_parts(data, mime, name, k_)
-        for i, part in enumerate(parts):
+        meta, chunks = file_parts(data, mime, name, k_, extra={"fitted": fitted} if fitted else None)
+        for i, part in enumerate(chunks):
             rtdb("PUT", f"file/{cid}/parts/{i}", part, {"print": "silent"})
         rtdb("PUT", f"file/{cid}/meta", meta, {"print": "silent"})   # per ultimo: con meta i pezzi ci sono gia' tutti
-        return True, M("relay.cmd_file_ready", mime=mime, size=len(data))
-    doc = C.encrypt({"mime": mime, "data": base64.b64encode(data).decode()}, key())
-    if len(str(doc.get("enc") or "")) > S.FILE_ENC_MAX:
-        small = _fit_image(data, S.FILE_ENC_MAX) if mime.startswith("image/") else None
-        if small is None:
-            return False, M("relay.cmd_file_too_large", size=len(data), max=FILE_ONE_MAX)
-        mime, data = "image/jpeg", small
-        doc = C.encrypt({"mime": mime, "data": base64.b64encode(data).decode()}, key())
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cid):
-        return False, M("relay.cmd_file_unreadable")
-    rtdb("PUT", f"file/{cid}", doc, {"print": "silent"})
+    else:
+        doc = _envelope(mime, data, k_)
+        if len(str(doc.get("enc") or "")) > S.FILE_ENC_MAX:
+            if not fit:
+                return _too_large(len(data), FILE_ONE_MAX, mime)
+            probe = {"w": 99999, "h": 99999, "from_bytes": len(data)}   # la busta con fitted, per misurarla prima
+            small, how = fit_image(data, lambda j: len(str(_envelope("image/jpeg", j, k_, probe).get("enc") or "")) <= S.FILE_ENC_MAX)
+            if small is None:
+                return False, M("relay.cmd_file_cannot_reduce", why=how)
+            fitted = {"w": how[0], "h": how[1], "from_bytes": len(data)}
+            data, mime = small, "image/jpeg"
+            doc = _envelope(mime, data, k_, fitted)
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cid):
+            return False, M("relay.cmd_file_unreadable")
+        rtdb("PUT", f"file/{cid}", doc, {"print": "silent"})
+    if fitted:
+        return True, M("relay.cmd_file_ready_fitted", mime=mime, size=len(data), from_size=fitted["from_bytes"])
     return True, M("relay.cmd_file_ready", mime=mime, size=len(data))
 
 

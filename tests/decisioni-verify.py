@@ -531,7 +531,7 @@ _b0 = BytesIO()
 Image.new("RGB", (40, 20), "red").save(_b0, "JPEG")
 _kk = RL.key
 RL.key = lambda: os.urandom(32)
-_fit, _fit0 = RL._fit_image(_b.getvalue(), 10 ** 7), RL._fit_image(_b0.getvalue(), 10 ** 7)
+_fit, _fit0 = RL.fit_image(_b.getvalue(), lambda j: True)[0], RL.fit_image(_b0.getvalue(), lambda j: True)[0]   # 1.171: solo su richiesta
 RL.key = _kk
 T.check("foto_ruotata a photo with EXIF orientation comes out upright when recompressed", Image.open(BytesIO(_fit)).size == (20, 40), str(Image.open(BytesIO(_fit)).size))
 T.check("foto_ruotata a photo without EXIF keeps its shape", Image.open(BytesIO(_fit0)).size == (40, 20), "")

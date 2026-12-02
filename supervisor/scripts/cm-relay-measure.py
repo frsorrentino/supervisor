@@ -119,6 +119,13 @@ def _push_times():
     return sorted(out)
 
 
+def _named(text, names):
+    """02/12/2026 (le misure del Chromebook): la riga watch-cmd di un close ha `name` e `session_id` vuoti, perche' la
+    sessione sta in `arg`; il nome e' nel testo della risposta, a inizio riga o dopo «chiusa: ». Un nome intero:
+    «alfa-due» non e' «alfa»."""
+    return any(re.search(r"(?:^|[\s,])" + re.escape(n) + r"(?=$|[\s,:])", text, re.M) for n in names if n)
+
+
 def close_rows(days=2.0, now=None):
     """Una voce per chiusura dall'app (closed-from-app) degli ultimi `days` giorni: {at, session, mode, by, asked_s, turn_s,
     wait_s, total_s, push_s, handoff, late, nothing}. Dalla 1.170 i tempi li porta la riga stessa (cmd_at, asked_at,
@@ -140,7 +147,8 @@ def close_rows(days=2.0, now=None):
         cmd = None
         for w in cmds:
             tw = S.epoch(w.get("ts") or "")
-            if closed - 86400 <= tw <= closed + 1 and ((sid and w.get("session_id") == sid) or w.get("name") in (name, short)):
+            if closed - 86400 <= tw <= closed + 1 and ((sid and w.get("session_id") == sid) or (w.get("name") and w.get("name") in (name, short))
+                                                       or _named(str(w.get("text") or ""), (name, short))):
                 cmd = w if cmd is None or tw >= S.epoch(cmd.get("ts") or "") else cmd
         t_cmd = c.get("cmd_at") or (S.epoch(cmd["ts"]) if cmd else None)
         mode = c.get("armed") or "now"

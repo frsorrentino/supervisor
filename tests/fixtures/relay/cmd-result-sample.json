@@ -1712,6 +1712,27 @@
       "device": "web",
       "issued": 1789300010,
       "by": "web"
+    },
+    {
+      "id": "6f1c2d3e-1710-4000-8000-000000001710",
+      "op": "file",
+      "session": "atlas-shop",
+      "arg": "/home/user/work/atlas-shop/docs/photos/site-survey.png",
+      "parts": true,
+      "device": "phone",
+      "issued": 1789217000,
+      "by": "phone-pixel8"
+    },
+    {
+      "id": "6f1c2d3e-1711-4000-8000-000000001711",
+      "op": "file",
+      "session": "atlas-shop",
+      "arg": "/home/user/work/atlas-shop/docs/photos/site-survey.png",
+      "parts": true,
+      "fit": true,
+      "device": "phone",
+      "issued": 1789217010,
+      "by": "phone-pixel8"
     }
   ],
   "result": [
@@ -2814,6 +2835,19 @@
       "ok": false,
       "text": "max_sessions out of range 1-20",
       "at": 1789300011
+    },
+    {
+      "id": "6f1c2d3e-1710-4000-8000-000000001710",
+      "ok": false,
+      "text": "too large: 31457280 max 26214400",
+      "fit": true,
+      "at": 1789217001
+    },
+    {
+      "id": "6f1c2d3e-1711-4000-8000-000000001711",
+      "ok": true,
+      "text": "file ready (image/jpeg, 1843522 bytes, reduced from 31457280 bytes)",
+      "at": 1789217013
     }
   ]
 }
