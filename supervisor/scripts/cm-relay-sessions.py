@@ -30,7 +30,8 @@ def suggestion_act(cmd, arg):
     prompt della voce alla master come un prompt dall'app, con l'etichetta «dai suggerimenti», e toglie la voce; later
     la nasconde fino al giro dopo della master; never non la ripropone piu'. 1.88 (27/10): choose con `choice`, una
     delle `options` della voce, manda il prompt con la scelta ({choice} nel prompt, o «Scelta: …» in fondo) e toglie la
-    voce; discuss manda «Parliamone, senza farlo: <testo>» e la voce resta."""
+    voce; discuss manda «Parliamone, senza farlo: <testo>» e la voce resta. 1.172 (02/12/2026): una voce heads_up (la nota
+    «✦ Heads up» di una sessione) va a quella sessione, non alla master: accept col rimedio, discuss con la nota."""
     action, choice = str(cmd.get("action") or "").strip(), cmd.get("choice")
     code, hit = _load("cm-suggest").act(str(arg or "").strip(), action, choice=None if choice is None else str(choice))
     if code == "bad_action":
@@ -48,23 +49,29 @@ def suggestion_act(cmd, arg):
     if code == "never":
         return True, M("relay.cmd_suggestion_never")
     prompt = str(hit.get("prompt") or "")
+    note = str(hit.get("tmux") or "") if hit.get("kind") == "heads_up" else ""   # 1.172: la sessione della nota
     if code == "chosen":
         prompt = prompt.replace("{choice}", str(choice)) if "{choice}" in prompt else prompt + " " + M("relay.suggestion_choice", choice=choice)
     elif code == "discussed":
-        prompt = M("relay.suggestion_discuss") + " " + str(hit.get("text") or "")
+        prompt = (M("suggest.heads_up_discuss", note=str(hit.get("text") or "")) if note
+                  else M("relay.suggestion_discuss") + " " + str(hit.get("text") or ""))
     master = str((CFG.get("workspace") or {}).get("root_session_name") or "master")
-    rc, out = relay_talk(master, prefix_for(cmd, master) + " " + M("relay.suggestion_label") + " " + prompt, "--no-wait")
+    to = note or master
+    rc, out = relay_talk(to, prefix_for(cmd, to) + " " + M("relay.suggestion_label") + " " + prompt, "--no-wait")
     if rc != 0:
         # 26/11/2026 (supervisor-issue4-osservazioni-26-11): accettato con la master chiusa, talk rispondeva «sessione master inesistente»
         # e il suggerimento era gia' tolto: perso (#4). Torna nella lista, e il messaggio dice di riaprire la master
         if code in ("accepted", "chosen"):
             _load("cm-suggest").restore(hit)
-        if not is_live(master):
+        if not note and not is_live(master):
             return False, M("relay.cmd_suggestion_master_closed", name=master)
         return False, (out.splitlines() or ["talk failed"])[0]
+    name = str(hit.get("session") or note)
     if saved_in_inbox(out):
-        return True, M("relay.cmd_suggestion_inbox")
-    aw = read_json(rdir() / "awaiting.json", {}); aw[master] = int(time.time()); write_json(rdir() / "awaiting.json", aw)
+        return True, M("relay.cmd_suggestion_inbox_to", name=name) if note else M("relay.cmd_suggestion_inbox")
+    aw = read_json(rdir() / "awaiting.json", {}); aw[to] = int(time.time()); write_json(rdir() / "awaiting.json", aw)
+    if note:
+        return True, M("relay.cmd_suggestion_discussed_to" if code == "discussed" else "relay.cmd_suggestion_sent_to", name=name)
     return True, M({"chosen": "relay.cmd_suggestion_chosen", "discussed": "relay.cmd_suggestion_discussed"}.get(code, "relay.cmd_suggestion_sent"))
 
 

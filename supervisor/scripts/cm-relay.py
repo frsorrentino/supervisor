@@ -1439,6 +1439,8 @@ def collect_sources(now=None):
         except Exception:   # noqa: BLE001 — un extra: mai bloccare la push
             pass
     inv = _memo("inventory", inventory, ttl=120)
+    hu = heads_up_seen(rows, now)   # 1.99; 1.172: e le voci heads_up, prima di suggestions_list
+    heads_up_suggest(rows, hu, now)
     return {
         "subagents": subagents_of(rows),   # 1.158
         "host": str(R.get("host") or socket.gethostname()),
@@ -1468,7 +1470,7 @@ def collect_sources(now=None):
         "plugins": plugins_summary(),   # 1.95
         "monitors": monitors_summary(),   # 1.132
         "home_order": home_order_read(),   # 1.97
-        **decisions_summary(), "heads_up": heads_up_seen(rows, now),   # 1.99
+        **decisions_summary(), "heads_up": hu,   # 1.99
         "prima_raccolta": raccolta_summary(),   # 1.100
         "seguiti": seguiti_summary(),   # 1.102
         "feedback": feedback_summary(),   # 1.105
@@ -2007,6 +2009,8 @@ def _light(m):
         return None
     busy = any(s_.get("state") in ("busy", "waiting") for s_ in state.get("sessions") or [])
     if time.time() - float(b.get("full_at") or 0) > (BEAT_FULL_BUSY_S if busy else BEAT_FULL_IDLE_S) or sources_print() != b["fp"]:
+        return None
+    if heads_up_probe():   # 1.172: una nota arrivata dopo la fine del turno non aspetta la raccolta dei 5 minuti
         return None
     m["ts"] = float(state.get("ts") or time.time())
     m["collected"] = time.time()

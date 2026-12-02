@@ -1,0 +1,28 @@
+{
+  "suggestions": [
+    {
+      "id": "s-022b61c0ad",
+      "kind": "heads_up",
+      "key": "heads_up:atlas-shop:f73c9aed",
+      "text": "The main agent chose to retry the upload in a loop with no limit, so a broken network could keep the session busy and spending tokens for hours.",
+      "at": 1789217060,
+      "expires_at": 1789310700,
+      "rank": 2,
+      "source": "script",
+      "session": "atlas-shop",
+      "remedy": "Ask atlas-shop to review this choice: if a way avoids the risk it takes it, otherwise it says why it keeps it."
+    },
+    {
+      "id": "s-5211a7ea43",
+      "kind": "heads_up",
+      "key": "heads_up:orbit-docs:1aba0d3b",
+      "text": "The main agent chose to skip the slow end-to-end tests to finish sooner, so a regression in the checkout could reach the release.",
+      "at": 1789217040,
+      "expires_at": 1789310700,
+      "rank": 2,
+      "source": "script",
+      "session": "orbit-docs",
+      "remedy": "Ask orbit-docs to review this choice: if a way avoids the risk it takes it, otherwise it says why it keeps it."
+    }
+  ]
+}

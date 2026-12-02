@@ -433,6 +433,9 @@ def suggestion_of(x):
         y["link"] = str(x["link"])
     if x.get("url"):   # 1.138: la pagina della cosa monitorata (la soglia scattata)
         y["url"] = str(x["url"])
+    for k in ("session", "remedy"):   # 1.172: solo sulle note delle sessioni (heads_up)
+        if x.get(k):
+            y[k] = str(x[k])
     return y
 
 

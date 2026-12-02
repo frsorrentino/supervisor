@@ -2705,6 +2705,59 @@ def heads_up_seen(rows, now):
     return out
 
 
+HEADS_UP_PROBE_S = 240   # 1.172: per quanto, dopo una raccolta, il battito guarda il riquadro di una sessione appena ferma
+
+
+def heads_up_suggest(rows, hu, now):
+    """1.172 (02/12/2026, sup-heads-up-app-02-12): le note sui riquadri (heads_up_seen) diventano voci heads_up della coda
+    dei suggerimenti (cm-suggest.heads_up_sync), col nome della sessione come in sessions[].name e `at` la prima volta che
+    la nota e' stata vista (seen_at). Senza righe vive (la raccolta non ha risposto) non si tocca niente: una voce non esce
+    per mancanza di dati. Mai bloccare la push."""
+    if not any(r.get("status") != "dead" for r in rows or []):
+        return None
+    notes = []
+    for r in rows:
+        tm = r.get("tmux") or r.get("name")
+        if tm and (hu or {}).get(tm):
+            notes.append({"tmux": tm, "session": S.short_name(r.get("name") or r.get("tmux") or "?", prefixes()),
+                          "text": hu[tm]["text"], "seen_at": hu[tm].get("seen_at")})
+    try:
+        return _load("cm-suggest").heads_up_sync(notes, int(now))
+    except Exception as e:   # noqa: BLE001 — un extra: mai bloccare la push
+        log(f"heads_up: voci non aggiornate ({str(e)[:120]})")
+        return None
+
+
+def heads_up_probe(now=None):
+    """1.172: True se il riquadro di una sessione di qui, ferma da poco all'ultima raccolta, mostra una nota «Heads up»
+    che la raccolta non ha ancora pubblicato (heads-up.json, col testo): il battito leggero fa allora la raccolta
+    completa. La nota la scrive una richiesta a parte di Claude Code qualche secondo dopo la fine del turno, quando la
+    push dello stop e' gia' partita. Una cattura per sessione appena ferma a ogni battito (due se c'e' una nota), per
+    HEADS_UP_PROBE_S dopo la raccolta; nessun tasto. Le righe in memoria possono venire da `sessions --no-screen`
+    (live_rows), senza heads_up: per questo il confronto e' col file. Solo nel demone, con le righe vive in memoria e
+    cm-sessions caricato; altrimenti la nota arriva con la raccolta completa."""
+    now = now or time.time()
+    rows, mod = _LIVE.get("rows"), _SESS.get("mod")
+    if not rows or mod is None or now - float(_LIVE.get("at") or 0) > HEADS_UP_PROBE_S:
+        return False
+    seen = read_json(rdir() / "heads-up.json", {}) or {}
+    for r in rows:
+        tm, age = r.get("tmux"), r.get("status_age_min")
+        if (not tm or (r.get("host") and r.get("host") != "local") or r.get("status") in ("busy", "dead")
+                or r.get("waiting") or age is None or age > 1):
+            continue
+        try:
+            screen = mod.tmux("capture-pane", "-p", "-t", tm) or ""
+            if "Heads up" not in screen:
+                continue
+            text = mod.heads_up_on_screen(tm, screen)
+            if text and (seen.get(tm) or {}).get("text") != text:
+                return True
+        except Exception:   # noqa: BLE001 — una cattura che non riesce: il battito resta leggero
+            continue
+    return False
+
+
 def decisions_summary():
     """1.99: i numeri per la home, {decisions, prove}. Le liste stanno nelle op: /state ha un tetto di 8 KB."""
     def read():

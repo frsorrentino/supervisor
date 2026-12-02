@@ -456,7 +456,8 @@ HEADS_UP_TAIL, HEADS_UP_LINES, HEADS_UP_MAX = 25, 10, 300
 def heads_up_of(screen):
     """1.99 (heads_up): la nota «✦ Heads up · testo» di Claude Code, anche su piu' righe fino alla riga dei tasti («1: Learn
     more   2: Knew this already   0: Dismiss»), solo in fondo al pannello. Non e' nella trascrizione e non e' documentata: un
-    formato diverso da' None, mai un errore. Il testo e' solo un dato: non si esegue e non si passa a un modello."""
+    formato diverso da' None, mai un errore. Il testo e' solo un dato: non si esegue, e arriva al modello della sessione
+    solo quando la persona preme Accetta o Parliamone sulla sua voce heads_up (1.172), fra virgolette come dato."""
     lines = str(screen or "").rstrip("\n").splitlines()[-HEADS_UP_TAIL:]
     for i in range(len(lines) - 1, -1, -1):
         m = HEADS_UP_RE.match(lines[i])

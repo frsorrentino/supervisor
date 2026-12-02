@@ -12,8 +12,9 @@
 
 La master li prepara due volte al giorno (alle 8 e alle 19), lo script `fill` ogni ora. kind: recurring | cleanup |
 deadline | quota (1.84), choice | followup | unsaved | waiting | idea | proposal (1.88), monitor (1.132: una soglia di
-`supervisor monitor` superata, con link; la apre e la chiude cm-monitor). key: stabile per lo stesso
-suggerimento, serve per «Mai». text: la frase per la persona, una riga, mai con «…». prompt: quello che riceve la master
+`supervisor monitor` superata, con link; la apre e la chiude cm-monitor), heads_up (1.172: la nota «✦ Heads up» di
+Claude Code sul riquadro di una sessione, la apre e la chiude il relay con heads_up_sync; Accetta e Parliamone vanno a
+quella sessione). key: stabile per lo stesso suggerimento, serve per «Mai». text: la frase per la persona, una riga, mai con «…». prompt: quello che riceve la master
 se la persona accetta. --ttl (s, m, h, d; senza: 12 h): poi scade da solo. --rank: 0 in cima, 9 in fondo (senza: dal
 tipo; una voce di prima vale 5). --options: da 2 a 4 etichette, solo per choice (il prompt puo' avere {choice}).
 --after: la voce resta nel file e va nello stato da quel giorno; la durata conta da li'.
@@ -47,9 +48,10 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-KINDS = ("recurring", "cleanup", "deadline", "quota", "choice", "followup", "unsaved", "waiting", "idea", "proposal", "observe", "reminder", "monitor")
+KINDS = ("recurring", "cleanup", "deadline", "quota", "choice", "followup", "unsaved", "waiting", "idea", "proposal", "observe", "reminder", "monitor",
+         "heads_up")
 SCRIPT_KINDS = ("followup", "unsaved", "waiting", "observe")   # 1.88: i tipi che scrive `fill`; 1.94: observe
-RANK_OF = {"reminder": 1, "deadline": 2, "choice": 2, "monitor": 3, "followup": 4, "unsaved": 4, "quota": 5, "waiting": 5, "observe": 5,
+RANK_OF = {"reminder": 1, "deadline": 2, "choice": 2, "heads_up": 2, "monitor": 3, "followup": 4, "unsaved": 4, "quota": 5, "waiting": 5, "observe": 5,
            "proposal": 6, "idea": 6, "recurring": 6, "cleanup": 6}
 RANK_NONE = 5   # una voce senza rank (scritta prima della 1.88)
 SOURCES = ("script", "master")
@@ -60,6 +62,9 @@ OPTION_MAX = 40
 STATE_MAX = 12
 DEFAULT_TTL_S = 12 * 3600
 SCRIPT_TTL_S = 26 * 3600   # le voci di fill: rinnovate a ogni passaggio finche' la condizione regge
+HEADS_UP_TEXT_MAX = 300   # 1.172: la nota intera, come sessions[].heads_up (1.99)
+HEADS_UP_TTL_S = 26 * 3600   # rinnovata da heads_up_sync finche' la nota resta sul riquadro
+NO_AUTO_OFF = ("heads_up",)   # 1.172: la nota di Claude Code non si spegne da sola con la regola degli OFF_MIN
 HISTORY_S = 14 * 86400
 OFF_MIN = 8   # voci chiuse in 14 giorni, nessuna accettata: il tipo si spegne
 DIGEST_MAX = 2048
@@ -205,11 +210,12 @@ def live(items, now):
 
 def kind_off(d, now=None):
     """I tipi spenti: quelli spenti a mano (kind off) e quelli con almeno OFF_MIN voci chiuse negli ultimi 14 giorni,
-    dopo l'ultimo kind on, e nessuna accettata."""
+    dopo l'ultimo kind on, e nessuna accettata. 1.172: heads_up solo a mano (NO_AUTO_OFF): l'app mostra le note che il
+    terminale mostra."""
     now = int(now or time.time())
     off = set(d.get("kinds_off") or {})
     for k in KINDS:
-        if k in off:
+        if k in off or k in NO_AUTO_OFF:
             continue
         since = max(now - HISTORY_S, int((d.get("kinds_on") or {}).get(k) or 0))
         hs = [h for h in d.get("history") or [] if h.get("kind") == k and h.get("action") in COUNTED and int(h.get("at") or 0) > since]
@@ -234,6 +240,9 @@ def for_state(now=None):
             y["link"] = x["link"]
         if x.get("url"):   # 1.138: e la pagina della cosa monitorata
             y["url"] = x["url"]
+        for k in ("session", "remedy"):   # 1.172: la sessione della nota e il rimedio proposto
+            if x.get(k):
+                y[k] = x[k]
         out.append(y)
     return out
 
@@ -316,6 +325,60 @@ def upsert(d, now, kind, key, text, prompt, ttl_s, source="master", rank=None, o
         x["after"] = int(after)
     d["items"].append(x)
     return sid
+
+
+# ------------------------------------------------------------------ 1.172: le note «✦ Heads up» delle sessioni
+def heads_up_key(tm, text):
+    return f"heads_up:{tm}:{hashlib.sha1(str(text).encode()).hexdigest()[:8]}"
+
+
+def heads_up_sync(notes, now=None):
+    """1.172 (02/12/2026, sup-heads-up-app-02-12): le note «✦ Heads up» che stanno ora sui riquadri, [{tmux, session,
+    text, seen_at}], come voci heads_up, una per sessione e testo: `text` la nota intera (fino a HEADS_UP_TEXT_MAX),
+    `session` il nome come in sessions[].name, `at` la prima volta che il relay ha visto la nota sul riquadro (seen_at,
+    1.99: l'app mette la scheda sotto il turno che l'ha prodotta), `remedy` il rimedio proposto, `tmux` e il prompt che
+    Accetta manda alla sessione. La voce di una nota che non e' piu' sul riquadro esce come resolved (non conta); una
+    nota accettata o scartata («Mai») non torna per 14 giorni, anche se resta sul riquadro. Il tipo si spegne solo a
+    mano. Il file si riscrive solo se cambia qualcosa: la scadenza si rinnova quando ne resta meno della meta'. Torna
+    {added, resolved}."""
+    now = int(now or time.time())
+    d = load()
+    before = json.dumps(d, sort_keys=True)
+    rows = []
+    sweep(d, now, rows)
+    want = {}
+    for n in notes or []:
+        tm, text = str(n.get("tmux") or ""), " ".join(str(n.get("text") or "").split())[:HEADS_UP_TEXT_MAX]
+        if tm and text:
+            want[heads_up_key(tm, text)] = (tm, str(n.get("session") or tm), text, int(n.get("seen_at") or 0))
+    hold = now - HISTORY_S
+    d["accepted_live"] = {k: v for k, v in d["accepted_live"].items() if not k.startswith("heads_up:") or int(v or 0) > hold}
+    d["never"] = [k for k in d["never"] if not k.startswith("heads_up:") or int(d["never_at"].get(k) or 0) > hold]
+    stats = {"added": 0, "resolved": 0}
+    for x in [x for x in d["items"] if x.get("kind") == "heads_up" and x.get("key") not in want]:
+        d["items"].remove(x)
+        close(d, x, "resolved", now, rows)
+        stats["resolved"] += 1
+    off = "heads_up" in (d.get("kinds_off") or {})
+    have = {x.get("key"): x for x in d["items"]}
+    for key, (tm, session, text, seen) in want.items():
+        if off or key in d["never"] or key in d["accepted_live"]:
+            continue
+        x = have.get(key)
+        if x is not None:
+            if int(x.get("expires_at") or 0) - now < HEADS_UP_TTL_S // 2:
+                x["expires_at"] = now + HEADS_UP_TTL_S
+            continue
+        upsert(d, now, "heads_up", key, text, M("suggest.heads_up_prompt", note=text), HEADS_UP_TTL_S, source="script")
+        x = next(x for x in d["items"] if x.get("key") == key)
+        x.update(tmux=tm, session=session, remedy=M("suggest.heads_up_remedy", session=session))
+        if 0 < seen <= now:
+            x["at"] = seen
+        stats["added"] += 1
+    if json.dumps(d, sort_keys=True) != before:
+        save(d, now)
+    ledger_write(rows)
+    return stats
 
 
 # ------------------------------------------------------------------ fill (1.88): le cose aperte, a costo zero
@@ -485,13 +548,14 @@ def fill(now=None, state=None, commitments=None):
     # 29/10: una voce accettata resta fuori finche' la sua condizione regge; quando un passaggio non la vuole piu' esce
     # da accepted_live, e se torna si ripropone
     held = {w[1] for w in allw}
-    d["accepted_live"] = {k: v for k, v in d["accepted_live"].items() if k in held}
+    # 1.172: le note delle sessioni le tiene heads_up_sync, non fill
+    d["accepted_live"] = {k: v for k, v in d["accepted_live"].items() if k in held or k.startswith("heads_up:")}
     want = [w for w in allw if w[1] not in d["never"] and w[0] not in off and w[1] not in d["accepted_live"]]
     want = sorted(want, key=lambda w: (RANK_OF[w[0]], -w[4], w[1]))[:smax]
     keys = {w[1] for w in want}
     untouched = set() if commitments is not None else {"waiting"}
     for x in [x for x in d["items"] if source_of(x) == "script" and x.get("key") not in keys and x.get("kind") not in untouched
-              and not str(x.get("key") or "").startswith(("raccolta:", "remind:", "monitor:"))]:   # 02/11: i seguiti della prima raccolta scadono da soli; 09/11: le soglie dei monitoraggi le apre e chiude cm-monitor
+              and not str(x.get("key") or "").startswith(("raccolta:", "remind:", "monitor:", "heads_up:"))]:   # 02/11: i seguiti della prima raccolta scadono da soli; 09/11: le soglie dei monitoraggi le apre e chiude cm-monitor; 1.172: le note, heads_up_sync
         d["items"].remove(x)
         close(d, x, "resolved", now, rows)
         stats["resolved"] += 1
@@ -582,6 +646,8 @@ def main(argv):
             sys.exit("usage: suggest add --kind K --key KEY --text T --prompt P [--ttl 12h] [--rank 0-9] [--source script|master] [--options \"A|B\"] [--after AAAA-MM-GG]")
         if kind not in KINDS:
             sys.exit(f"suggest: --kind is one of {', '.join(KINDS)}")
+        if kind == "heads_up":   # 1.172: vengono dai riquadri, le scrive il relay
+            sys.exit("suggest: heads_up items come from the sessions' panes: only the relay writes them")
         key, text, prompt = key.strip(), " ".join(text.split()), prompt.strip()
         if not key or len(key) > KEY_MAX:
             sys.exit(f"suggest: --key 1..{KEY_MAX} characters")
