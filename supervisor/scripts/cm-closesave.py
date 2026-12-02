@@ -53,6 +53,127 @@ def _safe(tm):
     return re.sub(r"[^A-Za-z0-9_.:-]", "_", tm)
 
 
+# 02/12/2026 (sup-chiusure-rapide-02-12; il maintainer alle 17:50: «dobbiamo abbreviare i tempi di chiusura, possibilmente anche
+# in quella col salvataggio»): la trascrizione dice da sola quando un turno e' finito (la voce system turn_duration che Claude
+# Code scrive dopo gli hook di Stop) e se c'e' qualcosa di nuovo da salvare. Una sessione su win non ha hook: li' e' l'unico
+# segno della fine del turno di salvataggio, e il relay chiudeva solo alla scadenza.
+TAIL = 512 * 1024
+ASK_SLACK_S = 120   # l'ora della richiesta nella copia viene dall'orologio dell'altro host
+
+
+def entries(path, tail=TAIL):
+    """Le voci della coda della trascrizione `path` (al piu' `tail` byte), e se la coda e' il file intero."""
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, 2)
+            size = f.tell()
+            f.seek(max(0, size - tail))
+            raw = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return [], False
+    out = []
+    for ln in raw[1:] if size > tail else raw:   # la prima riga di una coda tagliata e' a meta'
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue
+        if isinstance(d, dict):
+            out.append(d)
+    return out, size <= tail
+
+
+def entry_text(e):
+    c = (e.get("message") or {}).get("content")
+    if isinstance(c, str):
+        return c
+    return "\n".join(str(x.get("text") or "") for x in c or [] if isinstance(x, dict) and x.get("type") == "text")
+
+
+def turn_starter(e):
+    """Una voce che apre un turno: un prompt della persona o dell'app, o il messaggio di un'altra sessione (cosi' arriva una
+    richiesta del relay per il socket: isMeta, dentro <cross-session-message>). Non un tool_result, non le altre voci meta."""
+    if e.get("type") != "user" or e.get("isSidechain"):
+        return False
+    c = (e.get("message") or {}).get("content")
+    if isinstance(c, list) and any(isinstance(x, dict) and x.get("type") == "tool_result" for x in c):
+        return False
+    t = entry_text(e)
+    return bool(t.strip()) and (not e.get("isMeta") or "<cross-session-message" in t)
+
+
+def turn_end(e):
+    return e.get("type") == "system" and e.get("subtype") == "turn_duration"
+
+
+def epoch_of(e):
+    return _epoch(e.get("timestamp"))
+
+
+def close_markers():
+    """L'inizio delle due richieste di chiusura (Salva e chiudi, Chiudi comunque), nella lingua della configurazione."""
+    return [x for x in (M("close.save_prompt")[:60], M("relay.close_force_handoff")[:60]) if x.strip()]
+
+
+def asked_turn_end(path, since):
+    """L'epoch della fine del turno che risponde alla richiesta di chiusura, o None: l'ultima voce con la richiesta, non piu'
+    vecchia di `since` (oltre ASK_SLACK_S di scarto), poi una turn_duration senza un altro prompt in mezzo."""
+    es, _ = entries(path)
+    marks = close_markers()
+    i = next((k for k in range(len(es) - 1, -1, -1) if es[k].get("type") == "user" and any(m in entry_text(es[k]) for m in marks)), None)
+    if i is None or epoch_of(es[i]) < float(since) - ASK_SLACK_S:
+        return None
+    for e in es[i + 1:]:
+        if turn_starter(e):
+            return None
+        if turn_end(e):
+            return epoch_of(e) or time.time()
+    return None
+
+
+def nothing_to_save(row):
+    """Il passaggio di consegne non serve, e la sessione si chiude senza il turno del modello: → {why, file} o None.
+    Solo per una sessione di qui ferma, e solo nei casi certi:
+      empty     la conversazione (tutta nella coda letta) non ha nessun prompt;
+      handoff   l'ultimo turno e' finito registrando un passaggio di consegne (`handoff --written`, l'ultimo strumento del
+                turno), e il file c'e': file = quel passaggio;
+      answered  l'ultimo turno ha gia' risposto a una richiesta di chiusura.
+    Senza trascrizione si chiede come prima: un account letto male non deve far saltare un salvataggio."""
+    if not row or not row.get("session_id") or (row.get("host") and row.get("host") != "local"):
+        return None
+    try:
+        path = _load("cm-core").transcript_of(row)
+    except Exception:   # noqa: BLE001 — nel dubbio si chiede
+        return None
+    if not path:
+        return None
+    es, whole = entries(path)
+    starts = [k for k, e in enumerate(es) if turn_starter(e)]
+    if not starts:
+        return {"why": "empty", "file": None} if whole else None
+    s = starts[-1]
+    if any(m in entry_text(es[s]) for m in close_markers()) and any(turn_end(e) for e in es[s + 1:]):
+        return {"why": "answered", "file": None}
+    ho = _load("cm-handoff")
+    last = None
+    for e in es[s + 1:]:
+        if e.get("isSidechain") or e.get("type") != "assistant":
+            continue
+        for x in (e.get("message") or {}).get("content") or []:
+            if isinstance(x, dict) and x.get("type") == "tool_use":
+                last = x
+    if not last or last.get("name") != "Bash":
+        return None
+    m = ho.WRITTEN_RE.search(str((last.get("input") or {}).get("command") or ""))
+    if not m:
+        return None
+    p = Path(os.path.expanduser(next(g for g in m.groups() if g)))
+    try:
+        ok = p.is_file() and p.stat().st_size > 0 and p.stat().st_mtime >= epoch_of(es[s]) - 5
+    except OSError:
+        ok = False
+    return {"why": "handoff", "file": str(p)} if ok else None
+
+
 def handoff_since(cwd, since):
     """Il passaggio di consegne scritto per `cwd` da `since` in poi (il puntatore di `supervisor handoff --written`, e
     anche quello di fable-director, che passa da li'), o None."""
@@ -161,6 +282,10 @@ def save(name, deadline_s=None, remote=False):
     if time.time() >= end:
         set_closing(name, "exit", t0, end)
         return {"handoff": False, "file": None, "reason": EXPIRED, "row": row}
+    skip = nothing_to_save(row)   # 02/12 (sup-chiusure-rapide-02-12): niente da salvare, niente turno del modello
+    if skip:
+        set_closing(name, "exit", t0, end)
+        return {"handoff": bool(skip["file"]), "file": skip["file"], "reason": None, "row": row, "nothing": skip["why"]}
     asked = time.time()
     subprocess.run([_cli(), "talk", name, prompt(), "--no-wait"], capture_output=True, text=True, timeout=120)
     while time.time() < end and not _stopped_since(row["session_id"], asked):

@@ -2353,6 +2353,15 @@ SELF_BEAT_ORIGIN = "beat"   # 11/11: il battito del demone stesso, come quello d
 PUSH_RETRY_S = (5, 15, 30)
 
 
+def push_wait(now, newest, first, since, debounce):
+    """Se il worker aspetta ancora prima della push: debounce dall'ultima richiesta, mai oltre PUSH_MAX_WAIT_S dalla prima.
+    02/12/2026 (sup-chiusure-rapide-02-12): una richiesta «close» (una sessione appena chiusa, o il «Chiudo» di un salvataggio)
+    parte subito: l'app vede la chiusura 2 s prima."""
+    if "close" in since:
+        return False
+    return now - newest < debounce and now - first < PUSH_MAX_WAIT_S
+
+
 MALLOC_ARENA_MAX = 2
 MALLOC_TRIM_THRESHOLD = 1024 * 1024
 TRIM_EVERY_S = 60
@@ -2420,7 +2429,7 @@ class PushWorker(threading.Thread):
                 continue
             now = time.time()
             first = first or now
-            if now - newest < debounce and now - first < PUSH_MAX_WAIT_S:
+            if push_wait(now, newest, first, since, debounce):
                 continue
             start = time.time()
             try:
@@ -4010,6 +4019,7 @@ def serve():
     push_request("serve")   # all'avvio una push, poi quelle chieste da hook, cron e comandi
     worker = PushWorker()
     worker.start()
+    CloseWatcher().start()   # 02/12 (sup-chiusure-rapide-02-12): le chiusure armate ogni secondo, non solo dopo una push
     if not local_only():
         ResultSweeper().start()   # 11/11: gli esiti escono da Firebase RESULT_TTL_S dopo
     web_srv = web_start()   # 1.35: la web app e l'API locale, se relay.web.enabled
@@ -4385,6 +4395,8 @@ def main(argv):
         return 0
     if cmd == "stats":
         return stats(rest)
+    if cmd == "closes":   # 02/12 (sup-chiusure-rapide-02-12): le chiusure dall'app fase per fase
+        return closes(rest)
     if cmd == "published-refresh":   # 1.75: lanciato da published_cached, staccato
         return published_refresh()
     if cmd == "results-scan":   # 1.106: lanciato da results_summary, staccato

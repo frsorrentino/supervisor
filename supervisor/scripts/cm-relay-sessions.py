@@ -300,7 +300,7 @@ def background_pids(row):
     return [k for k in shells if " ".join(_cmdline(k)[2:]).strip() not in sls]
 
 
-def close_check(name, rows, allow_attached=False):
+def close_check(name, rows, allow_attached=False, fresh_awaiting=None):
     """1.84: {name, closable, blocked_by, save} per una sessione (nome dello stato). blocked_by: busy, question,
     background, gone (non e' viva) o null. save: {outcome, next, session_id, dirty_n, dirty}, solo per una
     chiudibile.
@@ -308,15 +308,18 @@ def close_check(name, rows, allow_attached=False):
     aperta al PC non blocca piu' la chiusura. Come `supervisor close` dal 07/10, se e' ferma si chiude chiudendo la sua
     scheda; al lavoro, con una domanda o col sottofondo resta come le altre (after, force). Dalla 1.84 «attached» la
     bloccava in ogni modo e dal telefono nessuna sessione con la finestra aperta si poteva chiudere. allow_attached resta
-    per chi lo passa (/exit), senza effetto."""
+    per chi lo passa (/exit), senza effetto.
+    02/12/2026 (sup-chiusure-rapide-02-12): `fresh_awaiting` (l'insieme di awaiting() calcolato adesso) al posto dello stato
+    dell'ultima push, che dopo lo stop del turno dice ancora «al lavoro» finche' la push dopo non lo rifa'."""
     tm = tmux_of(name)
     row = next((r for r in rows if (r.get("tmux") or r.get("name")) == tm), None)
     if not row:
         return {"name": name, "closable": False, "blocked_by": "gone", "save": None}, None
     info = last_sessions().get(name) or {}
+    state = info.get("state") if fresh_awaiting is None else ("awaiting" if tm in fresh_awaiting else None)
     if row.get("waiting") or row.get("status") == "waiting":
         why = "question"
-    elif row.get("status") == "busy" or info.get("state") in ("busy", "awaiting"):
+    elif row.get("status") == "busy" or state in ("busy", "awaiting"):
         why = "busy"
     elif background_of(row):
         why = "background"
@@ -347,7 +350,8 @@ def close_preview(cmd, arg, session=""):
     if not names:
         return False, M("relay.cmd_close_none")
     rows = _json_cmd("sessions", "--json") or []
-    return True, json.dumps({"sessions": [close_check(n, rows)[0] for n in names]}, ensure_ascii=False)
+    # 02/12 (sup-chiusure-rapide-02-12): `modes`, i `when` di op close che questo relay accetta (immediate dalla 1.170)
+    return True, json.dumps({"sessions": [close_check(n, rows)[0] for n in names], "modes": list(CLOSE_WHEN)}, ensure_ascii=False)
 
 
 def save_closed(chk, row, by):
@@ -359,10 +363,21 @@ def save_closed(chk, row, by):
     return rec
 
 
-CLOSE_WHEN = ("now", "after", "force")
+CLOSE_WHEN = ("now", "after", "force", "immediate")   # 02/12: immediate = «Chiudi subito»
 CLOSE_FORCE_S = 180   # «Chiudi comunque»: il tempo massimo del passaggio di consegne, poi si chiude lo stesso
 CLOSE_ARMED_MAX_S = 24 * 3600   # una chiusura armata che non scatta in un giorno si lascia cadere
+CLOSE_NOW_WAIT_S = 2   # 02/12: «Chiudi subito»: al piu' 2 s perche' il turno compaia a schermo, poi Esc (interrupt aspetta 5 s che si fermi)
 _CLOSE_LOCK = threading.Lock()
+
+
+def close_force_s():
+    """02/12/2026 (sup-chiusure-rapide-02-12): il tempo massimo del passaggio di consegne prima di chiudere, close.save_timeout_s
+    della configurazione (la stessa chiave di `supervisor close` dal PC); senza, CLOSE_FORCE_S. Mai sotto i 30 s."""
+    try:
+        v = float((CFG.get("close") or {}).get("save_timeout_s") or 0)
+    except (TypeError, ValueError):
+        v = 0.0
+    return int(v) if v >= 30 else CLOSE_FORCE_S
 
 
 def close_armed_path():
@@ -416,20 +431,50 @@ def close_failed_of(rows, now=None):
     return {by_tm[tm]: {"at": f.get("at"), "reason": f.get("reason")} for tm, f in close_failed(now).items() if tm in by_tm and tm not in armed}
 
 
-def close_one(n, row, chk, by, armed=None, handoff=None):
+def close_one(n, row, chk, by, armed=None, handoff=None, timing=None):
     """Chiude una sessione chiudibile: salva lo stato, `supervisor close`, una riga nel ledger. → None, o il motivo.
-    19/11 (1.155): `handoff` = {file, reason} del salvataggio prima della chiusura; senza, closed.handoff false."""
+    19/11 (1.155): `handoff` = {file, reason} del salvataggio prima della chiusura; senza, closed.handoff false.
+    02/12 (sup-chiusure-rapide-02-12): `timing` va nella riga del ledger (cmd_at, asked_at, ended_at, late, nothing: le fasi
+    per `relay closes`); armed immediate su un altro host chiude con --force, anche al lavoro."""
     rec = save_closed(chk, row, by)
     rec.update(handoff=bool((handoff or {}).get("file")), handoff_file=(handoff or {}).get("file") or None, reason=(handoff or {}).get("reason") or None)
     write_json(closed_file(rec["tmux"]), rec)
-    rc, out = run_cm("close", row.get("tmux") or row.get("name"), "--subito")   # 19/11: il salvataggio lo fa il relay prima
+    if armed == "immediate" and row.get("host") and row.get("host") != "local":
+        rc, out = run_cm("close", row.get("tmux") or row.get("name"), "--subito", "--force")
+    else:
+        rc, out = run_cm("close", row.get("tmux") or row.get("name"), "--subito")   # 19/11: il salvataggio lo fa il relay prima
     if rc != 0:
         closed_file(rec["tmux"]).unlink(missing_ok=True)
         return (out.strip().splitlines() or ["close failed"])[0].strip()
     ledger_write("closed-from-app", session=rec["tmux"], session_id=rec.get("session_id") or "", by=by, dirty_n=rec.get("dirty_n"),
-                 **({"armed": armed} if armed else {}))
+                 **({"armed": armed} if armed else {}), handoff=rec["handoff"], **(timing or {}))
     close_failed_clear(rec["tmux"])
     return None
+
+
+def close_now(n, row, chk, by, now=None):
+    """02/12/2026 (sup-chiusure-rapide-02-12; il maintainer alle 17:49: «un tasto di chiusura rapida che invii immediatamente il
+    segnale di chiusura al terminale»): «Chiudi subito». Esc al turno in corso (interrupt), il sottofondo fermato, una
+    chiusura armata della stessa sessione tolta, poi `supervisor close` subito: niente passaggio di consegne. Una domanda
+    aperta non ha bisogno di Esc (interrupt non lo manda a un dialogo): la chiusura la chiude con la sessione; su un altro
+    host --force chiude anche al lavoro o su una domanda. Una sessione con la finestra aperta si chiude dalla sua scheda
+    solo se ferma: dopo l'Esc si riprova una volta, 2 s dopo. → None, o il motivo."""
+    tm = row.get("tmux") or row.get("name")
+    with _CLOSE_LOCK:
+        d = close_armed()
+        if d.pop(tm, None) is not None:
+            write_json(close_armed_path(), d)
+        if chk["blocked_by"] == "busy":
+            run_cm("interrupt", tm, "--wait", str(CLOSE_NOW_WAIT_S))
+        kill_background(row, background_pids(row))
+        chk = dict(chk, closable=True, blocked_by=None, save=chk.get("save") or {"outcome": None, "next": None,
+                   "session_id": row.get("session_id") or None, "dirty_n": None, "dirty": None})
+        timing = {"cmd_at": int(now or time.time())}
+        why = close_one(n, row, chk, by, armed="immediate", timing=timing)
+        if why and row.get("attached"):
+            time.sleep(2)
+            why = close_one(n, row, chk, by, armed="immediate", timing=timing)
+        return why
 
 
 def close_force_start(n, row, chk, by):
@@ -454,7 +499,9 @@ def close_arm(n, row, mode, by, now):
     with _CLOSE_LOCK:
         d = close_armed()
         d[tm] = {"name": n, "mode": mode, "at": int(now), "by": by or None, "session_id": row.get("session_id") or "",
-                 "deadline": int(now) + CLOSE_FORCE_S if mode in ("force", "save") else None}
+                 "deadline": int(now) + close_force_s() if mode in ("force", "save") else None}
+        if row.get("host") and row.get("host") != "local":   # 02/12: per il guardiano, che copia il transcript di quell'host
+            d[tm].update(host=row["host"], remote=row.get("remote_name") or str(row.get("name") or "").split(":", 1)[-1])
         write_json(close_armed_path(), d)
         close_failed_clear(tm)
 
@@ -474,22 +521,46 @@ def close_sessions(cmd, arg, session=""):
     # 1.155 (19/11, supervisor-chiudi-salva-19-11; l'utente alle 15:16: «Salva e chiudi» e «Chiudi senza salvare»): save
     # true = prima il passaggio di consegne (la sessione lo scrive se serve), poi la chiusura a fine di quel turno o alla
     # scadenza; una sessione occupata lo riceve appena si ferma. false o assente: come prima, closed.handoff false
-    save = cmd.get("save") is True
+    # 02/12 (sup-chiusure-rapide-02-12): when immediate = «Chiudi subito», senza passaggio di consegne: save non conta
+    save = cmd.get("save") is True and when != "immediate"
     names = close_names(arg, session)
     if not names:
         return False, M("relay.cmd_close_none")
     rows = _json_cmd("sessions", "--json") or []
-    done, armed, kept, now = [], [], [], time.time()
+    done, armed, kept, notes, now = [], [], [], [], time.time()
     for n in names:
         chk, row = close_check(n, rows)
         if row is not None:   # 1.169: una chiusura chiesta di nuovo toglie l'esito di quella non riuscita
             close_failed_clear(row.get("tmux") or row.get("name"))
+        if when == "immediate":
+            if row is None or chk["blocked_by"] == "gone":
+                kept.append(M("relay.cmd_close_kept", name=n, why=M("relay.close_why_gone")))
+                continue
+            why = close_now(n, row, chk, cmd.get("by"), now)
+            if why:
+                kept.append(M("relay.cmd_close_kept", name=n, why=why))
+            else:
+                done.append(n)
+                notes.append(M("relay.cmd_close_now", name=n))
+            continue
         if save and chk["blocked_by"] not in ("gone", "attached") and row is not None and row.get("session_id"):
+            # 02/12: niente da salvare (nessun prompt, l'ultimo turno ha registrato un passaggio di consegne o ha gia' risposto
+            # a una richiesta di chiusura) → si chiude adesso, senza il turno del modello
+            skip = _load("cm-closesave").nothing_to_save(row) if chk["closable"] else None
+            if skip:
+                why = close_one(n, row, chk, cmd.get("by"), armed="save", handoff={"file": skip["file"], "reason": None},
+                                timing={"cmd_at": int(now), "nothing": skip["why"]})
+                if why:
+                    kept.append(M("relay.cmd_close_kept", name=n, why=why))
+                else:
+                    done.append(n)
+                    notes.append(M("relay.cmd_close_handoff_there", name=n, file=skip["file"]) if skip["file"] else M("relay.cmd_close_nothing", name=n))
+                continue
             if chk["closable"] and not close_save_start(n, row):
                 kept.append(M("relay.cmd_close_kept", name=n, why=M("relay.close_why_force_failed")))
                 continue
             close_arm(n, row, "save" if chk["closable"] else "save_wait", cmd.get("by"), now)
-            armed.append(M("relay.cmd_close_saving", name=n, s=CLOSE_FORCE_S))
+            armed.append(M("relay.cmd_close_saving", name=n, s=close_force_s()))
             continue
         if chk["closable"]:
             why = close_one(n, row, chk, cmd.get("by"))
@@ -502,17 +573,44 @@ def close_sessions(cmd, arg, session=""):
             kept.append(M("relay.cmd_close_kept", name=n, why=M("relay.close_why_force_failed")))
             continue
         close_arm(n, row, when, cmd.get("by"), now)
-        armed.append(M("relay.cmd_close_armed" if when == "after" else "relay.cmd_close_forcing", name=n, s=CLOSE_FORCE_S))
+        armed.append(M("relay.cmd_close_armed" if when == "after" else "relay.cmd_close_forcing", name=n, s=close_force_s()))
     if done or armed:
-        push_async()
-    lines = ([M("relay.cmd_close_done", names=", ".join(done))] if done else []) + armed + kept
+        push_async("close" if done else "cmd")   # 02/12: una sessione chiusa arriva all'app senza l'attesa della push
+    lines = ([M("relay.cmd_close_done", names=", ".join(done))] if done else []) + notes + armed + kept
     return bool(done or armed), "\n".join(lines)
 
 
-def close_tick(now=None):
+def turn_end_at(a, row, ledger):
+    """L'epoch della fine del turno di salvataggio di una chiusura armata (save, force), o None. Una sessione di qui: il primo
+    `stop` del ledger dopo l'armo. 02/12/2026 (sup-chiusure-rapide-02-12): una di un altro host non ha hook, quindi niente stop
+    nel ledger, e si chiudeva solo alla scadenza (una sessione su win il 02/12: «niente da salvare» in 6 s, chiusa dopo 180):
+    dalla copia del suo transcript, la turn_duration dopo la richiesta."""
+    at = float(a.get("at") or 0)
+    if row.get("host") and row.get("host") != "local":
+        path = core.transcript_of(row)
+        return _load("cm-closesave").asked_turn_end(path, at) if path else None
+    if not a.get("session_id"):
+        return None
+    stops = [S.epoch(x.get("ts") or "") for x in ledger if x.get("event") == "stop" and x.get("session_id") == a["session_id"]]
+    stops = [t for t in stops if t >= at]
+    return min(stops) if stops else None
+
+
+def close_timing(a, ended_at=None, late=False):
+    """Le fasi di una chiusura armata per la riga del ledger (`relay closes`): quando e' arrivato il comando, quando e'
+    partita la richiesta del passaggio di consegne, quando e' finito il turno, se e' scaduta."""
+    out = {"cmd_at": int(a.get("cmd_at") or a.get("at") or 0) or None}
+    if a.get("mode") in ("save", "force"):
+        out.update(asked_at=int(a.get("at") or 0) or None, ended_at=int(ended_at) if ended_at else None, late=bool(late and not ended_at))
+    return out
+
+
+def close_tick(now=None, fresh=False):
     """1.120: le chiusure armate — dopo ogni push del demone (almeno una al minuto). after: si chiude appena close_check la
     trova chiudibile. force: a fine del turno del passaggio di consegne (un `stop` nel ledger dopo l'armo), o alla
-    scadenza anche occupata (prima Esc). Una sessione che non c'e' piu', o armata da piu' di un giorno, esce."""
+    scadenza anche occupata (prima Esc). Una sessione che non c'e' piu', o armata da piu' di un giorno, esce.
+    02/12 (sup-chiusure-rapide-02-12): `fresh` (dal guardiano, close_watch_tick) = senza aspettare la push: l'attesa di una
+    risposta dall'app si ricalcola adesso, non si prende dallo stato pubblicato (che dice «al lavoro» fino alla push)."""
     if not _CLOSE_LOCK.acquire(blocking=False):
         return
     try:
@@ -521,24 +619,27 @@ def close_tick(now=None):
             return
         now = now or time.time()
         rows = _json_cmd("sessions", "--json") or []
-        ledger = None
+        ledger = core.ledger_rows() if fresh else None
+        aw = awaiting(ledger, rows) if fresh else None
         changed = False
         for tm, a in list(armed.items()):
             n = a.get("name") or tm
-            chk, row = close_check(n, rows)
+            chk, row = close_check(n, rows, fresh_awaiting=aw)
             if row is None or chk["blocked_by"] == "gone" or now - float(a.get("at") or 0) > CLOSE_ARMED_MAX_S:
                 armed.pop(tm); changed = True
                 continue
             go = chk["closable"]
+            ended_at, late = None, False
             if a.get("mode") == "save_wait":   # 1.155: occupata quando si e' chiesto di salvare; adesso e' ferma
                 if go and close_save_start(n, row):
-                    armed[tm] = dict(a, mode="save", at=int(now), deadline=int(now) + CLOSE_FORCE_S); changed = True
+                    armed[tm] = dict(a, mode="save", at=int(now), deadline=int(now) + close_force_s(), cmd_at=a.get("cmd_at") or a.get("at"))
+                    changed = True
                 continue
             if a.get("mode") in ("force", "save"):
                 if ledger is None:
                     ledger = core.ledger_rows()
-                ended = any(x.get("event") == "stop" and x.get("session_id") == a.get("session_id")
-                            and S.epoch(x.get("ts") or "") >= float(a.get("at") or 0) for x in ledger) if a.get("session_id") else False
+                ended_at = turn_end_at(a, row, ledger)
+                ended = ended_at is not None
                 late = now >= float(a.get("deadline") or 0)
                 if late and not go and chk["blocked_by"] in ("busy", "question", "background"):
                     run_cm("interrupt", tm, "--wait", "10")
@@ -552,18 +653,98 @@ def close_tick(now=None):
             hand = None
             if a.get("mode") == "save":   # 1.155: il passaggio di consegne scritto dopo la richiesta; scaduto: lo si dice
                 f = _load("cm-closesave").handoff_since(row.get("cwd"), float(a.get("at") or 0))
-                hand = {"file": f, "reason": None if ended else M("close.reason_expired")}
-                armed[tm] = dict(a, mode="exit"); write_json(close_armed_path(), armed); push_async()   # «Chiudo»
-            why = close_one(n, row, chk, a.get("by"), armed=a.get("mode"), handoff=hand)
+                hand = {"file": f, "reason": None if ended_at else M("close.reason_expired")}
+                armed[tm] = dict(a, mode="exit"); write_json(close_armed_path(), armed); push_async("close")   # «Chiudo»
+            why = close_one(n, row, chk, a.get("by"), armed=a.get("mode"), handoff=hand, timing=close_timing(a, ended_at, late))
             if why:
                 log(f"chiusura armata di {n} non riuscita: {why[:160]}")
                 close_failed_set(tm, n, why, now)   # 1.169: l'esito arriva all'app (sessions[].close_failed), non solo nel log
             armed.pop(tm); changed = True
         if changed:
             write_json(close_armed_path(), armed)
-            push_async()
+            push_async("close")
     finally:
         _CLOSE_LOCK.release()
+
+
+# 02/12/2026 (sup-chiusure-rapide-02-12; il maintainer alle 17:50: «dobbiamo abbreviare i tempi di chiusura, possibilmente anche in
+# quella col salvataggio»). close_tick girava solo dopo una push: lo stop del turno di salvataggio chiedeva una push (2 s di
+# debounce, poi 2-15 s di raccolta) e solo dopo la chiusura partiva. Il guardiano guarda le chiusure armate ogni secondo, e
+# chiama close_tick appena una ha di che chiudersi: lo stop nel ledger, la fine del turno nel transcript di una sessione di un
+# altro host (copiato qui ogni CLOSE_REMOTE_SYNC_S), la scadenza. Senza chiusure armate non fa niente.
+CLOSE_WATCH_S = 1.0
+CLOSE_REMOTE_SYNC_S = 3
+CLOSE_RETRY_S, CLOSE_RETRY_MAX_S = 2.0, 30.0   # una sessione non ancora chiudibile si riprova a 2, 4, 8 … 30 s
+_CLOSE_SYNCED, _CLOSE_TRIED = {}, {}
+
+
+def _close_retry_due(tm, at, now):
+    """Se close_tick va chiamato adesso per `tm`: subito la prima volta, poi a intervalli che raddoppiano. Un armo nuovo
+    (la richiesta di salvataggio partita dopo un save_wait) riparte da capo."""
+    was, last, gap = _CLOSE_TRIED.get(tm, (None, 0.0, 0.0))
+    if was != at:
+        last, gap = 0.0, 0.0
+    if now - last < gap:
+        return False
+    _CLOSE_TRIED[tm] = (at, now, min(CLOSE_RETRY_MAX_S, gap * 2 if gap else CLOSE_RETRY_S))
+    return True
+
+
+def close_watch_tick(now=None):
+    """Un giro del guardiano: True se ha chiamato close_tick. Per una sessione di un altro host copia il transcript (un ssh
+    ogni CLOSE_REMOTE_SYNC_S, solo mentre aspetta il turno di salvataggio) e, finito il turno, rilegge l'host: close_check
+    vede lo stato di adesso, non quello del sondatore di 30 s prima."""
+    if not close_armed_path().is_file():
+        return False
+    armed = close_armed()
+    for k in [k for k in _CLOSE_TRIED if k not in armed] + [k for k in _CLOSE_SYNCED if k not in armed]:
+        _CLOSE_TRIED.pop(k, None); _CLOSE_SYNCED.pop(k, None)
+    if not armed:
+        return False
+    now = now or time.time()
+    due, ledger = False, None
+    for tm, a in armed.items():
+        at = float(a.get("at") or 0)
+        if a.get("deadline") and now >= float(a["deadline"]):
+            due = _close_retry_due(tm, at, now) or due
+            continue
+        if a.get("host"):
+            if a.get("mode") not in ("save", "force") or now - _CLOSE_SYNCED.get(tm, 0.0) < CLOSE_REMOTE_SYNC_S:
+                continue
+            _CLOSE_SYNCED[tm] = now
+            try:
+                path = _hosts_mod().sync_transcript(a["host"], a.get("remote") or tm.split(":", 1)[-1], a.get("session_id") or "")
+            except Exception as e:   # noqa: BLE001 — host spento o trasporto caduto: resta la scadenza
+                log(f"guardiano delle chiusure: transcript di {a.get('name') or tm} non copiato: {S.one_line(str(e))[:160]}")
+                continue
+            if path and _load("cm-closesave").asked_turn_end(str(path), at) is not None and _close_retry_due(tm, at, now):
+                run_cm("hosts", "poll", a["host"], "--force")
+                due = True
+            continue
+        if not a.get("session_id"):
+            continue
+        if ledger is None:
+            ledger = core.ledger_rows()
+        if any(x.get("event") == "stop" and x.get("session_id") == a["session_id"] and S.epoch(x.get("ts") or "") >= at for x in ledger):
+            due = _close_retry_due(tm, at, now) or due
+    if due:
+        close_tick(now, fresh=True)
+    return due
+
+
+class CloseWatcher(threading.Thread):
+    """Il guardiano delle chiusure armate nel demone del relay, accanto a PushWorker."""
+
+    def __init__(self):
+        super().__init__(name="relay-close", daemon=True)
+        self.stop = threading.Event()
+
+    def run(self):
+        while not self.stop.wait(CLOSE_WATCH_S):
+            try:
+                close_watch_tick()
+            except Exception as e:   # noqa: BLE001 — il guardiano non deve morire: resta close_tick dopo ogni push
+                log(f"guardiano delle chiusure FAILED: {str(e)[:200]}")
 
 
 def closing_of(rows):

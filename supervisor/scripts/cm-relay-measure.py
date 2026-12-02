@@ -78,6 +78,121 @@ def stats(rest):
     return 0
 
 
+# ------------------------------------------------------------------ 02/12/2026 (sup-chiusure-rapide-02-12): le chiusure dall'app
+# Il maintainer alle 17:50: «dobbiamo abbreviare i tempi di chiusura … Verifica tutto ciò che è possibile fare». Dove va il
+# tempo, chiusura per chiusura: comando → richiesta del passaggio di consegne → fine del turno → chiusa → pubblicata.
+CLOSE_EVENTS = ("watch-cmd", "closed-from-app", "prompt", "stop")
+
+
+def _close_ledger(since_iso):
+    """Le righe del ledger da `since_iso` con gli eventi delle chiusure, anche watch-cmd (che ledger_rows salta), lette dal
+    file: si decodificano solo le righe che nominano uno di quegli eventi."""
+    p = Path(cm.expand(CFG["state_dir"])) / "ledger.jsonl"
+    keys = tuple(f'"{e}"'.encode() for e in CLOSE_EVENTS)
+    out = []
+    try:
+        with open(p, "rb") as f:
+            for raw in f:
+                if not any(k in raw for k in keys):
+                    continue
+                try:
+                    d = json.loads(raw)
+                except ValueError:
+                    continue
+                if not isinstance(d, dict) or str(d.get("ts") or "") < since_iso or d.get("event") not in CLOSE_EVENTS:
+                    continue
+                if d.get("event") == "watch-cmd" and d.get("op") != "close":
+                    continue
+                out.append(d)
+    except OSError:
+        pass
+    return out
+
+
+def _push_times():
+    out = []
+    for p in (log_path().with_name(log_path().name + ".1"), log_path()):
+        try:
+            out += [S.epoch(mm.group(1)) for l in p.read_text(errors="replace").splitlines() if (mm := STATS_PUSH.match(l))]
+        except OSError:
+            pass
+    return sorted(out)
+
+
+def close_rows(days=2.0, now=None):
+    """Una voce per chiusura dall'app (closed-from-app) degli ultimi `days` giorni: {at, session, mode, by, asked_s, turn_s,
+    wait_s, total_s, push_s, handoff, late, nothing}. Dalla 1.170 i tempi li porta la riga stessa (cmd_at, asked_at,
+    ended_at, late); prima si ricavano dal comando (watch-cmd), dal prompt e dallo stop della sessione. Una sessione di un
+    altro host prima della 1.170 non ha prompt e stop nel ledger: resta il totale. push_s: la prima push dopo la chiusura
+    (relay.log), cioe' quando l'app la vede."""
+    now = now or time.time()
+    rows = _close_ledger(time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(now - float(days) * 86400)))
+    pushes = _push_times()
+    cmds = [r for r in rows if r.get("event") == "watch-cmd"]
+    ev = {}
+    for r in rows:
+        if r.get("event") in ("prompt", "stop") and r.get("session_id"):
+            ev.setdefault((r["session_id"], r["event"]), []).append(S.epoch(r.get("ts") or ""))
+    out = []
+    for c in (r for r in rows if r.get("event") == "closed-from-app"):
+        closed, sid, name = S.epoch(c.get("ts") or ""), c.get("session_id") or "", str(c.get("session") or "")
+        short = S.short_name(name, prefixes())
+        cmd = None
+        for w in cmds:
+            tw = S.epoch(w.get("ts") or "")
+            if closed - 86400 <= tw <= closed + 1 and ((sid and w.get("session_id") == sid) or w.get("name") in (name, short)):
+                cmd = w if cmd is None or tw >= S.epoch(cmd.get("ts") or "") else cmd
+        t_cmd = c.get("cmd_at") or (S.epoch(cmd["ts"]) if cmd else None)
+        mode = c.get("armed") or "now"
+        asked, ended = c.get("asked_at"), c.get("ended_at")
+        if mode in ("save", "force") and not asked and t_cmd and sid and not c.get("nothing"):
+            asked = next((t for t in sorted(ev.get((sid, "prompt"), [])) if t_cmd - 15 <= t <= closed), None)
+            if asked:
+                ended = next((t for t in sorted(ev.get((sid, "stop"), [])) if asked <= t <= closed), None)
+        pub = next((t for t in pushes if closed <= t <= closed + 300), None)
+        rnd = lambda x: int(round(x)) if x is not None else None  # noqa: E731
+        out.append({"at": int(t_cmd or closed), "session": short or name, "mode": mode, "by": c.get("by"),
+                    "asked_s": rnd(max(0.0, asked - t_cmd)) if asked and t_cmd else None,
+                    "turn_s": rnd(ended - asked) if ended and asked else None,
+                    "wait_s": rnd(closed - ended) if ended else None,
+                    "total_s": rnd(closed - t_cmd) if t_cmd else None,
+                    "push_s": rnd(pub - closed) if pub else None,
+                    "handoff": c.get("handoff"), "late": c.get("late"), "nothing": c.get("nothing")})
+    return sorted(out, key=lambda r: r["at"])
+
+
+def closes(rest):
+    """`relay closes [--days N] [--json]`: le chiusure dall'app degli ultimi N giorni (2), fase per fase, e le mediane per
+    modo. Le fasi: comando→richiesta (il relay manda la richiesta del passaggio di consegne), turno (il modello la scrive),
+    attesa (dalla fine del turno alla chiusura: il relay se ne accorge e chiude), pubblicata (la push che la porta all'app)."""
+    days = 2.0
+    if "--days" in rest and rest.index("--days") + 1 < len(rest):
+        try:
+            days = float(rest[rest.index("--days") + 1])
+        except ValueError:
+            print("relay closes [--days N] [--json]", file=sys.stderr)
+            return 2
+    xs = close_rows(days)
+    if "--json" in rest:
+        print(json.dumps(xs, ensure_ascii=False))
+        return 0
+    sec = lambda v: f"{v} s" if v is not None else "—"  # noqa: E731
+    what = lambda x: ("subito" if x["mode"] == "immediate" else "niente da salvare" if x.get("nothing") else "scaduto" if x.get("late")  # noqa: E731
+                      else "passaggio scritto" if x.get("handoff") else "")
+    out = [f"relay closes: {len(xs)} chiusure dall'app negli ultimi {days:g} giorni",
+           f"  {'quando':<12} {'sessione':<24} {'modo':<9} {'→richiesta':>10} {'turno':>7} {'attesa':>7} {'totale':>7} {'pubblicata':>10}  esito"]
+    for x in xs:
+        out.append(f"  {time.strftime('%d/%m %H:%M', time.localtime(x['at'])):<12} {x['session'][:24]:<24} {x['mode']:<9} {sec(x['asked_s']):>10}"
+                   f" {sec(x['turn_s']):>7} {sec(x['wait_s']):>7} {sec(x['total_s']):>7} {sec(x['push_s']):>10}  {what(x)}")
+    for mode in sorted({x["mode"] for x in xs}):
+        ys = [x for x in xs if x["mode"] == mode]
+        med = lambda k: int(round(_pct([y[k] for y in ys if y[k] is not None], .5))) if any(y[k] is not None for y in ys) else None  # noqa: E731
+        out.append(f"  mediana {mode} (n {len(ys)}): turno {sec(med('turn_s'))} · attesa dopo il turno {sec(med('wait_s'))} · "
+                   f"totale {sec(med('total_s'))} · pubblicata {sec(med('push_s'))}")
+    print("\n".join(out))
+    return 0
+
+
 def other_account(acc):
     """1.58: l'altro account configurato, o None se ce n'e' uno solo (o piu' di due: quale non si indovina)."""
     others = [a for a in CFG["accounts"] if a != acc]
