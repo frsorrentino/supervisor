@@ -89,7 +89,7 @@ def new_id(to):
     prima che il record nasca (il relay, nel comando `task ok --inbox` delle righe delle schede): lo passa a claim_origin."""
     while True:
         rid = secrets.token_hex(3)
-        if not (box(to) / f"{rid}.json").exists():
+        if not (box(to) / f"{rid}.json").exists() and not _path_of(rid):   # 04/12: libero in tutte le caselle, come put
             return rid
 
 
@@ -153,6 +153,8 @@ def put(to, text, sender, to_cwd="", origin="session", quiet=False, transcript=N
     d.mkdir(parents=True, exist_ok=True)
     now = time.time()
     if not (isinstance(rid, str) and REC_ID.fullmatch(rid)) or (d / f"{rid}.json").exists():
+        rid = secrets.token_hex(3)
+    while _path_of(rid):   # 04/12: un id libero in tutte le caselle, non solo in questa (vedi _path_of)
         rid = secrets.token_hex(3)
     rec = {"id": rid, "to": to, "to_cwd": os.path.realpath(to_cwd) if to_cwd else "", "from": sender,
            "text": text, "created": now, "expires": now + EXPIRES_S, "status": "pending", "delivered_at": None, "via": None,
@@ -269,7 +271,7 @@ def resolve(rec):
     if row is None:
         return rec
     kind = str(row.get("turnOrigin") or ("" if row.get("isMeta") else "human"))
-    p = _path_of(rec.get("id") or "")
+    p = _path_of(rec.get("id") or "", rec.get("to"))
     if kind == "human":
         rec["origin"] = "terminal"
     elif kind == "scheduled" or row.get("scheduledTaskId"):
@@ -392,7 +394,7 @@ def mark_origin(to, text, since, origin):
             best = r
     if best is None:
         return None
-    p = _path_of(best["id"])
+    p = _path_of(best["id"], best.get("to"))
     if not p:
         return None
     try:
@@ -407,22 +409,36 @@ def mark_origin(to, text, since, origin):
     return best["id"]
 
 
-def _path_of(rec_id):
-    for p in (STATE / "inbox").glob(f"*/{rec_id}.json"):
-        return p
-    return None
+def _path_of(rec_id, to=None):
+    """04/12/2026 (sup-observe-smistamento-03-12, nota de1d72c4): un id e' di 6 cifre esadecimali e prima era unico solo
+    nella sua casella; qui si prendeva il primo file con quell'id fra tutte, cosi' `cancel` e la consegna potevano segnare
+    il messaggio di un'altra sessione e il proprio restava pending, riconsegnato a ogni turno. Ora `put` da' un id libero
+    in tutte le caselle; per quelli di prima vale la casella del destinatario, se nota, poi la copia ancora in attesa."""
+    if to:
+        p = box(to) / f"{rec_id}.json"
+        if p.exists():
+            return p
+    ps = sorted((STATE / "inbox").glob(f"*/{rec_id}.json"))
+    if len(ps) > 1:
+        for p in ps:
+            try:
+                if json.loads(p.read_text()).get("status") == "pending":
+                    return p
+            except (OSError, ValueError):
+                continue
+    return ps[0] if ps else None
 
 
-def load(rec_id):
-    p = _path_of(rec_id)
+def load(rec_id, to=None):
+    p = _path_of(rec_id, to)
     try:
         return json.loads(p.read_text()) if p else None
     except (OSError, ValueError):
         return None
 
 
-def mark(rec_id, status, via=None):
-    p = _path_of(rec_id)
+def mark(rec_id, status, via=None, to=None):
+    p = _path_of(rec_id, to)
     if not p:
         return None
     try:
@@ -452,7 +468,7 @@ def messages(to, include_all=False):
         except (OSError, ValueError):
             continue
         if rec.get("status") == "pending" and rec.get("expires", 0) < time.time():
-            rec = mark(rec["id"], "expired") or rec
+            rec = mark(rec["id"], "expired", to=rec.get("to")) or rec
         if include_all or rec.get("status") == "pending":
             out.append(rec)
     return sorted(out, key=lambda r: r.get("created", 0))
@@ -491,7 +507,7 @@ def deliver_block(to, cwd, via):
         lines.append(piece)
         size += len(piece.encode())
         shown += 1
-        mark(r["id"], "delivered", via)
+        mark(r["id"], "delivered", via, to=r.get("to"))
     if shown < len(recs):
         lines.append(M("inbox.more", n=len(recs) - shown, name=to))
     return "\n\n".join(lines)
@@ -527,7 +543,7 @@ def main(argv):
         if rec.get("status") != "pending":
             print(M("inbox.not_pending", id=rec["id"], to=rec["to"], status=rec["status"]), file=sys.stderr)
             return 1
-        mark(rec["id"], "cancelled")
+        mark(rec["id"], "cancelled", to=rec.get("to"))
         ledger("cancelled", to=rec["to"], id=rec["id"], sender=rec.get("from"))
         print(M("inbox.cancelled", id=rec["id"], to=rec["to"]))
         return 0
