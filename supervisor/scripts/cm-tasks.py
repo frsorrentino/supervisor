@@ -2703,11 +2703,14 @@ def decisions(con, now_=None, snoozed=False):
         for d in t.get("depends_on") or []:
             deps.setdefault(d.get("task"), set()).add(k)
     items = []
+    seq = {}   # 04/12/2026 (sup-suite-yoga-04-12): l'ordine in cui le richieste sono nate (n delle righe)
     for tid, r in rows.items():
         t = contracts[tid]
         base = {"task": tid, "short": short_of(t), **explain(t, r["title"], mask), "session": r["session"] or (t.get("where") or {}).get("session"), "project": r["project"]}
         if r["state"] == "awaiting_ok":
             a = con.execute("SELECT * FROM approvals WHERE task=? AND by_ IS NULL ORDER BY n DESC LIMIT 1", (tid,)).fetchone()
+            if a:
+                seq[tid] = a["n"]
             items.append((("o", tid), None, dict(base, kind="ok", asks="choice" if a and a["options"] else "ok", what=a["what"] if a else None, where_to=a["where_"] if a else None,
                                                  options=json.loads(a["options"]) if a and a["options"] else None, since=int(a["at"]) if a else int(r["updated_at"]),
                                                  where="here", untested=a["untested"] if a else None, undo=a["undo"] if a else None, undo_how=a["undo_how"] if a else None,
@@ -2718,6 +2721,7 @@ def decisions(con, now_=None, snoozed=False):
             continue
         pz = con.execute("SELECT * FROM pauses WHERE task=? AND resumed_at IS NULL ORDER BY n DESC LIMIT 1", (tid,)).fetchone()
         if pz and pz["waits"] == "person" and not prove_pending(con, tid):
+            seq[tid] = pz["n"]
             key = ("c", pz["cause"]) if pz["cause"] else ("t", pz["reason"])
             items.append((key, pz["cause"], dict(base, kind="pause", prova=prova_of(pz, r["project"]), asks=asks_of(_at_pc(pz["at_pc"], pz["reason"]), pz["reason"]), reason=pz["reason"], since=int(pz["since"] or pz["at"]), where=_at_pc(pz["at_pc"], pz["reason"]),
                                                  undo=pz["undo"], undo_how=pz["undo_how"], needs_you=None)))
@@ -2766,7 +2770,10 @@ def decisions(con, now_=None, snoozed=False):
             if not snoozed:
                 continue
         out.append(g)
-    out.sort(key=lambda g: (g["where"] != "here", -g["weight"], g["since"], g["key"]))
+    # 04/12/2026 (sup-suite-yoga-04-12): a parita' di peso e d'ora (al secondo) nell'ordine in cui le richieste sono nate,
+    # non in quello della chiave, che e' un hash: su una macchina veloce piu' richieste nascono nello stesso secondo
+    born = lambda g: min((seq[x] for x in g["refs"] if x in seq), default=float("inf"))  # noqa: E731
+    out.sort(key=lambda g: (g["where"] != "here", -g["weight"], g["since"], born(g), g["key"]))
     _wids(it for g in out for it in g["items"])
     return {"at": now_, "n": len(out), "here": sum(1 for g in out if g["where"] == "here"), "tasks": len({t for g in out for t in g["unblocks"]}), "snoozed": hidden, "groups": out}
 

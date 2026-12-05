@@ -578,7 +578,9 @@ def collect(now_=None, state=None, alias=None, registry=None):
         seen[a["id"]] = a
         if a["kind"] == "rosso" and a.get("task"):
             red[a["task"]] = a
-    return sorted(seen.values(), key=lambda a: (int(a.get("at") or 0), a["id"]))
+    # 04/12/2026 (sup-suite-yoga-04-12): a parita' di secondo resta l'ordine del registro, cioe' le richieste come sono
+    # nate; prima decideva l'id, un hash dell'ora, e l'ordine cambiava fra un giro e l'altro
+    return sorted(seen.values(), key=lambda a: int(a.get("at") or 0))
 
 
 # ------------------------------------------------------------------ da dove viene

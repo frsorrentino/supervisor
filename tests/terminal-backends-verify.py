@@ -9,6 +9,9 @@ B5 headless (niente DISPLAY) con backend grafico → skip silenzioso (T57)
 B6 auto: rilevamento (garcon finto presente → chromeos; TERM_PROGRAM=iTerm.app → iterm2; niente → none)
 B7 backend sconosciuto → exit 2; chromeos senza garcon → exit 3
 B8 fake: registra la chiamata nel log
+B9 konsole (04/12/2026, KDE): scheda della finestra aperta (--new-tab) col titolo che attach scrive (tabtitle=%w);
+   open_as_tab false → finestra sua; headless → skip; auto → konsole dentro Konsole (KONSOLE_VERSION, anche con
+   kitty installato) e quando e' l'unico terminale nel PATH
 """
 import json
 import os
@@ -29,10 +32,10 @@ garcon.chmod(0o755)
 DISPATCH = str(T.PLUGIN / "scripts" / "supervisor")
 
 
-def run(backend, *args, display="wayland-0", extra=None, garcon_path=str(garcon)):
+def run(backend, *args, display="wayland-0", extra=None, garcon_path=str(garcon), term=None):
     cfg = tmp / f"config-{backend}.json"
     cfg.write_text(json.dumps({"language": "en", "accounts": {"default": {"config_dir": str(home / ".claude")}},
-                               "terminal": {"backend": backend, "garcon": garcon_path}}))
+                               "terminal": dict({"backend": backend, "garcon": garcon_path}, **(term or {}))}))
     env = {"PATH": os.environ["PATH"], "HOME": str(home), "CM_HOME": str(home), "CC_SUPERVISOR_CONFIG": str(cfg),
            "CM_TERMINAL_DRY_RUN": "1"}
     if display:
@@ -82,6 +85,32 @@ T.check("B7 chromeos without garcon → exit 3 with message", r.returncode == 3 
 log = tmp / "fake.log"
 r = run("fake", "open", "alfa", "ephemeral", extra={"CM_TERMINAL_FAKE_LOG": str(log), "CM_TERMINAL_DRY_RUN": "0"})
 T.check("B8 fake backend logs the call", r.returncode == 0 and log.read_text().strip() == "open alfa ephemeral", r.stdout + r.stderr)
+
+# B9 (04/12/2026, KDE): Konsole. Con terminal.open_as_tab (il predefinito) la sessione e' una scheda della finestra
+# gia' aperta: --new-tab, e senza finestre Konsole ne apre una. tabtitle=%w mette nella scheda il titolo che attach
+# scrive con OSC 0 (nome e colore), invece di «cartella : programma».
+r = run("konsole", "open", "alfa", "ephemeral")
+T.check("B9 konsole: a tab of the open window, showing the title attach writes",
+        r.returncode == 0 and r.stdout.strip() == f"konsole --new-tab -p tabtitle=%w -e {DISPATCH} attach alfa ephemeral", r.stdout + r.stderr)
+r = run("konsole", "open", "alfa", term={"open_as_tab": False})
+T.check("B9 konsole with open_as_tab false: a window of its own",
+        r.returncode == 0 and r.stdout.strip() == f"konsole -p tabtitle=%w -e {DISPATCH} attach alfa", r.stdout + r.stderr)
+r = run("konsole", "open", "alfa", display=None)
+T.check("B9 konsole headless → silent skip", r.returncode == 0 and "headless" in r.stdout and "konsole" not in r.stdout, r.stdout + r.stderr)
+kbin = tmp / "kbin"
+kbin.mkdir()
+for tool in os.listdir(minibin):
+    os.symlink(os.readlink(minibin / tool), kbin / tool)
+for term in ("kitty", "konsole"):
+    (kbin / term).write_text("#!/bin/sh\n")
+    (kbin / term).chmod(0o755)
+r = run("auto", "detect", garcon_path=str(tmp / "no-garcon"), extra={"PATH": str(kbin), "KONSOLE_VERSION": "260801"})
+T.check("B9 auto → konsole inside Konsole (KONSOLE_VERSION), also with kitty installed", r.stdout.strip() == "konsole", r.stdout + r.stderr)
+r = run("auto", "detect", garcon_path=str(tmp / "no-garcon"), extra={"PATH": str(kbin), "KITTY_WINDOW_ID": "1", "KONSOLE_VERSION": "260801"})
+T.check("B9 auto → kitty inside kitty, even when started from Konsole", r.stdout.strip() == "kitty", r.stdout + r.stderr)
+(kbin / "kitty").unlink()
+r = run("auto", "detect", garcon_path=str(tmp / "no-garcon"), extra={"PATH": str(kbin)})
+T.check("B9 auto → konsole when it is the only terminal in PATH", r.stdout.strip() == "konsole", r.stdout + r.stderr)
 
 T.rm(str(tmp))
 T.finish()

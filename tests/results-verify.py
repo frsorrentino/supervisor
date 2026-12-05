@@ -405,4 +405,30 @@ ix["items"][m1["id"]]["seen_at"] = None
 RS.scan([], b + 200)
 T.check("results FB8 once only: with rules written the next scan does not read the whole transcripts again",
         by_tool("toolu_fbpec1aaaaaaaa").get("seen_at") is None, str(by_tool("toolu_fbpec1aaaaaaaa").get("seen_at")))
+
+# FB8b (04/12/2026, sup-suite-yoga-04-12): la stessa ripassata con la cartella che elenca prima la trascrizione piu'
+# recente, come ext4 sullo Yoga: il commento fra le due consegne vale lo stesso. Prima il messaggio di dopo /clear,
+# elencato per primo, prendeva il posto del commento e la correzione restava un lavoro a se'.
+import pathlib  # noqa: E402
+old = idx()
+old.pop("rules", None)
+for v in old["items"].values():
+    for k in ("seen_by", "feedback_at"):
+        v.pop(k, None)
+    if v["session"] in ("legale", "altro"):
+        v["seen_at"] = None
+o2 = next(v for v in old["items"].values() if v["tool_id"] == "toolu_fbpec2aaaaaaaa")
+o2.update(key=f"legale|{pec2}", version=1, title="Ecco la sintetica", title_key="ecco la sintetica")
+(tmp / "r" / "results.json").write_text(json.dumps(old))
+glob0 = pathlib.Path.glob
+pathlib.Path.glob = lambda self, pat, *a, **kw: (sorted(glob0(self, pat, *a, **kw), key=lambda f: -f.stat().st_mtime)
+                                                 if pat == "*.jsonl" else glob0(self, pat, *a, **kw))
+try:
+    RS.scan([], b + 240)
+finally:
+    pathlib.Path.glob = glob0
+m1, m2 = by_tool("toolu_fbpec1aaaaaaaa"), by_tool("toolu_fbpec2aaaaaaaa")
+T.check("results FB8b newest transcript listed first: the comment between the deliveries still counts, the correction is version 2",
+        m1.get("feedback_at") == int(b - 800) and m2.get("key") == m1.get("key") and m2.get("version") == 2,
+        f"feedback_at-b={(m1.get('feedback_at') or b) - int(b)} {m2.get('key')} v{m2.get('version')}")
 T.finish()

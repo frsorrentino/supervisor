@@ -59,7 +59,10 @@ il percorso completo.
 browser. Se `launch` fallisce, riporta il suo messaggio: dice cosa fare.
 
 Una scheda del terminale si apre sul desktop (backend da config: Terminale di ChromeOS via
-garcon, gnome-terminal, kitty, iTerm2, Terminal.app, Windows Terminal). Su ChromeOS, con
+garcon, gnome-terminal, kitty, Konsole, iTerm2, Terminal.app, Windows Terminal). Su Konsole, con
+`terminal.open_as_tab`, è una scheda della finestra di Konsole aperta solo se Konsole gira in un solo
+processo («Esegui tutte le finestre di Konsole in un singolo processo»): altrimenti una finestra sua, e
+`supervisor doctor` dice come attivarlo. Su ChromeOS, con
 `terminal.open_as_tab` (default), la sessione nasce come SCHEDA della finestra del Terminale già
 aperta (quella senza scheda iniziale, se c'è): una finestra nuova solo quando non ce n'è nessuna
 con una shell, e allora una sola per tutte. Costa ~20 s (duplicazione + segnaposto): non è lenta,

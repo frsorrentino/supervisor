@@ -30,6 +30,10 @@ num() { case "${1:-}" in ''|*[!0-9.]*) printf null ;; *) printf '%s' "$1" ;; esa
 out() { printf '%s\n%s\n' "$SENT" "$1"; }
 fail() { out "{\"ok\":false,\"error\":$(js "$1")}"; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+# 04/12/2026 (sup-suite-yoga-04-12): awk per i numeri del JSON, col punto anche su un host con la virgola decimale. awk
+# segue LC_NUMERIC: in italiano scriveva «"ram_gb":30,9» e leggeva «0.45» come 0. Solo qui: i lavori lanciati
+# dall'host restano nella sua lingua.
+awkn() { LC_ALL=C awk "$@"; }
 jobdir() { case "${1:-}" in ''|*/*|.*) fail "bad job id" ;; esac; printf '%s/jobs/%s' "$ROOT" "$1"; }
 sha_of() { if have sha256sum; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 is_json_obj() { [ -s "$1" ] && [ "$(head -c1 "$1")" = "{" ] && tail -c 4 "$1" | tr -d ' \r\n' | grep -q '}$'; }
@@ -44,19 +48,19 @@ ram_kb() {  # totale libera (kB)
     echo "$t ${f:-0}"
   fi
 }
-gb() { awk -v k="${1:-0}" 'BEGIN{printf "%.1f", k/1048576}'; }
+gb() { awkn -v k="${1:-0}" 'BEGIN{printf "%.1f", k/1048576}'; }
 free_gb() {  # spazio libero sulla cartella (o sul primo antenato che esiste)
   d="$1"; while [ ! -d "$d" ] && [ "$d" != / ]; do d="$(dirname "$d")"; done
-  df -Pk "$d" 2>/dev/null | awk 'NR==2{printf "%.1f", $4/1048576}'
+  df -Pk "$d" 2>/dev/null | awkn 'NR==2{printf "%.1f", $4/1048576}'
 }
 disk_of() {  # 1.75: {path, free_b, total_b} of the filesystem holding the folder (or its first existing ancestor)
   d="$1"; while [ ! -d "$d" ] && [ "$d" != / ]; do d="$(dirname "$d")"; done
-  df -Pk "$d" 2>/dev/null | awk 'NR==2{p=$6; gsub(/["\\]/, "", p); printf "{\"path\":\"%s\",\"free_b\":%.0f,\"total_b\":%.0f}", p, $4*1024, $2*1024}' | grep . || printf null
+  df -Pk "$d" 2>/dev/null | awkn 'NR==2{p=$6; gsub(/["\\]/, "", p); printf "{\"path\":\"%s\",\"free_b\":%.0f,\"total_b\":%.0f}", p, $4*1024, $2*1024}' | grep . || printf null
 }
 load_pct() {
   [ -n "${CM_FAKE_LOAD_PCT:-}" ] && { printf '%s' "$CM_FAKE_LOAD_PCT"; return; }   # solo prove
   l=$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')
-  awk -v l="${l:-0}" -v t="$(threads)" 'BEGIN{printf "%d", (l/t)*100}'
+  awkn -v l="${l:-0}" -v t="$(threads)" 'BEGIN{printf "%d", (l/t)*100}'
 }
 version_in() {  # the version number in the first line of a tool's own output, as JSON (null if none)
   v=$(printf '%s\n' "$1" | head -n1 | grep -oE '[0-9]+(\.[0-9]+)+' | head -n1)
@@ -108,7 +112,7 @@ cmd_probe() {
   gpus=""
   if have nvidia-smi; then
     gpus=$(nvidia-smi --query-gpu=name,memory.total,driver_version --format=csv,noheader,nounits 2>/dev/null \
-      | awk -F', *' '{printf "%s{\"name\":\"%s\",\"vram_gb\":%.1f,\"driver\":\"%s\"}", (NR>1?",":""), $1, $2/1024, $3}')
+      | awkn -F', *' '{printf "%s{\"name\":\"%s\",\"vram_gb\":%.1f,\"driver\":\"%s\"}", (NR>1?",":""), $1, $2/1024, $3}')
   fi
   if [ -z "$gpus" ] && have lspci; then
     gpus=$(lspci 2>/dev/null | grep -iE 'vga|3d|display' | sed 's/^[^:]*: //' | while IFS= read -r l; do printf '%s{"name":%s}' "${sep:-}" "$(js "$l")"; sep=,; done)

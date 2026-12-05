@@ -367,9 +367,12 @@ with T.PrivateTmux() as tm:
     import shutil
     vdir = Path(tmp) / "versions"
     vdir.mkdir()
-    shutil.copy(shutil.which("sleep"), vdir / "2.1.278")
+    # 04/12/2026 (sup-suite-yoga-04-12): perl, non sleep. Il sleep di Ubuntu 26.10 e' il binario unico di coreutils in
+    # Rust, che col nome «2.1.278» non parte («Requested utility `2.1` does not match executable name»): niente processo,
+    # niente /proc/<pid>/exe. perl gira con qualunque nome (lo usano gia' S20 e S20b).
+    shutil.copy(shutil.which("perl"), vdir / "2.1.278")
     (vdir / "2.1.280").write_text("")
-    pv = subprocess.Popen([str(vdir / "2.1.278"), "300"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    pv = subprocess.Popen([str(vdir / "2.1.278"), "-e", "sleep 300"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     procs.append(pv)
     pr = spawn()
     time.sleep(0.2)

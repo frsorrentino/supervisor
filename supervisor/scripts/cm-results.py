@@ -465,9 +465,12 @@ def scan(live=None, now=None):
         items = d.setdefault("items", {})
         new = 0
         if d.get("rules") != RULES:
-            for sid, session, times in backfill:
-                for t in times:
-                    _feedback(items, sid, t, session)
+            # 04/12/2026 (sup-suite-yoga-04-12): in ordine di tempo, non in quello in cui la cartella elenca le
+            # trascrizioni. _feedback tiene la prima ora che vede: con la trascrizione di dopo /clear elencata prima
+            # (ext4 sullo Yoga), il suo messaggio prendeva il posto del commento fra due consegne.
+            for t, sid, session in sorted(((t, sid, session) for sid, session, times in backfill for t in times),
+                                          key=lambda e: e[0]):
+                _feedback(items, sid, t, session)
             if items:
                 _regroup(items)
             d["rules"] = RULES

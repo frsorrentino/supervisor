@@ -24,6 +24,7 @@ Variabili d'ambiente: CC_SUPERVISOR_CONFIG (file), CM_HOME (home finta, test),
 CM_FAKE_MACHINE (descrizione JSON della macchina al posto di /proc, PATH e
 ambiente — solo test).
 """
+import configparser
 import glob
 import importlib.util
 import json
@@ -1166,6 +1167,10 @@ def prereq_rows(m, cfg):
         b = BACKEND_BIN.get(be, be)
         rows.append(("PASS", "doctor.backend_ok", {"backend": be, "bin": b}, None) if m.which(b)
                     else ("FAIL", "doctor.backend_bin_missing", {"backend": be, "bin": b}, msg(cfg, f"prereq.terminal_{kind}")))
+    # 04/12/2026 (KDE): --new-tab arriva alla finestra aperta solo se Konsole gira in un solo processo; senza, ogni
+    # sessione apre una finestra sua (provato su Konsole 26.08: un processo e una finestra in piu' per sessione)
+    if be == "konsole" and cfg["terminal"].get("open_as_tab", True) and not konsole_single_process(m):
+        rows.append(("WARN", "doctor.konsole_windows", {}, msg(cfg, "doctor.fix_konsole_windows")))
 
     # 12/11 (supervisor-ambito-sessioni-12-11): quali sessioni legge supervisor, e come cambiarlo
     if sessions_scope(cfg) == "all":
@@ -1282,12 +1287,20 @@ def detect(m):
         t["backend"], src["terminal.backend"] = "iterm2", "TERM_PROGRAM=iTerm.app"
     elif m.env("TERM_PROGRAM") == "Apple_Terminal":
         t["backend"], src["terminal.backend"] = "macos-terminal", "TERM_PROGRAM=Apple_Terminal"
-    elif m.env("KITTY_WINDOW_ID") or m.which("kitty"):
+    # 04/12/2026 (KDE): come cm-terminal.sh, prima il terminale in cui si e' (kitty, poi Konsole: un kitty aperto da
+    # Konsole ne eredita KONSOLE_VERSION), poi quelli installati, Konsole per ultima
+    elif m.env("KITTY_WINDOW_ID"):
+        t["backend"], src["terminal.backend"] = "kitty", "kitty present"
+    elif m.env("KONSOLE_VERSION"):
+        t["backend"], src["terminal.backend"] = "konsole", "KONSOLE_VERSION set (inside Konsole)"
+    elif m.which("kitty"):
         t["backend"], src["terminal.backend"] = "kitty", "kitty present"
     elif m.env("WT_SESSION") or m.which("wt.exe"):
         t["backend"], src["terminal.backend"] = "wt", "Windows Terminal present"
     elif m.which("gnome-terminal"):
         t["backend"], src["terminal.backend"] = "gnome", "gnome-terminal in PATH"
+    elif m.which("konsole"):
+        t["backend"], src["terminal.backend"] = "konsole", "konsole in PATH"
     else:
         t["backend"], src["terminal.backend"] = "none", "no known terminal found"
 
@@ -1689,8 +1702,20 @@ def cmd_init(args):
 
 
 # ------------------------------------------------------------------ doctor
-BACKEND_BIN = {"chromeos": None, "gnome": "gnome-terminal", "kitty": "kitty", "iterm2": "osascript",
+BACKEND_BIN = {"chromeos": None, "gnome": "gnome-terminal", "kitty": "kitty", "konsole": "konsole", "iterm2": "osascript",
                "macos-terminal": "osascript", "wt": "wt.exe", "none": None, "auto": None}
+
+
+def konsole_single_process(m):
+    """«Run all Konsole windows in a single process»: [KonsoleWindow] UseSingleInstance=true in konsolerc
+    ($XDG_CONFIG_HOME, poi ~/.config), spento di serie. Le righe KDE senza «=» (State[$d]) non sono errori."""
+    base = m.env("XDG_CONFIG_HOME") or str(home() / ".config")
+    cp = configparser.ConfigParser(strict=False, interpolation=None, allow_no_value=True)
+    try:
+        cp.read(os.path.join(base, "konsolerc"), encoding="utf-8")
+        return cp.getboolean("KonsoleWindow", "UseSingleInstance", fallback=False)
+    except (configparser.Error, ValueError, OSError):
+        return False
 
 
 def plugin_row(name, a, checkout_ver):

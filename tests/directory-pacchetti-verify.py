@@ -30,6 +30,9 @@ Terza passata (23/11/2026): la convalida del portale sui rami di prova (prova-pa
 sh: la sonda WebGL, `"$c" ... --dump-dom "file://$page"`, una parola nota solo a esecuzione dove il controllo cerca il verbo.
 DP10 cm-remote.sh: la sonda apre cm-webgl.html col suo nome dalla sua cartella; un Chrome finto che risponde solo se la
      pagina gli arriva cosi' da' il renderer a probe --webgl
+DP11 (04/12/2026, sup-suite-yoga-04-12): probe e status danno un JSON valido, coi numeri col punto, anche con una lingua
+     dalla virgola decimale (awk segue LC_NUMERIC: in italiano «"ram_gb":30,9»). Senza una lingua cosi' installata
+     (locale -a) la prova non si puo' fare e lo dice, senza contarla.
 """
 import os
 import re
@@ -154,6 +157,24 @@ lst = subprocess.run(["tar", "-tf", str(jd / "out.tar")], capture_output=True, t
 T.check("DP9 unpack extracts src.tar into src/, pack puts the asked paths in out.tar",
         (jd / "src" / "sub" / "a.txt").read_text() == "uno" and '"ok":true' in up.stdout and '"ok":true' in pk.stdout and "sub/a.txt" in lst,
         up.stdout + up.stderr + pk.stdout + pk.stderr + str(lst))
+
+# DP11 (04/12/2026, sup-suite-yoga-04-12): i numeri del JSON col punto anche su un host con la virgola decimale. Sul
+# Chromebook it_IT non era installata e awk ripiegava sul punto; sullo Yoga, in italiano, la sonda scriveva «30,9».
+comma = [lc for lc in subprocess.run(["locale", "-a"], capture_output=True, text=True).stdout.split()
+         if re.match(r"(it_IT|de_DE|fr_FR|es_ES|pt_BR|nl_NL)\.(utf8|UTF-8)$", lc)]
+if comma:
+    for verb in ("probe", "status"):
+        p = subprocess.run(["sh", str(REMOTE / "cm-remote.sh"), str(root / "probe"), verb], capture_output=True, text=True,
+                           timeout=120, env=dict(os.environ, LC_ALL=comma[0], LANG=comma[0]))
+        try:
+            j = _json.loads(p.stdout.split("@@CM-JSON@@")[-1].strip().splitlines()[0])
+            ok = isinstance(j.get("ram_gb"), (int, float)) and isinstance(j.get("ram_free_gb"), (int, float))
+        except Exception:  # noqa: BLE001
+            ok = False
+        T.check(f"DP11 {verb} under {comma[0]}: valid JSON, ram_gb and ram_free_gb numbers with a dot", ok,
+                p.stdout[-300:] + p.stderr[-200:])
+else:
+    print("  --  DP11 not provable here: no comma-decimal locale installed (locale -a), not counted")
 
 T.rm(str(root))
 T.finish()

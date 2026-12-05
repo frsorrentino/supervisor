@@ -5,7 +5,8 @@
 #   cm-terminal.sh detect                    stampa il backend che userebbe
 #
 # Backend: chromeos (garcon, Terminale di ChromeOS) · gnome (gnome-terminal) ·
-# kitty · iterm2 · macos-terminal · wt (Windows Terminal + WSL) · none ·
+# kitty · konsole (KDE: una scheda della finestra aperta) · iterm2 · macos-terminal ·
+# wt (Windows Terminal + WSL) · none ·
 # fake (test: registra la chiamata in CM_TERMINAL_FAKE_LOG, e con
 # CM_TERMINAL_FAKE_ATTACH=1 attacca davvero un client tmux su uno pty).
 #
@@ -28,9 +29,14 @@ cm_terminal_detect() {
   elif [ -x "$CM_TERMINAL_GARCON" ]; then printf chromeos
   elif [ "${TERM_PROGRAM:-}" = "iTerm.app" ]; then printf iterm2
   elif [ "${TERM_PROGRAM:-}" = "Apple_Terminal" ]; then printf macos-terminal
-  elif [ -n "${KITTY_WINDOW_ID:-}" ] || command -v kitty >/dev/null 2>&1; then printf kitty
+  # 04/12/2026 (KDE): prima il terminale in cui si e' (kitty, poi Konsole: un kitty aperto da Konsole ne eredita
+  # KONSOLE_VERSION), poi quelli installati; Konsole per ultima, cosi' chi ha kitty o gnome-terminal non cambia
+  elif [ -n "${KITTY_WINDOW_ID:-}" ]; then printf kitty
+  elif [ -n "${KONSOLE_VERSION:-}" ]; then printf konsole
+  elif command -v kitty >/dev/null 2>&1; then printf kitty
   elif [ -n "${WT_SESSION:-}" ] || command -v wt.exe >/dev/null 2>&1; then printf wt
   elif command -v gnome-terminal >/dev/null 2>&1; then printf gnome
+  elif command -v konsole >/dev/null 2>&1; then printf konsole
   else printf none; fi
 }
 
@@ -43,7 +49,7 @@ cm_terminal_open() {
   local nome="$1" mode="${2:-}" be
   be="$(cm_terminal_detect)"
   case "$be" in
-    chromeos|gnome|kitty)
+    chromeos|gnome|kitty|konsole)
       if [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && [ "$CM_TERMINAL_HEADLESS_SKIP" = true ]; then
         [ "${CM_TERMINAL_DRY_RUN:-}" = 1 ] && echo "skip: headless"
         return 0
@@ -66,6 +72,15 @@ cm_terminal_open() {
       run_detached gnome-terminal --title "$nome" -- "$DISPATCH" attach "$nome" ${mode:+"$mode"} ;;
     kitty)
       run_detached kitty --title "$nome" "$DISPATCH" attach "$nome" ${mode:+"$mode"} ;;
+    konsole)
+      # 04/12/2026 (KDE): con terminal.open_as_tab una scheda della finestra di Konsole gia' aperta (--new-tab; senza
+      # finestre Konsole ne apre una), come le schede del Terminale di ChromeOS. tabtitle=%w: nella scheda il titolo
+      # che attach scrive con OSC 0 (nome e colore), non «cartella : programma». -e per ultimo: il resto e' il comando.
+      if [ "${CM_TERMINAL_OPEN_AS_TAB:-true}" = true ] && [ "${CM_TERMINAL_FORCE_WINDOW:-}" != 1 ]; then
+        run_detached konsole --new-tab -p tabtitle=%w -e "$DISPATCH" attach "$nome" ${mode:+"$mode"}
+      else
+        run_detached konsole -p tabtitle=%w -e "$DISPATCH" attach "$nome" ${mode:+"$mode"}
+      fi ;;
     iterm2)
       run_detached osascript -e "tell application \"iTerm2\" to create window with default profile command \"$DISPATCH attach $nome ${mode}\"" ;;
     macos-terminal)

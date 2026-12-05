@@ -11,6 +11,8 @@ C7  catalogo messaggi: stesse chiavi it/en, msg() con segnaposto
 C8  init su macchina finta: backend, radice, due account, prefisso, wrapper, forma
 C9  init: mappa cartelle, cartelle progetto, cartelle escluse
 C10 init: stato legacy condiviso (D4) vs macchina pulita
+C10k init (04/12/2026, KDE): backend konsole dentro Konsole anche con kitty installato, e con Konsole unico terminale;
+     kitty resta dentro kitty
 C11 init: chrome-bridge cli, lingua dai settings
 C12 init --yes scrive; secondo giro rifiuta senza --force; --dry-run non scrive
 C15 init --tmux: blocco da tmux.keybindings; --yes accoda a ~/.tmux.conf una volta sola
@@ -19,6 +21,8 @@ C13d doctor: relay.enabled → PASS/FAIL cryptography e crontab con il rimedio; 
 C13g prerequisiti (13/10): sistema e gestore riconosciuti (apt, dnf, pacman, brew, ChromeOS, WSL2), comando di
      installazione per ciascuno, versioni minime di python3 e claude, il claude di Windows in WSL, init --dry-run li mostra
 C13e doctor: dati dell'app Firebase per il QR (1.15) → WARN senza, PASS da relay.firebase_app o google-services.json
+C13k doctor (04/12/2026, KDE): backend konsole con le schede ma Konsole non in un solo processo → WARN col rimedio;
+     UseSingleInstance=true in konsolerc, o open_as_tab false → nessuna riga
 C14 shim: risolve la radice da installed_plugins.json ed esegue il dispatcher
 """
 import json
@@ -167,6 +171,28 @@ T.check("C10 clean: registry under state_dir", d2.get("registry", {}).get("file"
 T.check("C10 clean: backend gnome (gnome-terminal in PATH)", d2.get("terminal", {}).get("backend") == "gnome", str(d2.get("terminal")))
 T.check("C10 clean: one account named personal (lang en)", list(d2.get("accounts", {})) == ["personal"], str(d2.get("accounts")))
 T.check("C10 clean: root = ~/workspaces, never the home (supervisor-radice-home-19-11)", d2.get("workspace", {}).get("root") == "~/workspaces", str(d2.get("workspace")))
+
+# C10k (04/12/2026, KDE): Konsole. Dentro Konsole (KONSOLE_VERSION) vince anche su kitty installato; senza altri
+# terminali basta konsole nel PATH; dentro kitty (KITTY_WINDOW_ID, anche se aperto da Konsole) resta kitty.
+def init_backend(name, which, env):
+    t = T.tmpdir()
+    h = T.fake_home(t, legacy=False, second_account=False, workspace=False, language=None)
+    m = T.fake_machine(t, h, chromeos=False, procs=[], which=which, env=dict({"LANG": "en_US.UTF-8"}, **env))
+    r = T.run_config(["init", "--dry-run", "--json"], h, Path(t) / "none.json", m)
+    try:
+        out = json.loads(r.stdout)
+        return out["config"]["terminal"]["backend"], out["sources"].get("terminal.backend"), r
+    except Exception:  # noqa: BLE001
+        return None, None, r
+
+
+base_bins = ["tmux", "claude", "python3", "bash"]
+be, why, r = init_backend("k1", base_bins + ["kitty", "konsole"], {"KONSOLE_VERSION": "260801"})
+T.check("C10k inside Konsole → backend konsole, also with kitty installed", be == "konsole" and "KONSOLE_VERSION" in str(why), f"{be} / {why} / {r.stderr[-300:]}")
+be, why, r = init_backend("k2", base_bins + ["konsole"], {})
+T.check("C10k Konsole the only terminal in PATH → backend konsole", be == "konsole" and "konsole" in str(why), f"{be} / {why} / {r.stderr[-300:]}")
+be, why, r = init_backend("k3", base_bins + ["kitty", "konsole"], {"KITTY_WINDOW_ID": "1", "KONSOLE_VERSION": "260801"})
+T.check("C10k inside kitty (opened from Konsole) → backend kitty", be == "kitty", f"{be} / {why} / {r.stderr[-300:]}")
 
 # C11
 T.check("C11 chrome-bridge cli from .claude.json", detected.get("tile", {}).get("chrome_bridge_cli") == "~/cb/server/cli.js", str(detected.get("tile", {}).get("chrome_bridge_cli")))
@@ -351,6 +377,34 @@ T.check("C13e relay.google_services pointing to a missing file → WARN saying t
 gs.write_text(json.dumps({"project_info": {"project_id": "gs-proj"}, "client": []}))
 r = T.run_config(["doctor"], home, Path(tmp) / "relay-gs.json", Path(tmp) / "machine-c13d-all.json")
 T.check("C13e a google-services.json without any Android client → WARN (file bad)", r.returncode == 0 and "WARN firebase_app_missing" in r.stdout and "mobilesdk_app_id" in r.stdout, r.stdout)
+
+# C13k (04/12/2026, KDE): con Konsole le sessioni sono schede della finestra aperta solo se Konsole gira in un solo
+# processo («Run all Konsole windows in a single process», [KonsoleWindow] UseSingleInstance in konsolerc, spento di
+# serie): senza, ogni sessione apre una finestra sua, e doctor lo dice col rimedio.
+m13k = json.loads(Path(machine).read_text())
+m13k["which"] = list(m13k["which"]) + ["konsole"]
+(Path(tmp) / "machine-c13k.json").write_text(json.dumps(m13k))
+cfg13k = json.loads(target.read_text())
+cfg13k["terminal"] = dict(cfg13k.get("terminal") or {}, backend="konsole")
+(Path(tmp) / "konsole-tabs.json").write_text(json.dumps(cfg13k))
+cfg13k["terminal"]["open_as_tab"] = False
+(Path(tmp) / "konsole-windows.json").write_text(json.dumps(cfg13k))
+krc = home / ".config" / "konsolerc"
+krc.parent.mkdir(parents=True, exist_ok=True)
+krc.unlink(missing_ok=True)
+r = T.run_config(["doctor"], home, Path(tmp) / "konsole-tabs.json", Path(tmp) / "machine-c13k.json")
+T.check("C13k konsole with tabs, no konsolerc → PASS backend and WARN konsole_windows with the setting and kwriteconfig6",
+        "PASS backend_ok" in r.stdout and "WARN konsole_windows" in r.stdout and ("single process" in r.stdout or "singolo processo" in r.stdout)
+        and "kwriteconfig6 --file konsolerc --group KonsoleWindow --key UseSingleInstance true" in r.stdout, r.stdout)
+krc.write_text("[KonsoleWindow]\nShowWindowTitleOnTitleBar=true\n\n[MainWindow]\nState[$d]\nMenuBar=Enabled\n")
+r = T.run_config(["doctor"], home, Path(tmp) / "konsole-tabs.json", Path(tmp) / "machine-c13k.json")
+T.check("C13k konsolerc without UseSingleInstance (KDE lines like State[$d]) → WARN", "WARN konsole_windows" in r.stdout, r.stdout)
+krc.write_text("[KonsoleWindow]\nShowWindowTitleOnTitleBar=true\nUseSingleInstance=true\n\n[MainWindow]\nState[$d]\n")
+r = T.run_config(["doctor"], home, Path(tmp) / "konsole-tabs.json", Path(tmp) / "machine-c13k.json")
+T.check("C13k UseSingleInstance=true → no konsole_windows line", "konsole_windows" not in r.stdout and "PASS backend_ok" in r.stdout, r.stdout)
+krc.unlink()
+r = T.run_config(["doctor"], home, Path(tmp) / "konsole-windows.json", Path(tmp) / "machine-c13k.json")
+T.check("C13k open_as_tab false (windows wanted) → no konsole_windows line", "konsole_windows" not in r.stdout, r.stdout)
 
 # C14 shim
 r = T.run_config(["init", "--shim", "--yes"], home, target, machine)

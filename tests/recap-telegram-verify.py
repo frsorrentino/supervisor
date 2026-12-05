@@ -124,6 +124,14 @@ WAIT = [("a1", "Albo Chiaro fase 3", "albo-chiaro"), ("a2", "Albo Chiaro fase 2"
 for tid, title, proj in WAIT:
     add(tid, title, proj, proj)
     task("wait-ok", tid, "--consiglio", "va bene", "--what", title, "--where", "repo")
+# 04/12/2026 (sup-suite-yoga-04-12): le sette richieste nello stesso secondo, come su una macchina veloce. Sullo Yoga
+# nascevano spesso nello stesso secondo e uscivano nell'ordine degli id, diverso a ogni giro: ora nell'ordine in cui
+# sono nate, e la prima resta «Albo Chiaro fase 3».
+import sqlite3  # noqa: E402
+_db = sqlite3.connect(tmp / "t.db")
+_db.execute("UPDATE approvals SET at=(SELECT MIN(at) FROM approvals WHERE by_ IS NULL) WHERE by_ IS NULL")
+_db.commit()
+_db.close()
 # la Prima raccolta di un'installazione nuova (una voce senza sessione) e' rimandata di un giorno: i conteggi sono quelli dei compiti
 code = ("import importlib.util,time\n"
         f"spec=importlib.util.spec_from_file_location('rc',{str(T.SCRIPTS / 'cm-raccolta.py')!r})\n"
