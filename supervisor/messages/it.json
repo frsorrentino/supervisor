@@ -294,6 +294,8 @@
   "tile.close_tab_no_term_tab": "il suo client tmux è su {tty}, ma in {n} letture nessuna scheda del Terminale aveva quel tty",
   "tile.close_tab_term_tabs": "{n} schede del Terminale hanno il tty {tty} del suo client tmux",
   "tile.close_tab_gone": "la sua finestra è cambiata fra la lettura e la chiusura",
+  "tile.close_tab_konsole": "Konsole, la scheda di {tty}",
+  "tile.close_tab_not_konsole": "il suo client tmux è su {tty}, ma non in una scheda di Konsole",
   "close.none_abandoned": "nessuna sessione staccata e ferma su una domanda",
   "talk.enter_again": "talk: il prompt era ancora sulla riga di {name}: Invio premuto un'altra volta",
   "talk.usage": "uso: supervisor talk <nome> \"prompt\" [--wait S] [--quiet S] [--no-wait] [--force] [--reopen] [--via auto|socket|tmux]",

@@ -1035,6 +1035,74 @@ def chiudi_scheda_mac(nome, dry=False):
     return 0
 
 
+
+# 05/12/2026 (sup-konsole-chiudi-05-12): sullo Yoga, con la 0.8.241, Konsole apriva le sessioni come schede, ma `close` e
+# «Chiudi» dell'app rifiutavano: close-tab usciva 5 per ogni terminale che non fosse ChromeOS o quello di macOS. Konsole
+# chiude da sola la scheda quando il suo programma esce (provato dalla master il 05/12), e chiudere una scheda manda un
+# SIGHUP al programma che ci gira. Qui lo stesso: il solo client tmux della sessione, se il primo terminale fra i suoi
+# antenati e' Konsole, riceve SIGHUP; il client esce, la scheda si chiude, e con destroy-unattached la sessione finisce,
+# come chiudendo la scheda a mano. Mai detach-client ne' kill-session (vedi cm-close.sh, 05/10). Un client in un altro
+# terminale (kitty, ssh) o piu' client: niente, col motivo.
+TERMINALI = {"konsole", "kitty", "gnome-terminal-", "gnome-terminal", "xterm", "alacritty", "wezterm-gui", "foot", "tilix",
+             "xfce4-terminal", "sshd", "terminator", "urxvt", "st", "garcon", "Terminal", "iTerm2"}
+
+
+def _genitore(pid):
+    """(nome, pid del padre) da /proc, o (None, 0) dove /proc non c'e' (macOS) o il processo e' finito."""
+    try:
+        nome = Path(f"/proc/{pid}/comm").read_text().strip()
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        return nome, int(stat[stat.rindex(")") + 2:].split()[1])
+    except (OSError, ValueError, IndexError):
+        return None, 0
+
+
+def terminale_del_client(pid):
+    """Il primo terminale fra gli antenati del client tmux (il suo nome in TERMINALI), o None."""
+    for _ in range(12):
+        nome, padre = _genitore(pid)
+        if nome is None or padre <= 1:
+            return None
+        nome_padre, _x = _genitore(padre)
+        if nome_padre in TERMINALI:
+            return nome_padre
+        pid = padre
+    return None
+
+
+def client_della_sessione(nome):
+    """[(pid, tty)] dei client tmux attaccati a quella sessione."""
+    out = tmux("list-clients", "-F", "#{client_pid} #{client_tty} #{client_session}").stdout
+    righe = [r.split(" ", 2) for r in out.splitlines()]
+    return [(int(r[0]), r[1]) for r in righe if len(r) == 3 and r[2] == nome and r[0].isdigit()]
+
+
+def in_konsole(nome):
+    """La sessione ha un solo client tmux e sta in una scheda di Konsole."""
+    c = client_della_sessione(nome)
+    return len(c) == 1 and terminale_del_client(c[0][0]) == "konsole"
+
+
+def chiudi_scheda_konsole(nome, dry=False):
+    """05/12/2026: la scheda di Konsole che mostra la sessione. 0 chiusa (o da chiudere, a secco), 3 nessuna scheda certa."""
+    import signal
+    c = client_della_sessione(nome)
+    if len(c) != 1:
+        print(M("tile.close_tab_clients", name=nome, n=len(c)) if c else M("tile.close_tab_no_client", name=nome), file=sys.stderr)
+        return 3
+    pid, tty = c[0]
+    if terminale_del_client(pid) != "konsole":
+        print(M("tile.close_tab_not_konsole", tty=tty), file=sys.stderr)
+        return 3
+    if not dry:
+        try:
+            os.kill(pid, signal.SIGHUP)
+        except ProcessLookupError:
+            pass   # il client e' gia' uscito: la scheda si e' chiusa da sola
+    print(M("tile.close_tab_konsole", tty=tty))
+    return 0
+
+
 def main():
     argv = sys.argv[1:]
     if argv[:1] == ["close-tab"]:
@@ -1047,6 +1115,10 @@ def main():
         backend = subprocess.run([str(HERE / "cm-terminal.sh"), "detect"], capture_output=True, text=True).stdout.strip()
         if backend == "macos-terminal":
             sys.exit(chiudi_scheda_mac(resto[0], dry=dry))
+        # 05/12: col backend konsole, e con ogni backend quando la sessione sta in una scheda di Konsole (il relay e una
+        # master in kitty vedono «kitty»)
+        if backend == "konsole" or in_konsole(resto[0]):
+            sys.exit(chiudi_scheda_konsole(resto[0], dry=dry))
         if backend not in ("chromeos", "fake"):
             print(M("tile.close_tab_unsupported", backend=backend or "?"), file=sys.stderr)
             sys.exit(5)

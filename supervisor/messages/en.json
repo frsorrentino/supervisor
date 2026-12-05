@@ -294,6 +294,8 @@
   "tile.close_tab_no_term_tab": "its tmux client is on {tty}, but in {n} reads no Terminal tab had that tty",
   "tile.close_tab_term_tabs": "{n} Terminal tabs have the tty {tty} of its tmux client",
   "tile.close_tab_gone": "its window changed between the reading and the closing",
+  "tile.close_tab_konsole": "Konsole, the tab of {tty}",
+  "tile.close_tab_not_konsole": "its tmux client is on {tty}, but not in a Konsole tab",
   "close.none_abandoned": "no detached session stuck on a question",
   "talk.enter_again": "talk: the prompt was still on {name}'s input line: Enter pressed once more",
   "talk.usage": "usage: supervisor talk <name> \"prompt\" [--wait S] [--quiet S] [--no-wait] [--force] [--reopen] [--via auto|socket|tmux]",

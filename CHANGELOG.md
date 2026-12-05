@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.242 — 2026-12-05: `close` and the app's «Chiudi» close a session open in a Konsole tab too (sup-konsole-chiudi-05-12).**
+  - With 0.8.241 Konsole opened the sessions as tabs on the maintainer's new workstation, but closing one refused: `cm-tile.py close-tab` exited 5, «supervisor cannot close a tab of the “konsole” terminal», for every terminal but ChromeOS's and macOS's.
+  - Konsole closes a tab by itself when its program ends (tried by the maintainer's control session on 05/12), and closing a tab by hand sends that program a SIGHUP. `close-tab` now does the same: when the session has one tmux client and the first terminal among the client's parents is Konsole, the client gets a SIGHUP, it leaves, Konsole closes the tab and the session ends with `destroy-unattached`, as when the tab is closed by hand. Never a detach or a kill-session.
+  - It looks at where the session is, not only at the backend: the relay and a control session running in kitty see «kitty», while the tab is Konsole's. With the `konsole` backend and the client elsewhere (kitty, ssh), more than one client, or none, it does nothing and says why. Other terminals answer as before.
+  - Test: `tests/chiusura-konsole-verify.py` KC1-KC8, with a fake Konsole running `supervisor attach` on a pty: red on 0.8.241 (1/8, rc 5 everywhere), green now (8/8).
 - **0.8.241 — 2026-12-04: every suite green on a machine in Italian with Ubuntu 26.10: the probe of the hosts writes numbers with a dot, a correction joins its work whatever order the folder lists the transcripts in, and what waits for you keeps the order the requests were made in (sup-suite-yoga-04-12).**
   - With 0.8.240 these were made on the maintainer's new workstation and published from the Windows one, on top of 0.8.239, with the commits signed by the GitHub noreply address (sup-yoga-konsole-05-12).
   - The maintainer moved the workstation to Kubuntu 26.10 in Italian; the first release from there found 7 suites red that were green on the Chromebook, where it_IT was not installed, the transcripts happened to be listed in the right order and every request of a test was born in a second of its own.
