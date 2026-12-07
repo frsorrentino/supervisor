@@ -86,6 +86,9 @@ CM_BIN = os.environ.get("CM_RELAY_CM") or str(HERE / "supervisor")
 BACKOFF = [1, 2, 5, 15, 30]
 STREAM_SILENCE_S = 45   # keep-alive di Firebase ogni 30 s, piu' 15 di margine
 OPS = ("answer", "prompt", "launch", "follow", "unfollow", "resume", "reopen", "screen", "allow_all", "last", "model", "effort", "night_add", "night_remove", "report", "interrupt", "transcript", "file", "slash", "projects", "search", "timeline", "pair_add", "approve", "approval_close", "approval_redo", "attese", "attesa", "monitors", "monitor_refresh", "thumb", "favicon", "attention_done", "decision", "unpair", "night", "agenda", "agenda_set", "quota_route", "project_new", "permission_mode", "changes", "diff", "studio", "nights", "done", "elicit", "suggestion", "close_preview", "close", "sys_kill", "sys_unit_stop", "plugins", "plugin_check", "plugin_update", "plugin_update_all", "kpi", "home_order", "prove", "prova", "decisioni", "decisione", "prima_raccolta", "prima_raccolta_azione", "seguiti", "seguiti_azione", "conti", "conti_azione", "feedback_consent", "feedback_send", "feedback_text", "feedback_app", "results", "result_seen", "result_note", "max_sessions_set", "subagents", "silence", "standby")
+# 07/12/2026 (1.173): le op di `supervisor root`, fuori da OPS: accettate sempre, offerte in /state.ops solo dove il
+# servizio approva-root c'e' (il suo socket), in coda alle altre
+ROOT_OPS = ("root_approva", "root_rifiuta", "root_reg_info", "root_registra", "root_reg_stato")
 LAST_MAX = 4000   # 1.4: l'ultimo messaggio per la lettura vocale — oltre, l'ascolto non regge
 
 
@@ -1462,6 +1465,7 @@ def collect_sources(now=None):
         "hosts_status": hosts_status(rows, now), "published_today": published_cached(now, rows),   # 1.75
         "commitments": commitments_list(),   # 1.76
         "elicitations": elicitations_list(rows, now),   # 1.83
+        "root_requests": root_requests_list(rows, now),   # 1.173
         "suggestions": suggestions_list(now), "usage_today": usage_today(rows, now), "closed": closed_saved(now),   # 1.84
         "suggestions_7d": suggestions_7d_of(now),   # 1.164
         "closing": closing_of(rows),   # 1.120
@@ -1739,6 +1743,37 @@ def elicit_answer(cmd, arg):
     ok, key, kw = _load("cm-elicit").answer(cm.expand(CFG["state_dir"]), arg, cmd.get("action"), cmd.get("content"),
                                             cmd.get("by"), cmd.get("device"), int(time.time()))
     return ok, M("relay." + key, **kw)
+
+
+_ROOT_MOD = []
+
+
+def root_mod():
+    """cm-root.py caricato una volta per processo: lo stato lo chiede a ogni push."""
+    if not _ROOT_MOD:
+        _ROOT_MOD.append(_load("cm-root"))
+    return _ROOT_MOD[0]
+
+
+def root_requests_list(rows, now):
+    """1.173 (07/12): le richieste di `supervisor root` per /state.root (cm-root.py), con il nome della sessione dello
+    stato. Rimette in piedi il seguito di una richiesta in esecuzione rimasta senza (il demone o il PC ripartiti)."""
+    rt = root_mod()
+    sd = cm.expand(CFG["state_dir"])
+    recs = rt.pending(sd, int(now))
+    rt.ensure_followers(sd, recs)
+    name = lambda r: S.short_name(r.get("name") or r.get("tmux") or "", prefixes())  # noqa: E731 — come build_session
+    by_sid = {r.get("session_id"): name(r) for r in rows or [] if r.get("session_id")}
+    by_tm = {r.get("tmux"): name(r) for r in rows or [] if r.get("tmux")}
+    return [rt.for_state(r, by_sid.get(r.get("session_id")) or by_tm.get(r.get("sessione")) or r.get("sessione")) for r in recs]
+
+
+def root_op(cmd, op, arg):
+    """1.173: le op di `supervisor root` dall'app — root_approva (la firma, intatta, al servizio), root_rifiuta, e la
+    registrazione del telefono (root_reg_info, root_registra, root_reg_stato) passata al servizio cosi' com'e'. Il
+    relay non conosce chiavi e non decide niente: inoltra e riporta la risposta del servizio."""
+    ok, key, kw, data = root_mod().relay_op(op, cmd, arg, cm.expand(CFG["state_dir"]), int(time.time()))
+    return (ok, M(key, **kw), data) if data is not None else (ok, M(key, **kw))
 
 
 # ------------------------------------------------------------------ 1.84 (24/10): suggerimenti, quota di oggi, chiusure
@@ -2957,7 +2992,7 @@ def commands_from(ev, payload):
     return {}
 
 
-PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
+PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
 
 
 # 03/11/2026, misura del relay dal 02/11 (p95 dell'esecuzione): done 39 s, timeline 34 s, file 13 s, plugins 9 s, kpi
@@ -3574,7 +3609,7 @@ def offered_ops():
     # un collega riceveva «no night report yet» 614 volte in un minuto (la raffica la ferma il limite del 13/11)
     if night_report_latest() is None:
         off = off + ("night",)
-    return [o for o in OPS if o not in off]
+    return [o for o in OPS if o not in off] + (list(ROOT_OPS) if root_mod().offered() else [])
 
 
 # 13/11/2026 (supervisor-agenda-raffica-13-11): la web, avuto «no agenda file», richiedeva subito: 10.512 richieste in

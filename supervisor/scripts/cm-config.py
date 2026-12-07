@@ -346,6 +346,8 @@ DEFAULTS = {
         # 1 minuto oltre load_per_core per core, o RAM disponibile sotto free_ram_gb (proposta win, ok del maintainer 01/10)
         "session_offload": {"load_per_core": 1.0, "free_ram_gb": 2},
     },
+    # 07/12/2026 (contratto 1.173): `supervisor root`, il socket del servizio di root approva-root (protocollo v1)
+    "root": {"socket": "/run/approva-root/socket"},
 }
 
 # Default che cambiano con la lingua (piano §4: nomi dei monitor, hook ora,

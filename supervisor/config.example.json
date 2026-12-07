@@ -569,5 +569,8 @@
       "load_per_core": 1.0,
       "free_ram_gb": 2
     }
+  },
+  "root": {
+    "socket": "/run/approva-root/socket"
   }
 }

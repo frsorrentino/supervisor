@@ -94,7 +94,10 @@ case "$cmd" in
   config)   # config [--sh|--get KEY|--path|--dump-defaults]
             [ $# -gt 0 ] || set -- --path
             exec python3 "$S/cm-config.py" "$@" ;;
-  root)     printf '%s\n' "$CM_ROOT" ;;
+  root)     # senza argomenti la cartella del plugin, come sempre; con un comando (07/12/2026, 1.173) un comando di root
+            # approvato dal telefono tramite il servizio approva-root
+            [ $# -gt 0 ] || { printf '%s\n' "$CM_ROOT"; exit 0; }
+            exec python3 "$S/cm-root.py" "$@" ;;
   version|--version|-v)
             sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$CM_ROOT/.claude-plugin/plugin.json" ;;
   help|--help|-h)

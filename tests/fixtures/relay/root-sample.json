@@ -1,0 +1,301 @@
+{
+  "_doc": "Contratto 1.173: state.root come lo pubblica /state (una consueta in attesa con avviso, una fuori elenco in attesa, una finita con exit 0), la stessa lista un minuto dopo (root_after: la prima firmata e in esecuzione, la seconda rifiutata), gli eventi root_request e root_esito, la forma delle cinque op (cmds; arg = id della richiesta o reg_id) e i loro risultati (results).",
+  "root": [
+    {
+      "id": "7e6d5c4b3a291807f6e5d4c3b2a19087",
+      "sessione": "tema-plasma",
+      "motivo": "le emoji nelle notifiche del tema",
+      "comando": [
+        "/usr/bin/apt",
+        "install",
+        "-y",
+        "fonts-noto-color-emoji"
+      ],
+      "comando_testo": "/usr/bin/apt install -y fonts-noto-color-emoji",
+      "sfida": "zqLczuAuyibbwQxup5fkfWJ77afMkfHwwinRKmeDJvk",
+      "creata": 1796678500,
+      "scade": 1796679100,
+      "consueto": true,
+      "fuori_elenco": null,
+      "avviso": null,
+      "stato": "finita",
+      "firmata": 1796678560,
+      "iniziata": 1796678560,
+      "exit": 0,
+      "durata_s": 9,
+      "coda": "Lettura elenco dei pacchetti...\nGenerazione albero delle dipendenze...\nI seguenti pacchetti NUOVI saranno installati:\n  fonts-noto-color-emoji\nConfigurazione di fonts-noto-color-emoji (2.047-0ubuntu1) ...\nElaborazione dei trigger per fontconfig (2.15.0-2ubuntu1) ...\n",
+      "troncato": false
+    },
+    {
+      "id": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e",
+      "sessione": "tema-plasma",
+      "motivo": "l'applet delle notifiche del tema chiede questi pacchetti",
+      "comando": [
+        "/usr/bin/apt",
+        "install",
+        "-y",
+        "plasma-workspace-x",
+        "libkf6notifications-data"
+      ],
+      "comando_testo": "/usr/bin/apt install -y plasma-workspace-x libkf6notifications-data",
+      "sfida": "ueq7saTLUiQLmBVgSxn8bFNwJXm0ktV5LuFSpNmOPeQ",
+      "creata": 1796679880,
+      "scade": 1796680480,
+      "consueto": true,
+      "fuori_elenco": null,
+      "avviso": "sorgenti apt non Ubuntu attive: tailscale, nodesource, google-chrome",
+      "stato": "in_attesa"
+    },
+    {
+      "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+      "sessione": "tema-plasma",
+      "motivo": "ripulire la cache dei font dopo il cambio di tema",
+      "comando": [
+        "/usr/bin/rm",
+        "-rf",
+        "/var/cache/fontconfig"
+      ],
+      "comando_testo": "/usr/bin/rm -rf /var/cache/fontconfig",
+      "sfida": "2HHUNH38M2qoVLkMllaROjM6O_GLLCMawOCbDU7zT1E",
+      "creata": 1796679940,
+      "scade": 1796680540,
+      "consueto": false,
+      "fuori_elenco": "rm non è fra i comandi consueti (apt install, systemctl su un servizio noto, script di yoga-root)",
+      "avviso": null,
+      "stato": "in_attesa"
+    }
+  ],
+  "root_after": [
+    {
+      "id": "7e6d5c4b3a291807f6e5d4c3b2a19087",
+      "sessione": "tema-plasma",
+      "motivo": "le emoji nelle notifiche del tema",
+      "comando": [
+        "/usr/bin/apt",
+        "install",
+        "-y",
+        "fonts-noto-color-emoji"
+      ],
+      "comando_testo": "/usr/bin/apt install -y fonts-noto-color-emoji",
+      "sfida": "zqLczuAuyibbwQxup5fkfWJ77afMkfHwwinRKmeDJvk",
+      "creata": 1796678500,
+      "scade": 1796679100,
+      "consueto": true,
+      "fuori_elenco": null,
+      "avviso": null,
+      "stato": "finita",
+      "firmata": 1796678560,
+      "iniziata": 1796678560,
+      "exit": 0,
+      "durata_s": 9,
+      "coda": "Lettura elenco dei pacchetti...\nGenerazione albero delle dipendenze...\nI seguenti pacchetti NUOVI saranno installati:\n  fonts-noto-color-emoji\nConfigurazione di fonts-noto-color-emoji (2.047-0ubuntu1) ...\nElaborazione dei trigger per fontconfig (2.15.0-2ubuntu1) ...\n",
+      "troncato": false
+    },
+    {
+      "id": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e",
+      "sessione": "tema-plasma",
+      "motivo": "l'applet delle notifiche del tema chiede questi pacchetti",
+      "comando": [
+        "/usr/bin/apt",
+        "install",
+        "-y",
+        "plasma-workspace-x",
+        "libkf6notifications-data"
+      ],
+      "comando_testo": "/usr/bin/apt install -y plasma-workspace-x libkf6notifications-data",
+      "sfida": "ueq7saTLUiQLmBVgSxn8bFNwJXm0ktV5LuFSpNmOPeQ",
+      "creata": 1796679880,
+      "scade": 1796680480,
+      "consueto": true,
+      "fuori_elenco": null,
+      "avviso": "sorgenti apt non Ubuntu attive: tailscale, nodesource, google-chrome",
+      "stato": "in_esecuzione",
+      "firmata": 1796680030,
+      "iniziata": 1796680031
+    },
+    {
+      "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+      "sessione": "tema-plasma",
+      "motivo": "ripulire la cache dei font dopo il cambio di tema",
+      "comando": [
+        "/usr/bin/rm",
+        "-rf",
+        "/var/cache/fontconfig"
+      ],
+      "comando_testo": "/usr/bin/rm -rf /var/cache/fontconfig",
+      "sfida": "2HHUNH38M2qoVLkMllaROjM6O_GLLCMawOCbDU7zT1E",
+      "creata": 1796679940,
+      "scade": 1796680540,
+      "consueto": false,
+      "fuori_elenco": "rm non è fra i comandi consueti (apt install, systemctl su un servizio noto, script di yoga-root)",
+      "avviso": null,
+      "stato": "rifiutata"
+    }
+  ],
+  "events": [
+    {
+      "key": "1796680000_001",
+      "kind": "root_request",
+      "session": "tema-plasma",
+      "account": "personale",
+      "ts": 1796680000,
+      "title": "🔑 root · tema-plasma",
+      "body": "/usr/bin/apt install -y plasma-workspace-x libkf6notifications-data",
+      "ref": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e"
+    },
+    {
+      "key": "1796680000_002",
+      "kind": "root_request",
+      "session": "tema-plasma",
+      "account": "personale",
+      "ts": 1796680000,
+      "title": "🔑 root · tema-plasma",
+      "body": "/usr/bin/rm -rf /var/cache/fontconfig",
+      "ref": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+    },
+    {
+      "key": "1796680060_001",
+      "kind": "root_esito",
+      "session": "tema-plasma",
+      "account": "personale",
+      "ts": 1796680060,
+      "title": "🔑 root · tema-plasma",
+      "body": "rifiutata",
+      "ref": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+    }
+  ],
+  "cmds": [
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000001",
+      "op": "root_approva",
+      "arg": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e",
+      "firma": {
+        "tipo": "keystore",
+        "key_id": "q83vEjRWeJA",
+        "firma": "MEUCIQDx…"
+      },
+      "by": "phone-pixel8",
+      "device": "phone",
+      "issued": 1796680030
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000002",
+      "op": "root_rifiuta",
+      "arg": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+      "by": "phone-pixel8",
+      "device": "phone",
+      "issued": 1796680031
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000003",
+      "op": "root_reg_info",
+      "by": "phone-pixel8",
+      "device": "phone",
+      "issued": 1796680032
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000004",
+      "op": "root_registra",
+      "arg": "abababababababababababababababab",
+      "tipo": "keystore",
+      "spki": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE…",
+      "credential_id": null,
+      "firma": {
+        "tipo": "keystore",
+        "key_id": "q83vEjRWeJA",
+        "firma": "MEQCIF…"
+      },
+      "attestazione": null,
+      "by": "phone-pixel8",
+      "device": "phone",
+      "issued": 1796680033
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000005",
+      "op": "root_reg_stato",
+      "arg": "abababababababababababababababab",
+      "by": "phone-pixel8",
+      "device": "phone",
+      "issued": 1796680034
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000006",
+      "op": "root_approva",
+      "arg": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+      "firma": {
+        "tipo": "keystore",
+        "key_id": "q83vEjRWeJA",
+        "firma": "MEUCIQDx…"
+      },
+      "by": "phone-pixel8",
+      "device": "phone",
+      "issued": 1796680030
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000007",
+      "op": "root_reg_info",
+      "by": "phone-pixel8",
+      "device": "phone",
+      "issued": 1796680032
+    }
+  ],
+  "results": [
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000001",
+      "ok": true,
+      "text": "approvata: tema-plasma (9f2c4e6a), in esecuzione",
+      "at": 1796680000
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000002",
+      "ok": true,
+      "text": "rifiutata: tema-plasma (0a1b2c3d)",
+      "at": 1796680000
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000003",
+      "ok": true,
+      "text": "fatto",
+      "at": 1796680000,
+      "risposta": {
+        "reg_id": "abababababababababababababababab",
+        "nonce": "bm9uY2UtZGktcHJvdmEtZGEtMzItYnl0ZS0xMjM0NTY",
+        "rp_id": "supervisor.example.com",
+        "scade": 1796680600
+      }
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000004",
+      "ok": true,
+      "text": "fatto",
+      "at": 1796680000,
+      "risposta": {
+        "stato": "da_confermare",
+        "impronta": "ab12 cd34 ef56 7890"
+      }
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000005",
+      "ok": true,
+      "text": "fatto",
+      "at": 1796680000,
+      "risposta": {
+        "stato": "confermata"
+      }
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000006",
+      "ok": false,
+      "text": "approva-root: la richiesta è scaduta",
+      "at": 1796680000,
+      "codice": "scaduta"
+    },
+    {
+      "id": "6f1c2d3e-1173-4000-8000-000000000007",
+      "ok": false,
+      "text": "supervisor root: il servizio approva-root non è installato su questo PC (si installa con sudo, una volta)",
+      "at": 1796680000,
+      "codice": "non_installato"
+    }
+  ]
+}

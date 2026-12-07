@@ -3008,7 +3008,7 @@ def execute(cmd):
     op = str(cmd.get("op") or "")
     session = str(cmd.get("session") or "")
     arg = cmd.get("arg")
-    if op not in OPS:
+    if op not in OPS and op not in ROOT_OPS:   # 1.173: le op di `supervisor root` stanno in una lista loro
         return False, M("relay.cmd_not_allowed", op=op or "?")
     tm = tmux_of(session)
     info = last_sessions().get(session) or {}
@@ -3252,6 +3252,8 @@ def execute(cmd):
             return approval_close(cmd, arg)
         if op == "elicit":   # 1.83
             return elicit_answer(cmd, arg)
+        if op in ROOT_OPS:   # 1.173
+            return root_op(cmd, op, arg)
         if op == "suggestion":   # 1.84
             return suggestion_act(cmd, arg)
         if op == "close_preview":   # 1.84

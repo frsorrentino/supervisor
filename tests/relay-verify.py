@@ -26,6 +26,7 @@ R6   relay serve: SSE su /cmd, i sette op del contratto eseguiti via dispatcher 
 R7   cm-hook.py: waiting/<sid> in JSON con tool_input; PermissionRequest/Stop/SessionStart/SessionEnd → push
      --async (relay abilitata); disabilitata → niente; bot follow/unfollow → push
 R70  (1.83) le domande dei server MCP: /state.elicitations, l'evento elicitation, l'op elicit (il resto in elicit-verify)
+R70b (1.173) `supervisor root`: /state.root da state/root, le op root_* dal demone (il resto in root-verify)
 """
 import base64
 import fcntl
@@ -1753,6 +1754,28 @@ T.check("R70 (1.83) elicit accept with valid values → «answered <server> (<id
         and _ans70.get("origin") == "relay" and _ans70.get("action") == "accept" and _ans70.get("content") == CMDS[82]["content"] and _ans70.get("by") == "phone-pixel8",
         str((r70a, r70b, r70c, _ans70)))
 shutil.rmtree(_eld70)
+# R70b (1.173, 07/12): `supervisor root` dal demone vero — le op root_* accettate fuori da OPS e passate a cm-root; senza
+# il servizio approva-root (nessun socket) non sono offerte in /state.ops e dicono che il servizio non c'e'; una richiesta
+# in state/root arriva in /state.root (il resto in root-verify)
+_rtd = state_dir / "root"
+_rtd.mkdir(parents=True, exist_ok=True)
+_now70b = int(time.time())
+_rq70b = {"id": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e", "sessione": "atlas-shop", "session_id": "S-A", "motivo": "a reason", "comando": ["/usr/bin/apt", "install", "x"],
+          "comando_testo": "/usr/bin/apt install x", "sfida": "c2ZpZGE", "creata": _now70b, "scade": _now70b + 600, "consueto": True, "fuori_elenco": None, "avviso": None,
+          "da_firmare": "ZA", "stato": "in_attesa"}
+(_rtd / f"{_rq70b['id']}.json").write_text(json.dumps(_rq70b))
+_d70b = json.loads(relay("push", "--dry-run").stdout)
+T.check("R70b (1.173) push: the open request from state/root in /state.root with the state's session name and without session_id; no root_* op in /state.ops without the service's socket",
+        [(x["id"], x["sessione"], x["stato"]) for x in _d70b.get("root") or []] == [(_rq70b["id"], "atlas-shop", "in_attesa")] and "session_id" not in (_d70b.get("root") or [{}])[0]
+        and not [o for o in _d70b.get("ops") or [] if o.startswith("root_")], str((_d70b.get("root"), (_d70b.get("ops") or [])[-3:])))
+_r70b1 = send_cmd({"id": "6f1c2d3e-1173-4000-8000-0000000000b1", "op": "root_rifiuta", "arg": "f" * 32, "device": "phone", "issued": _now70b, "by": "phone-pixel8"})
+_r70b2 = send_cmd({"id": "6f1c2d3e-1173-4000-8000-0000000000b2", "op": "root_approva", "arg": _rq70b["id"], "firma": {"tipo": "keystore", "key_id": "a2V5", "firma": "MEUC"},
+                   "device": "phone", "issued": _now70b, "by": "phone-pixel8"})
+T.check("R70b (1.173) the daemon runs root_rifiuta and root_approva through cm-root: an id with no request → «non aspetta più»; with no service → «non è installato», codice non_installato, the request still waiting",
+        _r70b1 and _r70b1["ok"] is False and "non aspetta più" in _r70b1["text"] and _r70b1.get("codice") == "non_in_attesa"
+        and _r70b2 and _r70b2["ok"] is False and "non è installato" in _r70b2["text"] and _r70b2.get("codice") == "non_installato"
+        and json.loads((_rtd / f"{_rq70b['id']}.json").read_text())["stato"] == "in_attesa", str((_r70b1, _r70b2)))
+shutil.rmtree(_rtd)
 # R72 (contratto 1.84, 24/10): i suggerimenti della master, la chiusura con lo stato salvato e «Riprendi» con --resume
 CM184 = [c for c in CMDS if c["id"].startswith("6f1c2d3e-084")]
 RS184 = {r["id"]: r for r in RES if r["id"].startswith("6f1c2d3e-084")}

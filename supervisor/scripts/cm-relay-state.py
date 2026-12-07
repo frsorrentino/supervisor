@@ -1033,6 +1033,13 @@ def build_state(src, now, fit=True):
     # fit_state non le tocca mai, come la domanda di una sessione
     if src.get("elicitations"):
         state["elicitations"] = [dict(e, session=canon_session(e.get("session"), src.get("rows"))) for e in src["elicitations"]]
+    # 1.173 (07/12): i comandi di root chiesti con `supervisor root` (cm-root.py), dal piu' vecchio: in attesa della
+    # firma del telefono, in esecuzione, chiusi da meno di 10 minuti. I campi sono quelli del servizio approva-root
+    # (protocollo v1, §9: id, sessione, motivo, comando, comando_testo, sfida, creata, scade, consueto, fuori_elenco,
+    # avviso) piu' stato, e exit e durata_s a comando finito; sessione col nome dello stato. Assente quando non ce ne
+    # sono; fit_state non le tocca mai: la scheda mostra sempre il comando intero
+    if src.get("root_requests"):
+        state["root"] = [dict(e, sessione=canon_session(e.get("sessione"), src.get("rows"))) for e in src["root_requests"]]
     # 1.64: le cartelle madri ammesse per un progetto nuovo dal telefono (op project_new); assente = relay precedente
     if src.get("project_parents"):
         state["project_parents"] = list(src["project_parents"])
@@ -1141,6 +1148,18 @@ def fit_state(state, max_kb=8):
     if size_of(state) > cap:   # 1.101: il corpo del dialogo e' il primo a cadere; `what` resta, come la domanda
         for s in state.get("sessions") or []:
             (s.get("question") or {}).pop("body", None)
+    # 1.173: delle richieste di root si accorcia solo la coda dell'uscita (a ROOT_CODA_CUT battute, poi via, con
+    # troncato vero); la richiesta e il suo comando restano sempre interi
+    for cut in (ROOT_CODA_CUT, 0):
+        if size_of(state) <= cap:
+            break
+        for x in state.get("root") or []:
+            if "coda" in x and len(x["coda"]) > cut:
+                x["troncato"] = True
+                if cut:
+                    x["coda"] = x["coda"][-cut:]
+                else:
+                    x.pop("coda")
 
     def fits():
         return size_of(state) <= cap
@@ -1290,6 +1309,10 @@ def _hm(ts):
     return _dt.datetime.fromtimestamp(int(ts)).strftime("%H:%M") if ts else "-"
 
 
+ROOT_CODA_CUT = 300   # 1.173: la coda di un comando di root finito, quando lo stato non sta nel tetto
+ROOT_CLOSED = ("finita", "scaduta", "annullata", "rifiutata", "firma_non_valida", "sconosciuta")   # 1.173, come cm-root.CLOSED
+
+
 def events_between(prev, cur, now, seq=1, warn_pct=95):
     """Gli eventi dal diff di due stati (forma di events-sample.json): question (domanda nuova), answered
     (domanda sparita), elicitation (1.83: domanda nuova di un server MCP), outcome (esito nuovo o cambiato), gone (sessione sparita o passata a gone), launched
@@ -1337,6 +1360,18 @@ def events_between(prev, cur, now, seq=1, warn_pct=95):
     for e in (cur or {}).get("elicitations") or []:
         if e.get("id") not in old_el:
             add("elicitation", cv.get(e.get("session")), e.get("server") or "?", e.get("message") or (e.get("url") or ""), e.get("id"))
+    # 1.173: una richiesta di root nuova → root_request (titolo la sessione, testo il comando intero, ref l'id), mai
+    # quiet: si approva solo dal telefono, anche con la persona al PC; una richiesta che si chiude → root_esito (testo
+    # lo stato, e l'exit a comando finito)
+    old_root = {e.get("id"): e for e in (prev or {}).get("root") or []}
+    for e in (cur or {}).get("root") or []:
+        o, st, who = old_root.get(e.get("id")), e.get("stato"), e.get("sessione")
+        if o is None and st == "in_attesa":
+            add("root_request", cv.get(who), f"🔑 root · {who}", e.get("comando_testo") or "", e.get("id"))
+            out[-1].pop("quiet", None)
+        elif o is not None and st in ROOT_CLOSED and o.get("stato") != st:
+            add("root_esito", cv.get(who), f"🔑 root · {who}", st + (f" · exit {e.get('exit')}" if st == "finita" else ""), e.get("id"))
+            out[-1].pop("quiet", None)
     for acc, q in (cur or {}).get("quota", {}).items():
         pq = ((prev or {}).get("quota") or {}).get(acc) or {}
         for k, label in (("h5", "5 h"), ("w7", "settimana")):
