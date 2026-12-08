@@ -89,6 +89,9 @@ OPS = ("answer", "prompt", "launch", "follow", "unfollow", "resume", "reopen", "
 # 07/12/2026 (1.173): le op di `supervisor root`, fuori da OPS: accettate sempre, offerte in /state.ops solo dove il
 # servizio approva-root c'e' (il suo socket), in coda alle altre
 ROOT_OPS = ("root_approva", "root_rifiuta", "root_reg_info", "root_registra", "root_reg_stato")
+# 08/12/2026 (1.174, supervisor-doppioni-08-12): close_duplicate, fuori da OPS come le op di root: accettata sempre, offerta in
+# /state.ops solo quando una sessione e' un doppione (duplicate_of), in coda alle altre: senza doppioni /state.ops non cambia
+DUP_OPS = ("close_duplicate",)
 LAST_MAX = 4000   # 1.4: l'ultimo messaggio per la lettura vocale — oltre, l'ascolto non regge
 
 
@@ -1444,6 +1447,7 @@ def collect_sources(now=None):
     inv = _memo("inventory", inventory, ttl=120)
     hu = heads_up_seen(rows, now)   # 1.99; 1.172: e le voci heads_up, prima di suggestions_list
     heads_up_suggest(rows, hu, now)
+    dups = duplicates_of(rows)
     return {
         "subagents": subagents_of(rows),   # 1.158
         "host": str(R.get("host") or socket.gethostname()),
@@ -1452,12 +1456,12 @@ def collect_sources(now=None):
         "state_max_kb": R.get("state_max_kb") or 8,
         "rows": rows, "ledger": ledger, "questions": questions,
         "quota": _memo("quota", lambda: _json_cmd("quota", "--json", expect="{") or {}, ttl=300, min_age=120, deps=_quota_files()),
-        "projects": inv, "night": night_queue(), "night_report": night_report_latest(), "recap": recap_today(now), "ops": offered_ops(), "slash": slash_allowed(),
+        "projects": inv, "night": night_queue(), "night_report": night_report_latest(), "recap": recap_today(now), "ops": offered_ops(bool(dups)), "slash": slash_allowed(),
         "follow": followed(), "awaiting": aw, "next": nexts, "next_at": nexts_at, "tools": tools,
         "devices": read_json(devices_path(), {}), "seen": seen_cached(now), "activity": read_json(device_activity_path(), {}), "recurring": _load("cm-recurring").for_state(),
         "icons": icons, "colors": R.get("colors") or None, "tool_notes": notes, "runtime": runtime,
         "favicons": favicons_of(rows),   # 1.153
-        "advice": advice_of(rows, now), "duplicates": duplicates_of(rows), "approvals": approvals_list(),
+        "advice": advice_of(rows, now), "duplicates": dups, "approvals": approvals_list(),
         "attention": attention_open(rows, ledger), "needs_you": needs_you_of(rows),
         "attention_dismissed": read_json(rdir() / "attention-dismissed.json", {}),   # 1.80: i turn_blocking chiusi dall'app
         "handoffs": handoffs_of(rows), "resolved": resolved_of(questions, rows, now), "project_parents": sorted({str(Path(x["path"]).parent) for x in inv}),
@@ -1677,18 +1681,18 @@ def advice_of(rows, now):
     return out
 
 
+def sessions_mod():
+    """cm-sessions.py, quello del demone se c'e' gia' (sessions_rows), altrimenti caricato una volta."""
+    if _SESS.get("mod") is None:
+        _SESS.update(mod=_load("cm-sessions"))
+    return _SESS["mod"]
+
+
 def duplicates_of(rows):
-    """{tmux: nome corto dell'originale} per le sessioni vive con la stessa cartella e la stessa conversazione di
-    un'altra aperta prima (il «-2» del 05/10)."""
-    first, out = {}, {}
-    live = [r for r in rows if r.get("status") != "dead" and r.get("session_id") and r.get("cwd")]
-    for r in sorted(live, key=lambda r: (r.get("started_at") or 0, r.get("tmux") or "")):
-        k = (os.path.realpath(r["cwd"]), r["session_id"])
-        if k in first:
-            out[r.get("tmux") or r.get("name") or ""] = S.short_name(first[k], prefixes())
-        else:
-            first[k] = r.get("tmux") or r.get("name") or ""
-    return out
+    """{tmux: nome corto dell'originale} delle sessioni vive che sono un doppione (il «-2» del 05/10). 08/12/2026
+    (supervisor-doppioni-08-12): la regola e' una sola, cm-sessions.duplicates: stessa conversazione (resta quella col
+    nome giusto, poi l'attaccata, poi la prima) o «X-N» nella cartella di una «X» viva."""
+    return {k: S.short_name(v, prefixes()) for k, v in sessions_mod().duplicates(rows or []).items()}
 
 
 def approvals_list():
@@ -3601,7 +3605,7 @@ def favicons_of(rows):
     return out
 
 
-def offered_ops():
+def offered_ops(duplicates=False):
     """13/11/2026 (supervisor-agenda-raffica-13-11): le op che lo stato offre. agenda e agenda_set solo con un
     relay.agenda_file che c'e': senza, un'app che le vedeva in `ops` chiedeva l'agenda e riceveva «no agenda file»."""
     off = () if agenda_path() else ("agenda", "agenda_set")
@@ -3609,7 +3613,8 @@ def offered_ops():
     # un collega riceveva «no night report yet» 614 volte in un minuto (la raffica la ferma il limite del 13/11)
     if night_report_latest() is None:
         off = off + ("night",)
-    return [o for o in OPS if o not in off] + (list(ROOT_OPS) if root_mod().offered() else [])
+    return ([o for o in OPS if o not in off] + (list(ROOT_OPS) if root_mod().offered() else [])
+            + (list(DUP_OPS) if duplicates else []))   # 1.174
 
 
 # 13/11/2026 (supervisor-agenda-raffica-13-11): la web, avuto «no agenda file», richiedeva subito: 10.512 richieste in

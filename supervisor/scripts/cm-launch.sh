@@ -194,6 +194,28 @@ fi
 if [ -z "$HOST" ] && [ "$BG" != si ]; then
   python3 "$CM_SCRIPTS/cm-sessions.py" --reap-orphans --now --name "$BASE" >&2 || true
 fi
+# 08/12/2026 (supervisor-doppioni-08-12; l'utente alle 16:43: «contromisura per apertura master doppione»): se una sessione
+# viva ha gia' la conversazione che si aprirebbe (--resume ID, --continue) o la radice ha gia' la master viva, niente «-2»
+# sulla stessa conversazione: si dice dove e' aperta, con --window ci si apre una finestra, un primo prompt le va come talk.
+# Restore passa di qui; restart chiude la vecchia prima di rilanciare
+if [ -z "$HOST" ] && [ "$AGENT" = claude ] && [ -z "$TELEPORT" ]; then
+  _cont=(); [ "$CONTINUA" = si ] && _cont=(--continue)
+  GIA=$(python3 "$CM_SCRIPTS/cm-sessions.py" --holder "$CARTELLA" ${RIPRENDI:+--resume "$RIPRENDI"} ${_cont[@]+"${_cont[@]}"} --account "$ACCOUNT" 2>/dev/null || true)
+  if [ -n "$GIA" ]; then
+    if [ "$FINESTRA" = true ] && [ "$BG" != si ] && cm_recover_display "${FINESTRA_CHIESTA:-}" 2>/dev/null \
+       && [ "$("$CM_SCRIPTS/cm-terminal.sh" detect)" != none ] \
+       && [ "$(cm_tmux list-sessions -F '#{session_name} #{session_attached}' 2>/dev/null | awk -v n="$GIA" '$1 == n {print $2}')" != 1 ]; then
+      "$CM_SCRIPTS/cm-terminal.sh" open "$GIA" && cm_msg launch.already_open_window "name=$GIA" || cm_msg launch.already_open "name=$GIA"
+    else
+      cm_msg launch.already_open "name=$GIA"
+    fi
+    if [ -n "$PRIMO" ]; then
+      cm_msg launch.already_open_prompt "name=$GIA"
+      "$CM_SCRIPTS/supervisor" talk "$GIA" "$PRIMO" --no-wait >&2 || true
+    fi
+    exit 0
+  fi
+fi
 NOME="$BASE"; n=2
 while nome_preso "$NOME"; do NOME="$BASE-$n"; n=$((n + 1)); done
 

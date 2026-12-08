@@ -345,6 +345,35 @@ def close_check(name, rows, allow_attached=False, fresh_awaiting=None):
     return out, row
 
 
+def close_duplicate(cmd, arg):
+    """1.174 (08/12/2026, supervisor-doppioni-08-12; l'utente: «eventuale tasto di chiusura doppione in elenco sessioni»): op
+    close_duplicate, arg il nome. Chiude subito (come «Chiudi subito», senza passaggio di consegne: la conversazione resta
+    nell'originale) una sessione che `sessions` segna come doppione, rifacendo il controllo adesso. Mai quella attaccata
+    (si chiude dalla sua finestra), mai quella col nome giusto per la sua cartella."""
+    name = S.one_line(str(arg or "")).strip()
+    if not name:
+        return False, M("relay.cmd_dup_none")
+    rows = _json_cmd("sessions", "--json") or []
+    tm = tmux_of(name)
+    row = next((r for r in rows if (r.get("tmux") or r.get("name")) == tm and r.get("status") != "dead"), None)
+    if row is None:
+        return False, M("relay.cmd_dup_gone", name=name)
+    mod = sessions_mod()
+    original = mod.duplicates(rows).get(tm)
+    if not original:
+        return False, M("relay.cmd_dup_not", name=name)
+    if mod.expected_name(row) == tm:
+        return False, M("relay.cmd_dup_right_name", name=name)
+    if row.get("attached"):
+        return False, M("relay.cmd_dup_attached", name=name)
+    chk, _ = close_check(name, rows)
+    why = close_now(name, row, chk, cmd.get("by"))
+    if why:
+        return False, M("relay.cmd_dup_kept", name=name, why=why)
+    push_async("close")
+    return True, M("relay.cmd_dup_closed", name=name, original=S.short_name(original, prefixes()))
+
+
 def close_names(arg, session):
     names = [S.one_line(x).strip() for x in str(arg or session or "").split(",")]
     return [x for x in dict.fromkeys(names) if x][:20]

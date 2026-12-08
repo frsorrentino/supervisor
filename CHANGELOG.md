@@ -2,6 +2,14 @@
 
 ## 0.3.x
 
+- **0.8.247 — 2026-12-08: no duplicate of a session at the start; `sessions` marks the duplicates and the app can close one; an ok in the box of a session's former name counts (supervisor-doppioni-08-12).**
+  - After a restart of the maintainer's workstation «master» (restored, detached) and «master-2» (opened by hand with `claude -c`) resumed the same conversation; the first lost its Remote Control. The master closed one and renamed the other «master» in tmux, but its peer name stayed «master-2» until its next start, and `task approve --inbox` refused the oks that arrived in that box.
+  - `launch`, `restore` (through launch) and the shell's `claude` wrapper first ask who already holds the conversation they would open: the live session with the `--resume` id, the one holding the folder's latest conversation for `--continue`, and in the root folder the live master in any case. When there is one no «X-2» is opened: launch says where it is (a window on it with `--window`, a first prompt to it as a message) and exits 0, the wrapper attaches to it. A new conversation in a folder with a live session still opens «X-2».
+  - `supervisor sessions --json` carries `duplicate_of`, by one rule the relay shares: the same conversation as another live session (the right name for the folder stays, then the attached one, then the first opened), or «X-N» in the folder of a live «X».
+  - Contract 1.174: op `close_duplicate` `{arg: name}` closes a duplicate at once, never the attached one nor the one with the right name.
+  - `task approve --inbox` accepts, from a session in tmux, a message addressed to a name that Claude Code's registry gives to an ancestor claude process of the caller: a session renamed in tmux records the oks that reach its former name. An interactive session outside tmux still has no name.
+  - Contract 1.174: `close_duplicate` sits outside `OPS`, like the root ops: always accepted, offered at the end of `/state.ops` only while a session is a duplicate, so the state fixtures shared with the app do not change.
+  - Test: `tests/sessions-duplicate-verify.py` SD1-SD6, red on 0.8.246 (0/9), green now (9/9). `tests/relay-verify.py` no longer reaches the real root service: on a PC where approva-root is installed R18 and R70b saw its socket and its answers.
 - **0.8.246 — 2026-12-08: the «Heads up» notes reach the app again with Claude Code 2.1.337, which writes them without «✦» (sup-heads-up-2337-07-12).**
   - From 2.1.337 the note on the pane reads «  Heads up · …», with no «✦» in front. supervisor still wanted the «✦», so no `heads_up` item was born any more, on any session.
   - The leading symbol is now optional and may be any (or a border of the pane, as before); the note still counts only when the row of keys («1: Learn more   2: Knew this already   0: Dismiss») follows it.

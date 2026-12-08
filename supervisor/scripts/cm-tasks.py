@@ -964,6 +964,18 @@ def _caller_session():
 
 
 
+def _own_peer_names():
+    """08/12/2026 (supervisor-doppioni-08-12): i nomi che il registro di Claude Code da' ai processi claude antenati di chi
+    chiama. Una sessione rinominata in tmux (la master chiude il doppione «master» e rinomina «master-2» in «master») tiene
+    il nome peer di prima fino al prossimo avvio, e gli ok della persona arrivano nella casella di quel nome: e' la sua.
+    Come _bg_caller, conta solo un antenato: una shell o un'altra sessione non discendono da lui."""
+    try:
+        S = _load("cm-sessions")
+        return {str(d.get("name")) for d in S.registry_entries() if d.get("name") and S.is_ancestor(d["pid"])}
+    except Exception:   # noqa: BLE001 — senza registro leggibile nessun nome in piu'
+        return set()
+
+
 def _bg_caller():
     """26/11/2026 (supervisor-ok-sessioni-bg-26-11; l'ok del maintainer delle 19:25 in una sessione --bg, inbox eca3b8, rifiutato):
     una sessione di `launch --bg` (claude --bg -n NOME) non sta in tmux, TMUX_PANE e' vuoto e l'ok arrivato nella sua
@@ -1007,6 +1019,10 @@ def inbox_approval_text(by, rec_id, note=None, task_session=None):
     if not rec:
         sys.exit(f"task approve --inbox: no message {rec_id} in the inbox")
     to = rec.get("to")
+    if caller and os.environ.get("TMUX_PANE") and to != caller and to in _own_peer_names():
+        # 08/12/2026 (supervisor-doppioni-08-12): la casella del nome peer di una sessione tmux rinominata, la sua. Solo in
+        # tmux: una sessione interattiva fuori da tmux resta senza nome (26/11, BG3)
+        caller = to
     if to != caller:
         # 01/12/2026 (supervisor-ok-inoltrato-win-01-12; il maintainer dal telefono a win:supervisor-app alle 07:03, rifiutato
         # alle 07:39): una sessione su un altro host non chiama questa CLI. Il suo ok lo registra il giro degli host

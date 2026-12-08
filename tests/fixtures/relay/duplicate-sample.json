@@ -1,0 +1,50 @@
+{
+  "_doc": "Contratto 1.174: due sessioni dello stato sulla stessa conversazione, la seconda con duplicate_of; l'op close_duplicate e tre risultati (chiuso, attaccata, non doppione).",
+  "sessions": [
+    {
+      "name": "master",
+      "tmux": "master",
+      "account": "personal",
+      "status": "idle",
+      "attached": true
+    },
+    {
+      "name": "master-2",
+      "tmux": "master-2",
+      "account": "personal",
+      "status": "idle",
+      "attached": false,
+      "duplicate_of": "master"
+    }
+  ],
+  "cmds": [
+    {
+      "id": "6f1c2d3e-1740-4000-8000-000000001740",
+      "op": "close_duplicate",
+      "session": null,
+      "arg": "master-2",
+      "by": "phone",
+      "device": "phone"
+    }
+  ],
+  "results": [
+    {
+      "id": "6f1c2d3e-1740-4000-8000-000000001740",
+      "ok": true,
+      "text": "chiuso il doppione «master-2»; resta «master»",
+      "at": 1796745600
+    },
+    {
+      "id": "6f1c2d3e-1741-4000-8000-000000001741",
+      "ok": false,
+      "text": "chiudi doppione: «master-2» è aperta in una finestra al PC; chiudila da lì",
+      "at": 1796745610
+    },
+    {
+      "id": "6f1c2d3e-1742-4000-8000-000000001742",
+      "ok": false,
+      "text": "chiudi doppione: «beta» non è il doppione di un'altra sessione",
+      "at": 1796745620
+    }
+  ]
+}

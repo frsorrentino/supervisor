@@ -742,6 +742,95 @@ def collect(read_screen=True):
     return rows
 
 
+def _key(r):
+    return r.get("tmux") or r.get("name") or ""
+
+
+def _real(path):
+    return os.path.realpath(path) if path and not re.match(r"^[A-Za-z]:[\\/]", path) else (path or "")
+
+
+def expected_name(row):
+    """Il nome che launch e il wrapper della shell danno a una sessione nella sua cartella: la master nella radice, altrimenti
+    il prefisso dell'account e il nome della cartella. "" per una sessione di un altro host o senza cartella."""
+    cwd = row.get("cwd") or ""
+    if not cwd or (row.get("host") and row.get("host") != "local"):
+        return ""
+    root = cm.expand(CFG["workspace"]["root"])
+    if _real(cwd) == _real(root):
+        return CFG["workspace"].get("root_session_name") or "master"
+    chars = CFG["session"].get("name_sanitize_chars") or ""
+    base = os.path.basename(_real(cwd).rstrip("/"))
+    base = "".join("-" if c in chars else c for c in base)
+    return ((CFG["accounts"].get(row.get("account") or "") or {}).get("tmux_prefix") or "") + base
+
+
+def duplicates(rows):
+    """08/12/2026 (supervisor-doppioni-08-12): {nome: nome dell'originale} delle sessioni vive che sono un doppione.
+    Stessa conversazione (stesso host, stesso session_id): resta quella col nome giusto per la sua cartella, poi quella
+    attaccata, poi la prima aperta; le altre sono doppioni. «X-N» nella stessa cartella di una «X» viva (stesso host) e'
+    un doppione di X. Mai fra host diversi, mai con una riga morta."""
+    live = [r for r in rows if r.get("status") != "dead" and _key(r)]
+    out, groups = {}, {}
+    for r in live:
+        if r.get("session_id"):
+            groups.setdefault((r.get("host") or "", r["session_id"]), []).append(r)
+    for g in groups.values():
+        if len(g) < 2:
+            continue
+        keep = min(g, key=lambda r: (_key(r) != expected_name(r), not r.get("attached"), r.get("started_at") or 0, _key(r)))
+        for r in g:
+            if r is not keep:
+                out[_key(r)] = _key(keep)
+    by_key = {_key(r): r for r in live}
+    for r in live:
+        m = re.fullmatch(r"(.+)-(\d+)", _key(r))
+        if not m or _key(r) in out:
+            continue
+        b = by_key.get(m.group(1))
+        if b is not None and (b.get("host") or "") == (r.get("host") or "") and _real(b.get("cwd") or "") == _real(r.get("cwd") or "") and r.get("cwd"):
+            out[_key(r)] = m.group(1)
+    return out
+
+
+def mark_duplicates(rows):
+    d = duplicates(rows)
+    for r in rows:
+        r["duplicate_of"] = d.get(_key(r))
+    return rows
+
+
+def latest_conversation(cwd, account=None):
+    """Il session_id dell'ultima conversazione della cartella (quella che `claude --continue` riprende), o ""."""
+    acc = account or cm.account_for(CFG, cwd)[0]
+    conf = (CFG["accounts"].get(acc) or {}).get("config_dir") or "~/.claude"
+    d = Path(cm.expand(conf)) / "projects" / re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(cwd))
+    try:
+        best = max(d.glob("*.jsonl"), key=lambda f: f.stat().st_mtime, default=None)
+    except OSError:
+        best = None
+    return best.stem if best else ""
+
+
+def holder(cwd, resume="", cont=False, account=None):
+    """08/12/2026 (supervisor-doppioni-08-12): la sessione tmux viva che tiene gia' la conversazione che un avvio aprirebbe,
+    o "". --resume ID → quella con l'id; --continue → quella con l'ultima conversazione della cartella; nella radice la
+    master viva, comunque: launch, restore e il wrapper della shell ci si attaccano invece di aprire «X-2»."""
+    # solo una sessione tmux che c'e' davvero (attached non None): ci si attacca a lei. Una voce del registro col nome di
+    # una sessione tmux chiusa (parcheggiata, il processo ancora vivo) non tiene niente
+    live = [r for r in collect(read_screen=False) if r.get("tmux") and r.get("attached") is not None and r.get("status") != "dead" and not r.get("host")]
+    sid = resume or (latest_conversation(cwd, account) if cont else "")
+    if sid:
+        hit = sorted((r for r in live if r.get("session_id") == sid), key=lambda r: (_key(r) != expected_name(r), not r.get("attached"), _key(r)))
+        if hit:
+            return _key(hit[0])
+    if _real(cwd) == _real(cm.expand(CFG["workspace"]["root"])):
+        root = CFG["workspace"].get("root_session_name") or "master"
+        if any(_key(r) == root for r in live):
+            return root
+    return ""
+
+
 _HOSTS = None
 
 
@@ -879,6 +968,8 @@ def render(rows):
         sub = subagent_counts(r)
         if sub:
             note += "  <- " + (m("sessions.subagents_running", n=sub[0], running=sub[1]) if sub[1] else m("sessions.subagents", n=sub[0]))
+        if r.get("duplicate_of"):   # 08/12 (supervisor-doppioni-08-12)
+            note += "  <- " + m("sessions.duplicate", of=r["duplicate_of"], name=r["tmux"] or r["name"])
         if r.get("goal"):
             note += "  <- " + m("sessions.goal", goal=r["goal"][:60] + ("…" if len(r["goal"]) > 60 else ""), n=r.get("goal_iterations") or 0)
         lines.append(f"{r['pid']:<8} {r['account'][:13]:<13} {shown[:22]:<22} {state[:6]:<6} "
@@ -934,22 +1025,29 @@ def main(argv):
             if a == acc:
                 print(cm.msg(CFG, "sessions.quota_warn", account=a, pct=q, threshold=CFG["quota"]["warn_pct"]))
         return 0
+    if "--holder" in argv:   # launch e il wrapper della shell, prima di aprire (08/12, supervisor-doppioni-08-12)
+        def opt(flag):
+            return argv[argv.index(flag) + 1] if flag in argv and argv.index(flag) + 1 < len(argv) else ""
+        name = holder(opt("--holder"), resume=opt("--resume"), cont="--continue" in argv, account=opt("--account") or None)
+        if name:
+            print(name)
+        return 0
     read_screen = "--no-screen" not in argv
     if "--json" in argv:
-        print(json.dumps(collect(read_screen) + remote_rows(), ensure_ascii=False, indent=1))
+        print(json.dumps(mark_duplicates(collect(read_screen) + remote_rows()), ensure_ascii=False, indent=1))
         return 0
     if "--watch" in argv:
         i = argv.index("--watch")
         every = int(argv[i + 1]) if len(argv) > i + 1 and argv[i + 1].isdigit() else 5
         try:
             while True:
-                out = render(collect(read_screen) + remote_rows())
+                out = render(mark_duplicates(collect(read_screen) + remote_rows()))
                 sys.stdout.write("\033[H\033[2J" + time.strftime("%H:%M:%S") + "\n" + out)
                 sys.stdout.flush()
                 time.sleep(every)
         except KeyboardInterrupt:
             return 0
-    sys.stdout.write(render(collect(read_screen) + remote_rows()))
+    sys.stdout.write(render(mark_duplicates(collect(read_screen) + remote_rows())))
     return 0
 
 

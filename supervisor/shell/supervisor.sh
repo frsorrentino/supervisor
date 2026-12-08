@@ -81,6 +81,22 @@ _cm_wrap() {
     base="$(basename "$PWD" | tr "$CM_SESSION_NAME_SANITIZE_CHARS" "$(printf '%*s' "${#CM_SESSION_NAME_SANITIZE_CHARS}" '' | tr ' ' '-')")"
     base="$(_cm_get "$acc" TMUX_PREFIX)$base"
   fi
+  # 08/12/2026 (supervisor-doppioni-08-12; «master» e «master-2» sulla stessa conversazione dopo un riavvio): se una sessione
+  # viva ha gia' la conversazione che `-c`/`--resume ID` riprenderebbe, o nella radice la master e' viva, ci si attacca a lei
+  local _cm_h _cm_res="" _cm_cont="" _cm_i=0 _cm_a
+  for _cm_a in "$@"; do
+    _cm_i=$((_cm_i + 1))
+    case "$_cm_a" in
+      -c|--continue) _cm_cont=--continue ;;
+      -r|--resume) eval "_cm_res=\${$((_cm_i + 1)):-}"; case "$_cm_res" in -*) _cm_res="" ;; esac ;;
+    esac
+  done
+  _cm_h="$(python3 "$_cm_root/scripts/cm-sessions.py" --holder "$PWD" ${_cm_res:+--resume "$_cm_res"} $_cm_cont --account "$acc" 2>/dev/null)"
+  if [ -n "$_cm_h" ]; then
+    python3 "$_cm_root/scripts/cm-config.py" --msg shell.already_open "name=$_cm_h" >&2
+    _cm_tmux attach -t "=$_cm_h"
+    return $?
+  fi
   nome="$base"
   while _cm_tmux has-session -t "=$nome" 2>/dev/null; do nome="$base-$n"; n=$((n + 1)); done
   # Il titolo si scrive qui: il nome tmux e' gia' deciso ed e' la chiave del registro dei colori.

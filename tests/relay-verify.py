@@ -624,6 +624,8 @@ def write_cfg(enabled=True, **extra):
          "folder_map": [{"path": str(ws / "work"), "account": "work"}, {"path": str(ws / "personal"), "account": "personal"}],
          "bot": {"api_base": TG_API, "token_file": str(tgdir / ".env"), "access_file": str(tgdir / "access.json")},
          "accounts": {"personal": {"config_dir": str(home / ".claude")}, "work": {"config_dir": str(home / ".claude-pixel"), "tmux_prefix": "work-"}},
+         # 08/12/2026: mai il servizio di root vero (approva-root installato su questa macchina: R18 e R70b ne vedevano il socket)
+         "root": {"socket": str(tmp / "approva-root-assente.sock")},
          "relay": {"enabled": enabled, "firebase_url": URL, "service_account": str(SA), "token_url": URL + "/token", "fcm_url": URL,
                    "dir": str(rdir2), "host": "crostini-test", "debounce_s": 1, "fcm_topic": "watch", "duplicate_prompt_s": 0,
                    "stream_silence_s": 4,   # il RTDB finto manda un keep-alive ogni 2 s
