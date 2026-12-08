@@ -1767,9 +1767,17 @@ def root_requests_list(rows, now):
     recs = rt.pending(sd, int(now))
     rt.ensure_followers(sd, recs)
     name = lambda r: S.short_name(r.get("name") or r.get("tmux") or "", prefixes())  # noqa: E731 — come build_session
-    by_sid = {r.get("session_id"): name(r) for r in rows or [] if r.get("session_id")}
-    by_tm = {r.get("tmux"): name(r) for r in rows or [] if r.get("tmux")}
-    return [rt.for_state(r, by_sid.get(r.get("session_id")) or by_tm.get(r.get("sessione")) or r.get("sessione")) for r in recs]
+    # 08/12/2026 (supervisor-root-nome-08-12): solo le righe vive. Le sessioni chiuse del registro (status dead) possono
+    # avere lo stesso session_id di una viva (il doppione «master-2» delle 16:36) e la scheda della master diceva «master-2».
+    # Con piu' righe vive sulla stessa conversazione vale quella col nome tmux scritto nella richiesta
+    live = [r for r in rows or [] if r.get("status") != "dead"]
+
+    def who(rec):
+        same = [r for r in live if rec.get("session_id") and r.get("session_id") == rec.get("session_id")]
+        hit = (next((r for r in same if r.get("tmux") == rec.get("sessione")), None) or (same[0] if same else None)
+               or next((r for r in live if r.get("tmux") and r.get("tmux") == rec.get("sessione")), None))
+        return name(hit) if hit else rec.get("sessione")
+    return [rt.for_state(r, who(r)) for r in recs]
 
 
 def root_op(cmd, op, arg):

@@ -2,6 +2,10 @@
 
 ## 0.3.x
 
+- **0.8.248 — 2026-12-08: the card of a root request names the session of the list, not a closed duplicate with the same conversation (supervisor-root-nome-08-12).**
+  - At 20:18 a `supervisor root` request of the master («master» in tmux and in `sessions`) reached the app as «master-2». The relay adds to the live rows the sessions closed in the registry, and the closed duplicate «master-2» of 16:36 had the master's `session_id`: the lookup by conversation took the last row.
+  - Now only live rows count; with more live rows on the same conversation, the one with the tmux name written in the request; without any, the name in the request.
+  - Test: `tests/root-nome-verify.py` RN1-RN4, red on 0.8.247 (0/4), green now (4/4).
 - **0.8.247 — 2026-12-08: no duplicate of a session at the start; `sessions` marks the duplicates and the app can close one; an ok in the box of a session's former name counts (supervisor-doppioni-08-12).**
   - After a restart of the maintainer's workstation «master» (restored, detached) and «master-2» (opened by hand with `claude -c`) resumed the same conversation; the first lost its Remote Control. The master closed one and renamed the other «master» in tmux, but its peer name stayed «master-2» until its next start, and `task approve --inbox` refused the oks that arrived in that box.
   - `launch`, `restore` (through launch) and the shell's `claude` wrapper first ask who already holds the conversation they would open: the live session with the `--resume` id, the one holding the folder's latest conversation for `--continue`, and in the root folder the live master in any case. When there is one no «X-2» is opened: launch says where it is (a window on it with `--window`, a first prompt to it as a message) and exits 0, the wrapper attaches to it. A new conversation in a folder with a live session still opens «X-2».
