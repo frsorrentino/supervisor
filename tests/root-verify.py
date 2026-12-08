@@ -6,7 +6,7 @@ copia del comando e la chiave pubblica del telefono; supervisor apre la richiest
 nello stato del relay (state.root), inoltra la firma dell'app senza toccarla e riporta l'esito alla sessione. Qui il
 servizio e' finto: un socket unix che risponde una riga JSON per connessione, come quello vero.
 
-RT1  parse_args: il comando (anche in piu' parole), --motivo obbligatorio, --wait in secondi, --cancel, --esito ID;
+RT1  parse_args: il comando (anche in piu' parole), --motivo obbligatorio e senza caratteri di controllo o di formato, --wait in secondi, --cancel, --esito ID;
      un'opzione sconosciuta, un --wait che non e' un numero, un motivo vuoto, un'opzione senza valore → errore
 RT2  split_command: la stringa divisa come la shell (shlex), mai eseguita; vuoto, virgolette aperte, NUL o a capo,
      oltre 2000 byte o 64 parole, una variabile d'ambiente in testa → rifiutato prima del servizio
@@ -146,6 +146,9 @@ errs = [RT.parse_args(a)["error"] for a in (["apt install x"], ["apt install x",
                                             ["x", "--motivo", "y", "--wait", "presto"], ["x", "--motivo"])]
 T.check("RT1 parse_args refuses: no --motivo, an empty reason, an unknown option, a --wait that is not a number, an option with no value",
         errs == ["root.no_reason", "root.no_reason", "root.unknown_option", "root.bad_wait", "root.option_needs_value"], str(errs))
+p1c = RT.parse_args(["apt install x", "--motivo", "riga uno\nriga\tdue \x1b[31mrosso\x1b[0m \u202eal contrario\u202c\u200b fine\x7f"])
+T.check("RT1 parse_args: the reason's control and format characters (Cc, Cf: newline, tab, ESC, bidi, zero width) become spaces, the service refuses them",
+        p1c["reason"] == "riga uno riga due [31mrosso [0m al contrario fine" and p1c["error"] is None, repr(p1c["reason"]))
 T.check("RT1 parse_args: --cancel alone, --esito ID", RT.parse_args(["--cancel"])["cancel"] is True and RT.parse_args(["--cancel"])["error"] is None
         and RT.parse_args(["--esito", RID])["esito"] == RID and RT.parse_args(["--esito", RID])["error"] is None, "")
 

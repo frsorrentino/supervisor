@@ -32,6 +32,7 @@ import socket
 import subprocess
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -105,10 +106,18 @@ def parse_args(argv):
         words.append(a)
         i += 1
     out["command"] = " ".join(words)
-    out["reason"] = " ".join(str(reason or "").split())[:REASON_MAX]
+    out["reason"] = clean_reason(reason)
     if not (out["cancel"] or out["esito"] or out["follow"]) and not out["reason"]:
         out["error"] = "root.no_reason"
     return out
+
+
+def clean_reason(text):
+    """Il motivo su una riga: i caratteri di controllo e di formato Unicode (Cc, Cf, Cs: a capo, tab, ESC, bidi, spazi
+    a larghezza zero) diventano spazi, perche' il servizio li rifiuta (protocollo §3, 08/12). Il comando invece non si
+    ripulisce mai: un comando con quei caratteri lo rifiuta il servizio, e la scheda mostra solo quello che gira."""
+    t = "".join(" " if unicodedata.category(c) in ("Cc", "Cf", "Cs") else c for c in str(text or ""))
+    return " ".join(t.split())[:REASON_MAX]
 
 
 def split_command(text):
