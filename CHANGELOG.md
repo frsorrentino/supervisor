@@ -2,6 +2,10 @@
 
 ## 0.3.x
 
+- **0.8.245 — 2026-12-08: a message from another session no longer closes the needs-you of the session that gets it; only a prompt of the person does (supervisor-needs-you-peer-08-12).**
+  - On 08/12 at 00:56 a session asked the person, with `supervisor needs-you`, to install a service with sudo. A minute later a message from another session reached it as a prompt, the hook took it for the person's next prompt and closed the request: the card left the phone and the task looked stuck.
+  - The hook now closes it only for a prompt of the person, by the same test of origin that decides which prompts go in the session's inbox as the person's: a `<cross-session-message>`, a notification, a command, the first prompt of `launch --prompt` and a message of `talk` leave it open; what the person writes at the keyboard or sends from the phone closes it. `--until`, `--expires` and «Fatto» close it as before; a block's request (the login) still stays until a turn works.
+  - Test: `tests/needs-you-peer-verify.py` NP1-NP6, red on 0.8.244 (2/6), green now (6/6).
 - **0.8.244 — 2026-12-08: `supervisor root` sends the reason on one clean line: control and format characters become spaces, which the root service now refuses (supervisor-root-approva-07-12).**
   - After its security review the service approva-root refuses the Unicode control and format characters (Cc, Cf, Cs: newline, tab, ESC, bidi marks, zero-width spaces) in the command and in the reason. A reason written by a session can hold a newline or an escape sequence: `supervisor root` now turns each of them into a space before sending it, so the request is not refused for it. The command is never cleaned: one with such characters is refused by the service, and the card only ever shows the command that runs.
   - Test: `tests/root-verify.py` RT1 (a reason with newline, tab, ESC, bidi and zero-width marks) red on 0.8.243 (48/49), green now (49/49).

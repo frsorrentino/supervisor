@@ -701,6 +701,9 @@ PROMPT_RECENT_S = 600
 PROMPT_KEEP_S = 86400
 PROMPT_OWN_ORIGINS = ("terminal", "cron", "unverified", "launch")   # i record che scrive questo hook
 PRUNE_EVERY_S = 3600
+# 08/12/2026 (supervisor-needs-you-peer-08-12): record_person_prompt lo mette a True quando il prompt e' di qualcun altro
+# (un'altra sessione, una notifica, un comando, il prompt di launch, un talk): allora il needs-you resta
+PROMPT_BY_OTHER = [False]
 
 
 def record_person_prompt(p):
@@ -714,6 +717,7 @@ def record_person_prompt(p):
     volta l'ora."""
     text = str(p.get("prompt") or "").strip()
     if not text or text.startswith(PROMPT_SKIP):
+        PROMPT_BY_OTHER[0] = bool(text)
         return
     name = my_tmux_name()
     if not name:
@@ -721,6 +725,7 @@ def record_person_prompt(p):
     try:
         ib = inbox()
         if launch_prompt(ib, name, text, p):
+            PROMPT_BY_OTHER[0] = True
             return None
         now = time.time()
         mine = " ".join(ib.mask_pin(text).split())   # i record sono mascherati («ok ••••»)
@@ -739,7 +744,10 @@ def record_person_prompt(p):
                 continue
             other = " ".join(str(r.get("text") or "").split())
             if other == mine or (len(mine) >= 20 and other.endswith(mine)):
-                return r.get("id") if r.get("origin") == "relay" else None   # 04/11: un messaggio del telefono, gia' in casella
+                if r.get("origin") == "relay":
+                    return r.get("id")   # 04/11: un messaggio del telefono, gia' in casella
+                PROMPT_BY_OTHER[0] = True
+                return None
         # 23/10 16:22 (regressione della 0.8.46): Claude Code 2.1.308 scrive la riga `user` della trascrizione DOPO gli
         # hook, quindi qui l'origine non si sa: il record nasce «unverified» con la via della trascrizione e lo risolve
         # ib.resolve (al prompt seguente, allo Stop, nell'elenco e dentro task ok --inbox)
@@ -1097,13 +1105,15 @@ def run_event(argv):
     elif ev == "UserPromptSubmit":
         if sid:
             (STATE / "waiting" / sid).unlink(missing_ok=True)
+        ledger("prompt", p)   # l'inizio del turno (turn_started per il polso)
+        rec_id = record_person_prompt(p)   # 22/10: l'ok scritto qui vale (casella della sessione, origine terminal)
+        if sid and not PROMPT_BY_OTHER[0]:
             # 1.68: il prompt dopo chiude «ferma per te»; 16/11 (supervisor-blocco-permanente-16-11): non quella di un blocco (il
-            # login), che resta finche' un turno non riesce
+            # login), che resta finche' un turno non riesce; 08/12 (supervisor-needs-you-peer-08-12): solo un prompt della
+            # persona, col criterio d'origine di record_person_prompt; il messaggio di un'altra sessione la lasciava sparire
             ny = STATE / "needs-you" / f"{sid}.json"
             if ny.exists() and not block_needs_you(ny):
                 ny.unlink(missing_ok=True)
-        ledger("prompt", p)   # l'inizio del turno (turn_started per il polso)
-        rec_id = record_person_prompt(p)   # 22/10: l'ok scritto qui vale (casella della sessione, origine terminal)
         recover_queued(my_tmux_name(), p)   # 19/11 (D10): un prompt di prima il cui hook era stato annullato
         mark("record")
         relay_push()   # 08/10 (fase 1): un prompt dalla tastiera arrivava alle app solo al giro del cron
