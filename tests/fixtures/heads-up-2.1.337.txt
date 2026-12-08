@@ -1,0 +1,24 @@
+    - Il deploy del web e il controllo del compito sono verdi.               
+  - Inciampo nella pubblicazione: ho avviato a mano un secondo deploy mentre
+    partiva già quello automatico del push, e si sono annullati a vicenda. Ne ho
+    rilanciato uno, andato a buon fine. Ho aggiornato la nota di memoria sulla  
+    CI del ramo.
+
+  Ho registrato il compito come app-scheda-misura-06-12, difetto di             
+  app-suggerimenti-mazzo-03-12, e ho mandato il resoconto alla master.
+                                                                                
+  Esito: web 0.2.2591 online, la scheda in mano tiene la misura di quella ferma;
+  prova 1557 aperta                                                             
+  Tipo: pubblicato                                      
+
+✻ Cogitated for 9m 16s · done 20:58                                             
+                                                                            [-]
+  Heads up · La scheda di questo compito nel registro descrive il lavoro
+  sbagliato: il piano è copiato da quello della citazione che spariva.       
+  1: Learn more   2: Knew this already   0: Dismiss                             
+                                        new task? /clear to save 137.3k tokens
+─────────────────────────────────────────────────────────────── supervisor-app ─
+❯ Deposita l'esame in model-bench     
+────────────────────────────────────────────────────────────────────────────────
+  Opus 5.5 high · ▸ supervisor-app · week 53%, pace 17%/day · context 14%/1M 
+  ⏵⏵ bypass permissions on (shift+tab to cycle)                               

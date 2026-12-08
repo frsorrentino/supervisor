@@ -448,7 +448,9 @@ def _dim_after(params, dim):
     return dim
 
 
-HEADS_UP_RE = re.compile(r"^\W*✦\s*Heads up\s*·\s*(.*)$")
+# 08/12/2026 (sup-heads-up-2337-07-12): dalla 2.1.337 la riga e' «  Heads up · …», senza «✦»: il simbolo e' facoltativo e
+# puo' essere uno qualsiasi (\W*, come i bordi del riquadro); l'ancora resta la riga dei tasti
+HEADS_UP_RE = re.compile(r"^\W*Heads up\s*·\s*(.*)$")
 HEADS_UP_KEYS_RE = re.compile(r"^\W*1:\s.*\b0:\s*Dismiss\s*$")
 HEADS_UP_TAIL, HEADS_UP_LINES, HEADS_UP_MAX = 25, 10, 300
 

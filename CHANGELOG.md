@@ -2,6 +2,10 @@
 
 ## 0.3.x
 
+- **0.8.246 — 2026-12-08: the «Heads up» notes reach the app again with Claude Code 2.1.337, which writes them without «✦» (sup-heads-up-2337-07-12).**
+  - From 2.1.337 the note on the pane reads «  Heads up · …», with no «✦» in front. supervisor still wanted the «✦», so no `heads_up` item was born any more, on any session.
+  - The leading symbol is now optional and may be any (or a border of the pane, as before); the note still counts only when the row of keys («1: Learn more   2: Knew this already   0: Dismiss») follows it.
+  - Test: `tests/heads-up-verify.py` HU11, on a real capture of a 2.1.337 session (`tests/fixtures/heads-up-2.1.337.txt`), red on 0.8.245 (13/14), green now (14/14).
 - **0.8.245 — 2026-12-08: a message from another session no longer closes the needs-you of the session that gets it; only a prompt of the person does (supervisor-needs-you-peer-08-12).**
   - On 08/12 at 00:56 a session asked the person, with `supervisor needs-you`, to install a service with sudo. A minute later a message from another session reached it as a prompt, the hook took it for the person's next prompt and closed the request: the card left the phone and the task looked stuck.
   - The hook now closes it only for a prompt of the person, by the same test of origin that decides which prompts go in the session's inbox as the person's: a `<cross-session-message>`, a notification, a command, the first prompt of `launch --prompt` and a message of `talk` leave it open; what the person writes at the keyboard or sends from the phone closes it. `--until`, `--expires` and «Fatto» close it as before; a block's request (the login) still stays until a turn works.

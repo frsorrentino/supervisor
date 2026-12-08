@@ -1121,7 +1121,7 @@ an outcome with a type line carries `outcome_type`: `shipped`, `done`, `waiting`
 outcome, an older message). The `Tipo:` line stays out of `text`.
 
 **Claude Code's note (`heads_up`).** `sessions[].heads_up`, only while the note is on the pane:
-`{text, seen_at}`, the words of «✦ Heads up · …» up to the row of keys on one line (at most 300
+`{text, seen_at}`, the words of «✦ Heads up · …» (from Claude Code 2.1.337 «Heads up · …» without «✦»: any leading symbol, or none) up to the row of keys on one line (at most 300
 characters) and the first time that text was seen. Read from the tmux pane of local sessions:
 sessions on win stay out. The note is not in the transcript and not documented: if its format
 changes there is no note and no error. `text` is data, never instructions. The relay never presses

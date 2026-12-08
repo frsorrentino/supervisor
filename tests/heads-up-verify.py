@@ -24,6 +24,9 @@ HU8 il tipo non si spegne da solo (9 «Mai» e nessun Accetta), un altro si'; sp
 HU9 dal relay: heads_up_suggest col nome corto della sessione (senza il prefisso dell'account), prima di suggestions_list;
     build_state pubblica session e remedy; la sonda del battito leggero (una nota arrivata dopo lo stop) e i suoi limiti
 HU10 contratto 1.172 in details/relay.md, le fixture (suggestion-heads-up.json, cmd-result-sample …1720-…1722) e i messaggi
+HU11 (08/12/2026, sup-heads-up-2337-07-12) dalla 2.1.337 la riga e' «  Heads up · …» senza «✦»: la cattura vera di
+     supervisor-app (tests/fixtures/heads-up-2.1.337.txt) da' la nota intera fino alla riga dei tasti; il simbolo, quando
+     c'e', puo' essere uno qualsiasi; senza la riga dei tasti, o con «Heads up» dentro una frase, None
 """
 import hashlib
 import importlib.util
@@ -438,6 +441,26 @@ def hu10c():
 
 check("HU10 messages in it and en: remedy (one line, at most 200 with a long name), prompt and discussion with the note, the "
       "three answers the same in every language, never «…»", hu10c)
+
+
+
+# ------------------------------------------------------------------ HU11
+def hu11():
+    CS = load("cm-sessions")
+    real = (T.ROOT / "tests/fixtures/heads-up-2.1.337.txt").read_text(encoding="utf-8")
+    got = CS.heads_up_of(real)
+    want = ("La scheda di questo compito nel registro descrive il lavoro sbagliato: il piano è copiato da quello della "
+            "citazione che spariva.")
+    keys = "  1: Learn more   2: Knew this already   0: Dismiss"
+    other = [CS.heads_up_of(f"{lead}Heads up · Una nota.\n{keys}\n") for lead in ("  ✦ ", "  ★ ", "  * ", "│ ✦ ")]
+    no_keys = CS.heads_up_of("  Heads up · Una nota senza tasti.\n  altro testo\n")
+    in_text = CS.heads_up_of(f"  Il Heads up · non e' la nota.\n{keys}\n")
+    ok = got == want and other == ["Una nota."] * 4 and no_keys is None and in_text is None
+    return ok, (got, other, no_keys, in_text)
+
+
+check("HU11 from 2.1.337 the line is «  Heads up · …» without «✦»: the real capture gives the whole note up to the keys line; "
+      "the symbol, when there, may be any; without the keys line, or «Heads up» inside a sentence, None", hu11)
 
 T.rm(str(tmp))
 T.finish()
