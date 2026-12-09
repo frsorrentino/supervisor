@@ -2,6 +2,12 @@
 
 ## 0.3.x
 
+- **0.8.249 — 2026-12-09: Claude Code's confirm dialogs, with unnumbered options and «Enter to confirm», are seen and answered from the phone; launch says when a session stops on one, and never chooses (supervisor-dialogo-conferma-09-12).**
+  - On 09/12 a `supervisor launch` with `--resume` left the session stopped on «Make auto mode your default permission mode?» («❯ Yes, set auto mode as my default permission mode» / «No, keep don't ask» / «Enter to confirm · Esc to decline»). `answer --show` said there was no question: it looked for «Enter to select» and numbered options. The session did not count as stopped on a question, and the app showed nothing.
+  - One recogniser for these dialogs (`cm-sessions.confirm_dialog`): the block of lines above «Enter to confirm» with the «❯» cursor on one of them, at the label's column; a line indented further explains the option above. The options are numbered from the top, as Up/Down move.
+  - The session now counts as stopped on a question, so the app gets its card with the options. `answer --show` lists them, and `answer NAME 2` moves the cursor and confirms.
+  - `launch` ends by saying that the session is stopped on a question, with the question and `supervisor answer NAME --show`. It never presses a key there: a permission setting is the person's choice.
+  - Test: `tests/answer-conferma-verify.py` AC1-AC5, on the real screen (`tests/fixtures/auto-mode-dialog-2.1.339.txt`) and a fake claude showing the dialog; red on 0.8.248 (0/5), green now (5/5).
 - **0.8.248 — 2026-12-08: the card of a root request names the session of the list, not a closed duplicate with the same conversation (supervisor-root-nome-08-12).**
   - At 20:18 a `supervisor root` request of the master («master» in tmux and in `sessions`) reached the app as «master-2». The relay adds to the live rows the sessions closed in the registry, and the closed duplicate «master-2» of 16:36 had the master's `session_id`: the lookup by conversation took the last row.
   - Now only live rows count; with more live rows on the same conversation, the one with the tmux name written in the request; without any, the name in the request.

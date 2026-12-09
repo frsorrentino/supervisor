@@ -509,6 +509,16 @@ if [ "$ASPETTA_PERSONA" = si ]; then
   python3 "$CM_SCRIPTS/cm-needsyou.py" --starting "$NOME" "${DOMANDA:-?}" --cwd "$CARTELLA" >/dev/null 2>&1 || true
 fi
 [ -n "$NOTA_RIPRESA" ] && echo "  $NOTA_RIPRESA"
+# 09/12/2026 (supervisor-dialogo-conferma-09-12): una domanda di Claude Code ancora aperta alla fine dell'avvio (il dialogo a
+# conferma «Make auto mode your default permission mode?», una domanda qualunque) si dice qui, con la via per rispondere; la
+# scheda nell'app nasce dallo stato «aspetta» della sessione. Mai una scelta da qui: e' della persona
+if [ "$AGENT" = claude ] && [ -z "$HOST" ] && [ "$ASPETTA_PERSONA" = no ] && [ "$BG" != si ]; then
+  APERTA=$(python3 "$CM_SCRIPTS/cm-answer.py" "$NOME" --show 2>/dev/null) && {
+    DOMANDA=$(python3 -c 'import re,sys; s=sys.stdin.read().splitlines(); q=s[0] if s else ""; m=re.search(r": (.*)$", q); print((m.group(1) if m else q)[:120])' <<<"$APERTA")
+    echo "  nota:      $(cm_msg launch.open_question "name=$NOME" "question=$DOMANDA")"
+    sed 's/^/             /' <<<"$(tail -n +2 <<<"$APERTA")"
+  }
+fi
 # Il link Remote Control: dal registro (1.2), altrimenti dallo schermo (ripiego T55).
 # Il registro nasce PRIMA che il bridge sia connesso: bridgeSessionId arriva qualche secondo
 # dopo (con --continue la master ha letto «non ancora nel registro» il 09/09, poi il link c'era):

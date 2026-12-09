@@ -412,6 +412,54 @@ def screen_of(tmux_name, lines=20):
     return "\n".join(screen.rstrip("\n").splitlines()[-lines:])
 
 
+CONFIRM_FOOT = "Enter to confirm"
+_CONFIRM_OPT = re.compile(r"^(\s*)(❯|>)?(\s*)(\S.*?)\s*$")
+
+
+def confirm_dialog(text):
+    """09/12/2026 (supervisor-dialogo-conferma-09-12): un dialogo a conferma di Claude Code, con le opzioni senza numero e
+    «Enter to confirm» in fondo («Make auto mode your default permission mode?», 2.1.339; «Resume this conversation?»,
+    2.1.304). (domanda, [(n, etichetta, corrente)]) con n contato dall'alto come i tasti, o None. Le opzioni sono il blocco di
+    righe sopra il pie' di pagina con il cursore «❯» su una di loro, alla stessa colonna dell'etichetta; una riga rientrata di
+    piu' e' la spiegazione dell'opzione sopra, non un'opzione. Un dialogo numerato resta di cm-answer (OPTION)."""
+    lines = str(text or "").rstrip("\n").splitlines()
+    foot = next((i for i in range(len(lines) - 1, -1, -1) if CONFIRM_FOOT in lines[i]), None)
+    if foot is None:
+        return None
+    j = foot - 1
+    while j >= 0 and not lines[j].strip():
+        j -= 1
+    block = []
+    while j >= 0 and lines[j].strip():
+        block.insert(0, lines[j])
+        j -= 1
+    cur = [_CONFIRM_OPT.match(l) for l in block]
+    marked = [m for m in cur if m and m.group(2)]
+    if len(marked) != 1 or any(m and re.match(r"\d+\.\s", m.group(4)) for m in cur):
+        return None
+    col = len(marked[0].group(1)) + 1 + len(marked[0].group(3))   # la colonna dell'etichetta
+    opts = []
+    for m in cur:
+        if not m:
+            continue
+        at = len(m.group(1)) + (1 + len(m.group(3)) if m.group(2) else 0)
+        if m.group(2) or at == col:
+            opts.append((len(opts) + 1, m.group(4).strip(), bool(m.group(2))))
+        elif at < col:
+            return None
+    if not 2 <= len(opts) <= 9:
+        return None
+    q = []
+    while j >= 0:
+        x = lines[j].strip().strip("│").strip()
+        if x.startswith(("─", "╌")):
+            break
+        if x:
+            q.insert(0, x)
+        j -= 1
+    return " ".join(q), opts
+
+
 def waits_on_screen(tmux_name, screen=None):
     """T13: due indizi insieme."""
     tail = screen_of(tmux_name) if screen is None else screen
@@ -419,7 +467,8 @@ def waits_on_screen(tmux_name, screen=None):
     # non hanno numero, e il pie' di pagina («Enter to confirm») non e' quello delle domande
     if tail and "Resume this conversation?" in tail and "5-hour usage" in tail:
         return True
-    return bool(tail and WAIT_LIST.search(tail) and WAIT_HINT.search(tail))
+    # 09/12 (supervisor-dialogo-conferma-09-12): il dialogo a conferma, opzioni senza numero
+    return bool(tail and ((WAIT_LIST.search(tail) and WAIT_HINT.search(tail)) or confirm_dialog(tail)))
 
 
 _ESC = re.compile(r"\x1b\[([0-9;:]*)([A-Za-z])")

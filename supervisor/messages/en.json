@@ -241,6 +241,7 @@
   "launch.already_open": "supervisor launch: “{name}” already holds this conversation (or is the live master): no duplicate. To see it: supervisor attach {name}",
   "launch.already_open_window": "supervisor launch: window opened on “{name}”, which already holds this conversation: no duplicate.",
   "launch.already_open_prompt": "supervisor launch: the first prompt goes to “{name}” as a message (talk).",
+  "launch.open_question": "“{name}” is stopped on a Claude Code question: “{question}”. supervisor does not choose by itself: answer from the app or with `supervisor answer {name} --show`",
   "launch.root_old_name": "supervisor launch: the root session is open under its old name “{old}” (opened before the update). It is now always called “{name}”, without the account's prefix: close it with `supervisor close {old}` and launch again, the conversation picks up where it was.",
   "launch.resume_missing": "supervisor launch: no conversation “{id}” for this directory.\n  looked in: {dir}",
   "launch.resume_recent": "  most recent (id, size, last modified):",

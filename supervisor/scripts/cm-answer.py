@@ -12,7 +12,8 @@ all'opzione voluta, si verifica sullo schermo e si conferma con Invio: e' la ste
 `launch` per i dialoghi di fiducia (T3). Provato dal vivo il 10/09/2026: «Down, Enter» → «→ Blu»
 e la sessione riparte. Un messaggio nell'inbox NON risponde a un dialogo aperto.
 
-Senza «Enter to select» sullo schermo non c'e' nessuna domanda: esce senza toccare tasti. Il dialogo di permesso
+Senza «Enter to select» sullo schermo non c'e' nessuna domanda: esce senza toccare tasti (09/12: o un dialogo a conferma,
+con le opzioni senza numero e «Enter to confirm»: si numerano dall'alto, come i tasti Su/Giu'). Il dialogo di permesso
 con la conferma chiesta da un hook finisce invece con «Esc to cancel · Tab to amend»: vale anche quello, ma solo
 con il cursore «❯» su una voce numerata (30/09, dal vivo: il permesso dell'Agent arrivava al telefono senza opzioni).
 E' il pezzo che manca al telefono: dalla master, «rispondi 2 a progetto-x» → `supervisor answer progetto-x 2`.
@@ -61,8 +62,13 @@ FOOT_KIND = {"type": "type something", "chat": "chat about this"}
 
 
 def items(text):
-    """Tutte le voci numerate del dialogo, opzioni e pie' di pagina: [(n, label, corrente)]."""
-    return [(int(m.group(2)), m.group(3).strip(), bool(m.group(1))) for m in map(OPTION.match, text.splitlines()) if m]
+    """Tutte le voci numerate del dialogo, opzioni e pie' di pagina: [(n, label, corrente)]. 09/12: senza numeri, le
+    opzioni di un dialogo a conferma («Enter to confirm»), numerate dall'alto (cm-sessions.confirm_dialog)."""
+    got = [(int(m.group(2)), m.group(3).strip(), bool(m.group(1))) for m in map(OPTION.match, text.splitlines()) if m]
+    if got:
+        return got
+    d = sessions.confirm_dialog(text)
+    return list(d[1]) if d else []
 
 
 def tmux(*args):
@@ -133,7 +139,9 @@ def parse(text):
     lines = text.splitlines()
     if not any(FOOTER in l for l in lines) and not (any(FOOTER_PERMISSION in l for l in lines)
                                                     and any((m := OPTION.match(l)) and m.group(1) for l in lines)):
-        return None
+        # 09/12/2026 (supervisor-dialogo-conferma-09-12): il dialogo a conferma, opzioni senza numero e «Enter to confirm»
+        d = sessions.confirm_dialog(text)
+        return ("", d[0], [(n, lab, cur, "") for n, lab, cur in d[1]], True) if d else None
     options, header, question = [], "", ""
     for i, l in enumerate(lines):
         m = OPTION.match(l)

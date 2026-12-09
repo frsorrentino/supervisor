@@ -12,6 +12,8 @@
 #   question      dopo il prompt mostra un menu numerato con «Enter to select» (T13)
 #   bridge-late   si registra SUBITO ma il bridgeSessionId (link) arriva dopo FAKE_CLAUDE_DELAY secondi,
 #                 e niente link sullo schermo: nota (a) della master, 09/09/2026
+#   auto-mode     dopo l'avvio il dialogo a conferma «Make auto mode your default permission mode?» di Claude Code 2.1.339
+#                 (opzioni senza numero, «Enter to confirm · Esc to decline»); la scelta va in FAKE_CLAUDE_KEYS_LOG
 #   resume-quota  dopo l'avvio l'avviso «Resume this conversation?» di Claude Code 2.1.304 (testo dal binario 2.1.305),
 #                 opzioni numerate, cursore su «Resume»; resume-quota-new: cursore su «Start a new conversation»;
 #                 resume-quota-idle: opzioni senza numero (trigger idle). La scelta va in FAKE_CLAUDE_KEYS_LOG
@@ -147,6 +149,30 @@ resume_quota() {  # 21/10/2026: l'avviso sul costo della ripresa; Invio su «Res
   printf '\033[2J\033[H ▐▛███▛█   Claude Code v2.1.305 (fake)\n'
 }
 case "$SCEN" in *,resume-quota,*|*,resume-quota-new,*|*,resume-quota-idle,*) sleep "${FAKE_CLAUDE_RQ_DELAY:-1}"; resume_quota ;; esac
+
+auto_mode() {  # 09/12/2026: il dialogo a conferma di Claude Code 2.1.339 «Make auto mode your default permission mode?»
+  # (opzioni senza numero, «Enter to confirm · Esc to decline»; testo dalla schermata vera). La scelta va in FAKE_CLAUDE_KEYS_LOG
+  local sel=0 k k2 labs=("Yes, set auto mode as my default permission mode" "No, keep don't ask")
+  amdraw() {
+    printf '\033[2J\033[H─────────────────────────────────────────────────────────────\n  Make auto mode your default permission mode?\n\n'
+    printf '  Auto mode lets Claude handle permission prompts automatically. Claude checks each tool call for risky\n'
+    printf '  actions and prompt injection before executing, runs the ones it assesses as lower-risk, and blocks the\n  rest.\n\n'
+    local i p
+    for i in 0 1; do p="  "; [ "$i" = "$sel" ] && p="❯ "; printf '  %s%s\n' "$p" "${labs[$i]}"; done
+    printf '\n  Enter to confirm · Esc to decline\n'
+  }
+  amdraw
+  while IFS= read -rsn1 k; do
+    case "$k" in
+      $'\x1b') read -rsn2 -t 1 k2 2>/dev/null || true
+               case "${k2:-}" in '[B') sel=1 ;; '[A') sel=0 ;; *) [ -n "${FAKE_CLAUDE_KEYS_LOG:-}" ] && echo "auto-mode: declined" >> "$FAKE_CLAUDE_KEYS_LOG"; break ;; esac
+               amdraw ;;
+      "") [ -n "${FAKE_CLAUDE_KEYS_LOG:-}" ] && echo "auto-mode: ${labs[$sel]}" >> "$FAKE_CLAUDE_KEYS_LOG"; break ;;
+    esac
+  done
+  printf '\033[2J\033[H ▐▛███▛█   Claude Code v2.1.339 (fake)\n'
+}
+case "$SCEN" in *,auto-mode,*) sleep "${FAKE_CLAUDE_RQ_DELAY:-1}"; auto_mode ;; esac
 
 menu3() {  # come menu, ma SENZA le righe di descrizione sotto le opzioni
   local q="$1"; shift; local opts=("$@") i
