@@ -1,0 +1,42 @@
+{
+  "_doc": "Contratto 1.175: state.pc_devices (gli uid delle finestre dell'app su questo PC), l'op open_url dalla finestra del PC e tre risultati (aperto, indirizzo rifiutato, dispositivo non del PC).",
+  "state": {
+    "pc_devices": [
+      "NKpcUid0000000000000000000a1"
+    ],
+    "ops_tail": [
+      "open_url"
+    ]
+  },
+  "cmds": [
+    {
+      "id": "6f1c2d3e-1750-4000-8000-000000001750",
+      "op": "open_url",
+      "session": null,
+      "arg": "https://preventivi.example.com/p/2026-118",
+      "by": "web",
+      "device": "web",
+      "uid": "NKpcUid0000000000000000000a1"
+    }
+  ],
+  "results": [
+    {
+      "id": "6f1c2d3e-1750-4000-8000-000000001750",
+      "ok": true,
+      "text": "aperto nel browser del PC: preventivi.example.com",
+      "at": 1796814000
+    },
+    {
+      "id": "6f1c2d3e-1751-4000-8000-000000001751",
+      "ok": false,
+      "text": "apri link: solo un indirizzo http o https intero, senza spazi, caratteri di controllo né credenziali",
+      "at": 1796814010
+    },
+    {
+      "id": "6f1c2d3e-1752-4000-8000-000000001752",
+      "ok": false,
+      "text": "apri link: questo dispositivo non è una finestra dell'app su questo PC (relay.pc_devices)",
+      "at": 1796814020
+    }
+  ]
+}

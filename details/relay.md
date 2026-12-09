@@ -1723,3 +1723,12 @@ Contract 1.174 (08/12/2026, asked by the maintainer from the phone at 16:43: a c
 - **An ok in the box of a former peer name.** A session renamed in tmux keeps its peer name until its next start, and the person's messages land in that name's box: `task approve --inbox` now accepts, from a session in tmux, a record addressed to a name that Claude Code's registry gives to an ancestor claude process of the caller.
 - Fixture: `duplicate-sample.json` (two sessions as `/state` publishes them, one with `duplicate_of`; the op in `cmds`; an ok and two refusals in `results`).
 - Test: `tests/sessions-duplicate-verify.py` (SD1-SD6).
+
+Contract 1.175 (09/12/2026, asked by the maintainer from the web app at 10:44: «the links from supervisor must not open with the chrome supervisor account, but with mine»; task supervisor-link-pc-09-12). Additive, `v` stays 1. On the PC the app runs in a Chrome profile of its own, without the person's account, and Chrome opens a link in the profile of its window. The PC's default browser (`xdg-open`) is the person's.
+
+- **`relay.pc_devices`**: the uids of the paired devices that are windows of the app on this PC (config, a list; empty by default). **`/state.pc_devices`**, only when not empty: those uids. An app that finds its own uid there is on the PC.
+- **op `open_url`** `{arg: address}`: the relay opens the address with `relay.open_url_cmd` (default `xdg-open`, `open` on macOS), the address as its only argument, untouched, never through a shell, detached; the display of the desktop is added when the daemon has none. Accepted only from a device of `relay.pc_devices` (the command's `uid`), only a whole `http` or `https` address with a host, without spaces, control characters or credentials, at most 2048 characters. The usual cmd-result: ok «aperto nel browser del PC: <host>»; refusals with the reason in `text`.
+- **Outside `OPS`**, like the root ops and `close_duplicate`: always accepted, offered at the end of `/state.ops` only with `relay.pc_devices`, so `/state.ops` does not change without it.
+- The app, in its PC window, sends external links (`http`, `https`) with `open_url` instead of opening them itself; on a refusal it opens them as before. Links of the app itself stay in the app.
+- Fixture: `open-url-sample.json` (`pc_devices` in the state, the op in `cmds`, an ok and two refusals in `results`).
+- Test: `tests/link-pc-verify.py` (LP1-LP5).

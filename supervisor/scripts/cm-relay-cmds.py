@@ -3008,7 +3008,7 @@ def execute(cmd):
     op = str(cmd.get("op") or "")
     session = str(cmd.get("session") or "")
     arg = cmd.get("arg")
-    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS:   # 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate
+    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS:   # 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url
         return False, M("relay.cmd_not_allowed", op=op or "?")
     tm = tmux_of(session)
     info = last_sessions().get(session) or {}
@@ -3262,6 +3262,8 @@ def execute(cmd):
             return close_sessions(cmd, arg, session)
         if op == "close_duplicate":   # 1.174
             return close_duplicate(cmd, arg)
+        if op == "open_url":   # 1.175
+            return open_url(cmd, arg)
         if op == "sys_kill":   # 1.90
             return sys_kill(cmd, arg)
         if op == "sys_unit_stop":   # 1.91

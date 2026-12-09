@@ -239,6 +239,10 @@ DEFAULTS = {
               "colors": {}, "awaiting_max_s": 1800, "agenda_file": "", "gh_bin": "gh", "agenda_owner": "owner", "duplicate_prompt_s": 60,
               # scorta su Telegram quando il polso non riceve da tanto (0 = mai): 10 minuti
               "telegram_fallback_after_s": 600, "alarm_after_s": 900,
+              # 09/12/2026 (contratto 1.175, supervisor-link-pc-09-12): gli uid dei dispositivi che sono finestre dell'app su
+              # questo PC (op open_url: un link esterno nel browser predefinito della persona) e il comando che lo apre
+              # ("" = xdg-open, su macOS open)
+              "pc_devices": [], "open_url_cmd": "",
               # contesto di una sessione (1.13.1): dove una statusline salva la finestra dichiarata da Claude Code, e i
               # modelli il cui id non dice se la finestra e' da 1M o standard (sotto i 200k token il contesto resta null;
               # 27/10/2026, Claude Code 2.1.311: anche Sonnet 5.5, l'id non porta mai [1m]; 12/11/2026, Claude Code 2.1.321:

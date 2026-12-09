@@ -39,6 +39,7 @@ import mimetypes
 import os
 import re
 import resource
+import shlex
 import shutil
 import socket
 import ssl
@@ -92,6 +93,10 @@ ROOT_OPS = ("root_approva", "root_rifiuta", "root_reg_info", "root_registra", "r
 # 08/12/2026 (1.174, supervisor-doppioni-08-12): close_duplicate, fuori da OPS come le op di root: accettata sempre, offerta in
 # /state.ops solo quando una sessione e' un doppione (duplicate_of), in coda alle altre: senza doppioni /state.ops non cambia
 DUP_OPS = ("close_duplicate",)
+# 09/12/2026 (1.175, supervisor-link-pc-09-12): open_url, fuori da OPS: accettata sempre, offerta in /state.ops solo con
+# relay.pc_devices (le finestre dell'app su questo PC), e solo da loro eseguita
+PC_OPS = ("open_url",)
+OPEN_URL_MAX = 2048
 LAST_MAX = 4000   # 1.4: l'ultimo messaggio per la lettura vocale — oltre, l'ascolto non regge
 
 
@@ -1461,7 +1466,7 @@ def collect_sources(now=None):
         "devices": read_json(devices_path(), {}), "seen": seen_cached(now), "activity": read_json(device_activity_path(), {}), "recurring": _load("cm-recurring").for_state(),
         "icons": icons, "colors": R.get("colors") or None, "tool_notes": notes, "runtime": runtime,
         "favicons": favicons_of(rows),   # 1.153
-        "advice": advice_of(rows, now), "duplicates": dups, "approvals": approvals_list(),
+        "advice": advice_of(rows, now), "duplicates": dups, "approvals": approvals_list(), "pc_devices": pc_devices(),   # 1.175
         "attention": attention_open(rows, ledger), "needs_you": needs_you_of(rows),
         "attention_dismissed": read_json(rdir() / "attention-dismissed.json", {}),   # 1.80: i turn_blocking chiusi dall'app
         "handoffs": handoffs_of(rows), "resolved": resolved_of(questions, rows, now), "project_parents": sorted({str(Path(x["path"]).parent) for x in inv}),
@@ -1778,6 +1783,55 @@ def root_requests_list(rows, now):
                or next((r for r in live if r.get("tmux") and r.get("tmux") == rec.get("sessione")), None))
         return name(hit) if hit else rec.get("sessione")
     return [rt.for_state(r, who(r)) for r in recs]
+
+
+def pc_devices():
+    """1.175: gli uid dei dispositivi che sono finestre dell'app su questo PC (relay.pc_devices)."""
+    v = R.get("pc_devices")
+    return [str(u).strip() for u in v if isinstance(u, str) and u.strip()] if isinstance(v, list) else []
+
+
+def _display_env():
+    """L'ambiente per il browser: quello del demone, col display del desktop se gli manca (come cm_recover_display)."""
+    env = dict(os.environ)
+    if not (env.get("WAYLAND_DISPLAY") or env.get("DISPLAY")):
+        rt = env.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+        if os.path.exists(os.path.join(rt, "wayland-0")):
+            env.update(XDG_RUNTIME_DIR=rt, WAYLAND_DISPLAY="wayland-0")
+        if os.path.exists("/tmp/.X11-unix/X0"):
+            env["DISPLAY"] = ":0"
+    return env
+
+
+def open_url(cmd, arg):
+    """1.175 (09/12/2026, supervisor-link-pc-09-12; l'utente alle 10:44: «i link da supervisor non devono aprire con account
+    chrome supervisor, ma con account mio»): op open_url, arg l'indirizzo. Sul PC l'app gira in un profilo di Chrome suo,
+    e Chrome apre i link nel profilo della finestra; qui l'indirizzo va al browser predefinito della persona (xdg-open,
+    relay.open_url_cmd). Solo da un dispositivo di relay.pc_devices (cmd.uid), solo http/https con un host, senza spazi,
+    caratteri di controllo o credenziali, al massimo OPEN_URL_MAX: l'indirizzo e' l'unico argomento del comando, intatto,
+    mai attraverso una shell. Il comando parte staccato."""
+    uid = cmd.get("uid")
+    if not isinstance(uid, str) or uid not in pc_devices():
+        return False, M("relay.cmd_open_url_not_pc")
+    url = arg if isinstance(arg, str) else ""
+    try:
+        u = urllib.parse.urlsplit(url)
+        host, user, pw = u.hostname, u.username, u.password
+    except ValueError:
+        return False, M("relay.cmd_open_url_bad")
+    if (not url or len(url) > OPEN_URL_MAX or any(c.isspace() or unicodedata.category(c)[0] == "C" for c in url)
+            or u.scheme.lower() not in ("http", "https") or not url.lower().startswith(u.scheme.lower() + "://")
+            or not host or user is not None or pw is not None):
+        return False, M("relay.cmd_open_url_bad")
+    line = str(R.get("open_url_cmd") or "") or ("open" if sys.platform == "darwin" else "xdg-open")
+    argv = shlex.split(line) + [url]
+    try:
+        subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, env=_display_env())
+    except OSError as e:
+        return False, M("relay.cmd_open_url_failed", cmd=argv[0], err=str(e)[:120])
+    log(f"open_url: {host} ({len(url)} caratteri)")
+    return True, M("relay.cmd_open_url_done", host=host)
 
 
 def root_op(cmd, op, arg):
@@ -3622,7 +3676,7 @@ def offered_ops(duplicates=False):
     if night_report_latest() is None:
         off = off + ("night",)
     return ([o for o in OPS if o not in off] + (list(ROOT_OPS) if root_mod().offered() else [])
-            + (list(DUP_OPS) if duplicates else []))   # 1.174
+            + (list(DUP_OPS) if duplicates else []) + (list(PC_OPS) if pc_devices() else []))   # 1.174, 1.175
 
 
 # 13/11/2026 (supervisor-agenda-raffica-13-11): la web, avuto «no agenda file», richiedeva subito: 10.512 richieste in

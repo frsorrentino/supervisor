@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.250 — 2026-12-09: on the PC a link touched in the app's window can open in the person's own browser, not in the app's Chrome profile (supervisor-link-pc-09-12).**
+  - The maintainer, from the web app at 10:44: the links from supervisor must not open in the «Supervisor» Chrome profile, without their account. On the PC the app runs in a Chrome profile of its own, and Chrome opens a link in the profile of its window. The default browser (`xdg-open`) is theirs.
+  - Contract 1.175: `relay.pc_devices` lists the uids of the paired devices that are windows of the app on this PC, and `/state.pc_devices` publishes them: an app that finds its own uid there is on the PC. The new op `open_url` opens an address with `relay.open_url_cmd` (default `xdg-open`). The address is its only argument, untouched, never through a shell. Only from those devices, only whole `http`/`https` addresses with a host, without spaces, control characters or credentials, at most 2048 characters. Like the root ops it sits outside `OPS`, offered only with `relay.pc_devices`.
+  - The app's side (sending external links with `open_url` from the PC window) is app-link-pc-09-12.
+  - Test: `tests/link-pc-verify.py` LP1-LP5, red on 0.8.249 (2/5: the refusals held because the op did not exist), green now (5/5).
 - **0.8.249 — 2026-12-09: Claude Code's confirm dialogs, with unnumbered options and «Enter to confirm», are seen and answered from the phone; launch says when a session stops on one, and never chooses (supervisor-dialogo-conferma-09-12).**
   - On 09/12 a `supervisor launch` with `--resume` left the session stopped on «Make auto mode your default permission mode?» («❯ Yes, set auto mode as my default permission mode» / «No, keep don't ask» / «Enter to confirm · Esc to decline»). `answer --show` said there was no question: it looked for «Enter to select» and numbered options. The session did not count as stopped on a question, and the app showed nothing.
   - One recogniser for these dialogs (`cm-sessions.confirm_dialog`): the block of lines above «Enter to confirm» with the «❯» cursor on one of them, at the label's column; a line indented further explains the option above. The options are numbered from the top, as Up/Down move.

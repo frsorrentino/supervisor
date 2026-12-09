@@ -1040,6 +1040,10 @@ def build_state(src, now, fit=True):
     # sono; fit_state non le tocca mai: la scheda mostra sempre il comando intero
     if src.get("root_requests"):
         state["root"] = [dict(e, sessione=canon_session(e.get("sessione"), src.get("rows"))) for e in src["root_requests"]]
+    # 1.175 (09/12, supervisor-link-pc-09-12): gli uid dei dispositivi che sono finestre dell'app su questo PC (relay.pc_devices):
+    # un'app che trova il suo uid qui apre i link esterni con l'op open_url, nel browser della persona. Assente senza
+    if src.get("pc_devices"):
+        state["pc_devices"] = [str(u) for u in src["pc_devices"]][:8]
     # 1.64: le cartelle madri ammesse per un progetto nuovo dal telefono (op project_new); assente = relay precedente
     if src.get("project_parents"):
         state["project_parents"] = list(src["project_parents"])
