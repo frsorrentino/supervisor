@@ -48,14 +48,14 @@ run_detached() {  # esegue staccato dal terminale corrente, oppure stampa (dry r
 
 # 11/12/2026 (supervisor-yakuake-11-12): il maintainer vuole le sessioni in Yakuake, non in Konsole. Yakuake non ha una riga di
 # comando per «scheda nuova con questo comando»: si passa da D-Bus (qdbus6, qdbus se manca). addSession apre la scheda,
-# setTabTitle le da' il nome della sessione (provato: resta, l'OSC 0 di attach non lo sovrascrive), runCommandInTerminal
+# setTabTitle le da' il titolo della sessione (provato: resta, l'OSC 0 di attach non lo sovrascrive), runCommandInTerminal
 # scrive nella shell « exec <dispatcher> attach NOME [ephemeral]»: con exec la shell diventa attach, e quando attach esce
 # la scheda si chiude da sola (provato sullo Yoga l'11/12); lo spazio in testa lo tiene fuori dalla cronologia.
 # Non invadente: la scheda attiva torna quella di prima (raiseSession) e Yakuake chiuso resta chiuso (niente
 # toggleWindowState). Yakuake spento si avvia e si aspetta il suo nome su D-Bus; appena avviato si usa la sua prima
 # scheda, invece di lasciarne una vuota. Mai Konsole al suo posto: senza Yakuake o senza risposta, errore e uscita 3.
 yakuake_open() {
-  local nome="$1" mode="${2:-}" q sid tid prev cmd avviato=no i
+  local nome="$1" mode="${2:-}" q sid tid prev cmd avviato=no i titolo="$1"
   cmd=" exec $(printf '%q ' "$DISPATCH" attach "$nome" ${mode:+"$mode"})"
   cmd="${cmd% }"
   if [ "${CM_TERMINAL_DRY_RUN:-}" = 1 ]; then printf 'yakuake tab %s:%s\n' "$nome" "$cmd"; return 0; fi
@@ -85,7 +85,11 @@ yakuake_open() {
   fi
   tid="$(yq /yakuake/sessions terminalIdsForSessionId "$sid")"; tid="${tid%%,*}"
   [[ "$tid" =~ ^[0-9]+$ ]] || { cm_msg terminal.yakuake_no_dbus "s=10" >&2; return 3; }
-  yq /yakuake/tabs setTabTitle "$sid" "$nome" >/dev/null
+  # 11/12/2026 (heads-up dal telefono): nel titolo il pallino colorato che attach scrive con OSC 0 e Konsole mostrava
+  # (tabtitle=%w), non il nome nudo: Yakuake tiene il titolo di setTabTitle e ignora l'OSC 0, quindi lo stesso titolo
+  # qui, da cm-color.sh (il colore sta nel registro della sessione viva: lo stesso che attach chiede dopo)
+  if [ "${CM_TABS_TITLE:-true}" = true ]; then titolo="$("$CM_SCRIPTS/cm-color.sh" "$nome" 2>/dev/null)" || titolo="$nome"; fi
+  yq /yakuake/tabs setTabTitle "$sid" "${titolo:-$nome}" >/dev/null
   yq /yakuake/sessions runCommandInTerminal "$tid" "$cmd" >/dev/null || { cm_msg terminal.yakuake_no_dbus "s=10" >&2; return 3; }
 }
 

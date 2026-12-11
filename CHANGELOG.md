@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.252 — 2026-12-11: a Yakuake tab shows the session's coloured dot and name, as a Konsole tab did, not the bare name (supervisor-yakuake-11-12).**
+  - With 0.8.251 the tab got the bare name: Yakuake keeps the title set through D-Bus and ignores the OSC 0 title `attach` writes, so the coloured dot Konsole showed (`tabtitle=%w`) was gone. Raised as a heads-up from the phone.
+  - The backend now sets the same title `attach` writes, from `cm-color.sh` (the colour comes from the registry of the live session, so it is the one `attach` asks for afterwards); with `tabs.title: false` the bare name, as before.
+  - Tried on real hardware on 11/12: the tab «🟣 prova-pallino», closed by `close-tab`.
+  - Test: `tests/terminal-yakuake-verify.py` Y1-Y11, red on 0.8.251 (11/14: Y1-Y3 found the bare name), green now (14/14).
 - **0.8.251 — 2026-12-11: Yakuake is a supported terminal: with `terminal.backend: yakuake`, `launch`, `restart` and `attach` open the session in a new Yakuake tab named after it, and `close` closes that tab (supervisor-yakuake-11-12).**
   - The maintainer, from the web app at 10:40: «I see the session was launched in Konsole, can we always launch it in Yakuake?». Yakuake had no backend: Konsole was the only KDE terminal.
   - Yakuake has no command line for «a new tab running this»: the backend goes through D-Bus with `qdbus6` (`qdbus` when it is missing). `addSession` opens the tab, `setTabTitle` gives it the session's name (tried: Yakuake keeps it, the OSC 0 title of `attach` does not replace it), `runCommandInTerminal` types ` exec <dispatcher> attach <name> [ephemeral]` in its shell: the shell becomes `attach`, so the tab closes when the session ends; the leading space keeps it out of the shell history.

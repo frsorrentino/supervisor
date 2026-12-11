@@ -5,7 +5,8 @@ nuova di Yakuake, via D-Bus, col nome della sessione; non invadente; mai Konsole
 Un qdbus6 finto nel PATH tiene lo stato di un Yakuake finto (schede, scheda attiva) e registra ogni chiamata; uno
 `yakuake` finto «si avvia» (o resta muto); un `konsole` finto registra se qualcuno lo chiama.
 
-Y1 Yakuake acceso: addSession, raiseSession della scheda di prima, setTabTitle col nome, runCommandInTerminal con
+Y1 Yakuake acceso: addSession, raiseSession della scheda di prima, setTabTitle col titolo di `supervisor color` (pallino
+   colorato e nome, come Konsole lo mostrava), runCommandInTerminal con
    « exec <dispatcher> attach NOME ephemeral»; mai toggleWindowState (chiuso resta chiuso); rc 0
 Y2 senza ephemeral: il comando finisce con «attach NOME»; un nome con caratteri da shell arriva quotato
 Y3 Yakuake spento: si avvia, si aspetta il suo nome su D-Bus, si usa la sua prima scheda (niente addSession), rc 0
@@ -17,6 +18,7 @@ Y8 dry run: la riga col comando, nessuna chiamata
 Y9 close-tab: il solo client tmux in una scheda di Yakuake (processo antenato «yakuake») riceve SIGHUP, la scheda si
    chiude, la sessione effimera finisce: rc 0 «Yakuake, la scheda di <tty>»; col backend yakuake e un client in kitty:
    rc 3, niente chiuso
+Y11 con tabs.title false: il nome nudo nel titolo
 Y10 le chiavi nuove in it.json e en.json; doctor non dice «sconosciuto»: BACKEND_BIN conosce yakuake
 """
 import json
@@ -94,11 +96,12 @@ def fakebin(name, qdbus=True, yakuake=True):
     return d
 
 
-def run(case, *args, running=True, qdbus=True, yakuake=True, display="wayland-0", extra=None):
+def run(case, *args, running=True, qdbus=True, yakuake=True, display="wayland-0", extra=None, tabs=None):
     cfg = tmp / f"config-{case}.json"
     cfg.write_text(json.dumps({"language": "it", "state_dir": str(state_dir),
                                "accounts": {"default": {"config_dir": str(home / ".claude")}},
-                               "terminal": {"backend": "yakuake"}}))
+                               "terminal": {"backend": "yakuake"}, "tabs": dict({"color_registry": str(tmp / f"{case}.colors")},
+                                                                                 **(tabs or {}))}))
     st, log = tmp / f"{case}.state", tmp / f"{case}.log"
     st.write_text(json.dumps({"running": True, "sessions": [0, 3, 5], "active": 3, "next": 6} if running else {"running": False}))
     log.write_text("")
@@ -123,7 +126,8 @@ seq = methods(calls)
 T.check("Y1 Yakuake running: addSession, raiseSession of the tab before, setTabTitle, runCommandInTerminal; rc 0",
         r.returncode == 0 and seq == ["activeSessionId", "addSession", "raiseSession", "terminalIdsForSessionId", "setTabTitle",
                                       "runCommandInTerminal"]
-        and calls[2][3:] == ["3"] and calls[3][3:] == ["6"] and st["titles"] == {"6": "alfa"}
+        and calls[2][3:] == ["3"] and calls[3][3:] == ["6"] and list(st["titles"]) == ["6"]
+        and st["titles"]["6"].endswith(" alfa") and not st["titles"]["6"][0].isascii()
         and st["commands"] == {"106": f" exec {DISPATCH} attach alfa ephemeral"} and st["active"] == 3,
         f"rc {r.returncode} {seq} {st} {r.stderr}")
 T.check("Y1 never toggleWindowState, never Konsole", "toggleWindowState" not in seq and "konsole" not in log and not st.get("shown"),
@@ -133,15 +137,18 @@ r, calls, st, log = run("y2", "beta")
 r2, calls2, st2, _ = run("y2b", "be ta;x")
 T.check("Y2 without ephemeral the command ends with «attach NOME»; a name with shell characters arrives quoted",
         r.returncode == 0 and st["commands"] == {"106": f" exec {DISPATCH} attach beta"}
-        and st2["commands"] == {"106": f" exec {DISPATCH} attach be\\ ta\\;x"} and st2["titles"] == {"6": "be ta;x"},
+        and st2["commands"] == {"106": f" exec {DISPATCH} attach be\\ ta\\;x"} and st2["titles"]["6"].endswith(" be ta;x"),
         f"{st} {st2} {r.stderr} {r2.stderr}")
 
 r, calls, st, log = run("y3", "gamma", "ephemeral", running=False)
 seq = methods([c for c in calls])
 T.check("Y3 Yakuake off: started, waited for on D-Bus, its first tab used (no addSession); rc 0",
         r.returncode == 0 and "yakuake started" in log and "addSession" not in seq and "raiseSession" not in seq
-        and st["titles"] == {"0": "gamma"} and st["commands"] == {"100": f" exec {DISPATCH} attach gamma ephemeral"}
+        and st["titles"]["0"].endswith(" gamma") and st["commands"] == {"100": f" exec {DISPATCH} attach gamma ephemeral"}
         and "konsole" not in log, f"rc {r.returncode} {seq} {st} {log} {r.stderr}")
+
+r, calls, st, log = run("y11", "iota", tabs={"title": False})
+T.check("Y11 tabs.title false: the bare name in the tab", r.returncode == 0 and st["titles"] == {"6": "iota"}, f"{st} {r.stderr}")
 
 r, calls, st, log = run("y4", "delta", running=False, extra={"YK_MUTE": "1"})
 T.check("Y4 Yakuake started but mute on D-Bus: rc 3 «non risponde», Konsole never called",
