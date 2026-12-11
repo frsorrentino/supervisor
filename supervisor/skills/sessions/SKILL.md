@@ -59,7 +59,8 @@ il percorso completo.
 browser. Se `launch` fallisce, riporta il suo messaggio: dice cosa fare.
 
 Una scheda del terminale si apre sul desktop (backend da config: Terminale di ChromeOS via
-garcon, gnome-terminal, kitty, Konsole, iTerm2, Terminal.app, Windows Terminal). Su Konsole, con
+garcon, gnome-terminal, kitty, Konsole, Yakuake, iTerm2, Terminal.app, Windows Terminal). Su Yakuake è una scheda
+nuova col nome della sessione, aperta via D-Bus senza cambiare la scheda attiva né mostrare Yakuake se è nascosto. Su Konsole, con
 `terminal.open_as_tab`, è una scheda della finestra di Konsole aperta solo se Konsole gira in un solo
 processo («Esegui tutte le finestre di Konsole in un singolo processo»): altrimenti una finestra sua, e
 `supervisor doctor` dice come attivarlo. Su ChromeOS, con

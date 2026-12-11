@@ -1177,6 +1177,9 @@ def prereq_rows(m, cfg):
     # sessione apre una finestra sua (provato su Konsole 26.08: un processo e una finestra in piu' per sessione)
     if be == "konsole" and cfg["terminal"].get("open_as_tab", True) and not konsole_single_process(m):
         rows.append(("WARN", "doctor.konsole_windows", {}, msg(cfg, "doctor.fix_konsole_windows")))
+    # 11/12/2026 (supervisor-yakuake-11-12): Yakuake si comanda da D-Bus, con qdbus6 (o qdbus)
+    if be == "yakuake" and not (m.which("qdbus6") or m.which("qdbus")):
+        rows.append(("FAIL", "doctor.backend_bin_missing", {"backend": be, "bin": "qdbus6"}, msg(cfg, "doctor.fix_yakuake_qdbus")))
 
     # 12/11 (supervisor-ambito-sessioni-12-11): quali sessioni legge supervisor, e come cambiarlo
     if sessions_scope(cfg) == "all":
@@ -1708,7 +1711,7 @@ def cmd_init(args):
 
 
 # ------------------------------------------------------------------ doctor
-BACKEND_BIN = {"chromeos": None, "gnome": "gnome-terminal", "kitty": "kitty", "konsole": "konsole", "iterm2": "osascript",
+BACKEND_BIN = {"chromeos": None, "gnome": "gnome-terminal", "kitty": "kitty", "konsole": "konsole", "yakuake": "yakuake", "iterm2": "osascript",
                "macos-terminal": "osascript", "wt": "wt.exe", "none": None, "auto": None}
 
 

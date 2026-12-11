@@ -198,7 +198,7 @@ To undo everything: `supervisor relay uninstall`, `claude plugin uninstall super
 
 It runs every day on one workstation (ChromeOS, two accounts, up to eight
 sessions) and was tried on a clean WSL2 install with Windows Terminal and on KDE
-Plasma with kitty and Konsole. The other terminals are supported in code but not
+Plasma with kitty, Konsole and Yakuake. The other terminals are supported in code but not
 yet tried on real hardware. Terminals and
 every configuration key: [details/configuration.md](details/configuration.md).
 

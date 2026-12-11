@@ -5,7 +5,8 @@
 #   cm-terminal.sh detect                    stampa il backend che userebbe
 #
 # Backend: chromeos (garcon, Terminale di ChromeOS) · gnome (gnome-terminal) ·
-# kitty · konsole (KDE: una scheda della finestra aperta) · iterm2 · macos-terminal ·
+# kitty · konsole (KDE: una scheda della finestra aperta) · yakuake (KDE: una scheda nuova, via D-Bus) ·
+# iterm2 · macos-terminal ·
 # wt (Windows Terminal + WSL) · none ·
 # fake (test: registra la chiamata in CM_TERMINAL_FAKE_LOG, e con
 # CM_TERMINAL_FAKE_ATTACH=1 attacca davvero un client tmux su uno pty).
@@ -45,11 +46,54 @@ run_detached() {  # esegue staccato dal terminale corrente, oppure stampa (dry r
   cm_setsid "$@" >/dev/null 2>&1 < /dev/null &   # 11/11: su macOS senza setsid (la finestra di Terminale non si apriva)
 }
 
+# 11/12/2026 (supervisor-yakuake-11-12): il maintainer vuole le sessioni in Yakuake, non in Konsole. Yakuake non ha una riga di
+# comando per «scheda nuova con questo comando»: si passa da D-Bus (qdbus6, qdbus se manca). addSession apre la scheda,
+# setTabTitle le da' il nome della sessione (provato: resta, l'OSC 0 di attach non lo sovrascrive), runCommandInTerminal
+# scrive nella shell « exec <dispatcher> attach NOME [ephemeral]»: con exec la shell diventa attach, e quando attach esce
+# la scheda si chiude da sola (provato sullo Yoga l'11/12); lo spazio in testa lo tiene fuori dalla cronologia.
+# Non invadente: la scheda attiva torna quella di prima (raiseSession) e Yakuake chiuso resta chiuso (niente
+# toggleWindowState). Yakuake spento si avvia e si aspetta il suo nome su D-Bus; appena avviato si usa la sua prima
+# scheda, invece di lasciarne una vuota. Mai Konsole al suo posto: senza Yakuake o senza risposta, errore e uscita 3.
+yakuake_open() {
+  local nome="$1" mode="${2:-}" q sid tid prev cmd avviato=no i
+  cmd=" exec $(printf '%q ' "$DISPATCH" attach "$nome" ${mode:+"$mode"})"
+  cmd="${cmd% }"
+  if [ "${CM_TERMINAL_DRY_RUN:-}" = 1 ]; then printf 'yakuake tab %s:%s\n' "$nome" "$cmd"; return 0; fi
+  q="$(command -v qdbus6 || command -v qdbus)" || { cm_msg terminal.backend_missing "backend=yakuake" "bin=qdbus6" >&2; return 3; }
+  # il relay e cron non hanno l'indirizzo del bus di sessione: quello di systemd, se c'e'
+  if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    local bus="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
+    [ -S "$bus" ] && export DBUS_SESSION_BUS_ADDRESS="unix:path=$bus"
+  fi
+  yq() { timeout 10 "$q" org.kde.yakuake "$@" 2>/dev/null; }
+  if ! prev="$(yq /yakuake/sessions activeSessionId)" || ! [[ "$prev" =~ ^-?[0-9]+$ ]]; then
+    command -v yakuake >/dev/null 2>&1 || { cm_msg terminal.backend_missing "backend=yakuake" "bin=yakuake" >&2; return 3; }
+    run_detached yakuake
+    avviato=si
+    for i in $(seq 1 $(( ${CM_TERMINAL_YAKUAKE_WAIT_S:-10} * 4 ))); do
+      prev="$(yq /yakuake/sessions activeSessionId)" && [[ "$prev" =~ ^[0-9]+$ ]] && break
+      prev=""; sleep 0.25
+    done
+    [ -n "$prev" ] || { cm_msg terminal.yakuake_no_dbus "s=${CM_TERMINAL_YAKUAKE_WAIT_S:-10}" >&2; return 3; }
+  fi
+  if [ "$avviato" = si ]; then
+    sid="$prev"
+  else
+    sid="$(yq /yakuake/sessions addSession)"
+    [[ "$sid" =~ ^[0-9]+$ ]] || { cm_msg terminal.yakuake_no_dbus "s=10" >&2; return 3; }
+    [ "$prev" -ge 0 ] && yq /yakuake/sessions raiseSession "$prev" >/dev/null
+  fi
+  tid="$(yq /yakuake/sessions terminalIdsForSessionId "$sid")"; tid="${tid%%,*}"
+  [[ "$tid" =~ ^[0-9]+$ ]] || { cm_msg terminal.yakuake_no_dbus "s=10" >&2; return 3; }
+  yq /yakuake/tabs setTabTitle "$sid" "$nome" >/dev/null
+  yq /yakuake/sessions runCommandInTerminal "$tid" "$cmd" >/dev/null || { cm_msg terminal.yakuake_no_dbus "s=10" >&2; return 3; }
+}
+
 cm_terminal_open() {
   local nome="$1" mode="${2:-}" be
   be="$(cm_terminal_detect)"
   case "$be" in
-    chromeos|gnome|kitty|konsole)
+    chromeos|gnome|kitty|konsole|yakuake)
       if [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && [ "$CM_TERMINAL_HEADLESS_SKIP" = true ]; then
         [ "${CM_TERMINAL_DRY_RUN:-}" = 1 ] && echo "skip: headless"
         return 0
@@ -81,6 +125,8 @@ cm_terminal_open() {
       else
         run_detached konsole -p tabtitle=%w -e "$DISPATCH" attach "$nome" ${mode:+"$mode"}
       fi ;;
+    yakuake)
+      yakuake_open "$nome" "$mode" ;;
     iterm2)
       run_detached osascript -e "tell application \"iTerm2\" to create window with default profile command \"$DISPATCH attach $nome ${mode}\"" ;;
     macos-terminal)

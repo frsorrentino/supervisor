@@ -32,7 +32,7 @@ longer adds up. A minimal example for two accounts:
 | `sessions.max_sessions` · `sessions.idle_hours` | past this many sessions at work `launch` asks (5); after this many idle hours `sessions` suggests closing (2) |
 | `sessions.orphan_grace_s` · `sessions.orphan_wait_s` | a claude left without its tmux pane is closed after this many seconds (120), each signal of HUP, TERM, KILL waits this long (3) |
 | `system.*` | the relay's machine monitor : load per core yellow/red (1.0/2.0), memory available yellow/red (1536/1024 MB), the context of an idle session worth closing (50%), a heavy job's CPU (50%), the patterns of processes without a parent that «Close» may end (`kill_patterns`), the heavy jobs to move to another host (`heavy_patterns`), the waits of processes stuck on ChromeOS's graphic bridge (`stuck_wchan`) and the units «Stop the loop» may stop (`stuck_units`, from `stuck_min_restarts` restarts) |
-| `terminal.backend` | `chromeos`, `gnome`, `kitty`, `konsole`, `iterm2`, `macos-terminal`, `wt`, `none` |
+| `terminal.backend` | `chromeos`, `gnome`, `kitty`, `konsole`, `yakuake`, `iterm2`, `macos-terminal`, `wt`, `none` |
 | `shell.*` · `tmux.keybindings` · `tile.*` | the wrappers and aliases `init --shell` generates, the three keys of the `.tmux.conf` block, the window layout rules |
 | `bot.*` · `recap.*` · `night.*` · `guard.*` | one-way Telegram, the evening diary, the night queue, the quota guard: all off or empty until you turn them on |
 | `quota.server` | the quota read from the server as claude.ai shows it, with each account's access token sent only to `api.anthropic.com` (`false`; `supervisor quota server on` turns it on). Off, `.credentials.json` is never opened and the numbers come from the statusline |
@@ -49,6 +49,7 @@ The full list with defaults: [`supervisor/config.example.json`](../supervisor/co
 | `gnome` | no | `gnome-terminal --tab`; written from the docs, covered only by tests with a fake terminal |
 | `kitty` | yes, KDE Plasma on Kubuntu 26.10 (Wayland) | `kitty --title <name>`: a window of its own for each session |
 | `konsole` | yes, KDE Plasma on Kubuntu 26.10 (Wayland) | with `terminal.open_as_tab` (the default) a tab of the open Konsole window (`--new-tab`), named with the title and colour `attach` writes (`tabtitle=%w`). Konsole adds a tab to an open window only with «Run all Konsole windows in a single process» on (Settings → Configure Konsole → General; off by default): without it each session gets a window of its own, and `doctor` says how to turn it on. `open_as_tab: false` asks for windows |
+| `yakuake` | yes, KDE Plasma on Kubuntu 26.10 (Wayland) | a new tab of Yakuake, through D-Bus (`qdbus6`, or `qdbus`), named after the session; it runs `exec supervisor attach <name>`, so the tab closes when the session ends, and `close` closes it like a Konsole tab. Never intrusive: the active tab stays the one you had and a hidden Yakuake stays hidden. When Yakuake is not running it is started and its first tab is used; when it is missing or does not answer on D-Bus, `launch` says so and never opens Konsole instead. Not chosen by `auto`: set it in the config |
 | `iterm2` · `macos-terminal` | no | same, through AppleScript |
 | `wt` | yes, a clean WSL2 install | Windows Terminal, from a Linux shell under WSL; `launch` opened the session in its own tab |
 

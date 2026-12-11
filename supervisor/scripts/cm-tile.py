@@ -1043,7 +1043,7 @@ def chiudi_scheda_mac(nome, dry=False):
 # antenati e' Konsole, riceve SIGHUP; il client esce, la scheda si chiude, e con destroy-unattached la sessione finisce,
 # come chiudendo la scheda a mano. Mai detach-client ne' kill-session (vedi cm-close.sh, 05/10). Un client in un altro
 # terminale (kitty, ssh) o piu' client: niente, col motivo.
-TERMINALI = {"konsole", "kitty", "gnome-terminal-", "gnome-terminal", "xterm", "alacritty", "wezterm-gui", "foot", "tilix",
+TERMINALI = {"konsole", "yakuake", "kitty", "gnome-terminal-", "gnome-terminal", "xterm", "alacritty", "wezterm-gui", "foot", "tilix",
              "xfce4-terminal", "sshd", "terminator", "urxvt", "st", "garcon", "Terminal", "iTerm2"}
 
 
@@ -1077,10 +1077,15 @@ def client_della_sessione(nome):
     return [(int(r[0]), r[1]) for r in righe if len(r) == 3 and r[2] == nome and r[0].isdigit()]
 
 
+# 11/12/2026 (supervisor-yakuake-11-12): Yakuake e' Konsole dentro un altro processo, e chiude la scheda allo stesso modo
+# quando il programma esce (attach ci gira con exec): stesso SIGHUP, il processo antenato si chiama «yakuake»
+SCHEDE_KDE = ("konsole", "yakuake")
+
+
 def in_konsole(nome):
-    """La sessione ha un solo client tmux e sta in una scheda di Konsole."""
+    """La sessione ha un solo client tmux e sta in una scheda di Konsole o di Yakuake."""
     c = client_della_sessione(nome)
-    return len(c) == 1 and terminale_del_client(c[0][0]) == "konsole"
+    return len(c) == 1 and terminale_del_client(c[0][0]) in SCHEDE_KDE
 
 
 def chiudi_scheda_konsole(nome, dry=False):
@@ -1091,7 +1096,8 @@ def chiudi_scheda_konsole(nome, dry=False):
         print(M("tile.close_tab_clients", name=nome, n=len(c)) if c else M("tile.close_tab_no_client", name=nome), file=sys.stderr)
         return 3
     pid, tty = c[0]
-    if terminale_del_client(pid) != "konsole":
+    term = terminale_del_client(pid)
+    if term not in SCHEDE_KDE:
         print(M("tile.close_tab_not_konsole", tty=tty), file=sys.stderr)
         return 3
     if not dry:
@@ -1099,7 +1105,7 @@ def chiudi_scheda_konsole(nome, dry=False):
             os.kill(pid, signal.SIGHUP)
         except ProcessLookupError:
             pass   # il client e' gia' uscito: la scheda si e' chiusa da sola
-    print(M("tile.close_tab_konsole", tty=tty))
+    print(M("tile.close_tab_yakuake" if term == "yakuake" else "tile.close_tab_konsole", tty=tty))
     return 0
 
 
@@ -1117,7 +1123,7 @@ def main():
             sys.exit(chiudi_scheda_mac(resto[0], dry=dry))
         # 05/12: col backend konsole, e con ogni backend quando la sessione sta in una scheda di Konsole (il relay e una
         # master in kitty vedono «kitty»)
-        if backend == "konsole" or in_konsole(resto[0]):
+        if backend in SCHEDE_KDE or in_konsole(resto[0]):
             sys.exit(chiudi_scheda_konsole(resto[0], dry=dry))
         if backend not in ("chromeos", "fake"):
             print(M("tile.close_tab_unsupported", backend=backend or "?"), file=sys.stderr)
