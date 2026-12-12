@@ -1,0 +1,58 @@
+{
+ "_note": "contract 1.176 (supervisor-preferiti-12-12): /state.favorites and the two ops; only the fields of this change, the rest of /state as in state-2-idle.json",
+ "v": 1,
+ "ops": [
+  "launch",
+  "project_new",
+  "fav_add",
+  "fav_remove"
+ ],
+ "favorites": [
+  {
+   "path": "/home/user/workspaces/personali/sito-esempio",
+   "name": "sito-esempio",
+   "group": false,
+   "open": true,
+   "session": "sito-esempio",
+   "missing": false,
+   "children": []
+  },
+  {
+   "path": "/home/user/workspaces/personali/pratiche-comune",
+   "name": "pratiche-comune",
+   "group": true,
+   "open": false,
+   "session": null,
+   "missing": false,
+   "children": [
+    {
+     "path": "/home/user/workspaces/personali/pratiche-comune/esproprio-via-roma",
+     "name": "esproprio-via-roma",
+     "open": true,
+     "session": "esproprio-via-roma"
+    },
+    {
+     "path": "/home/user/workspaces/personali/pratiche-comune/variante-lotto-2",
+     "name": "variante-lotto-2",
+     "open": false,
+     "session": null
+    },
+    {
+     "path": "/home/user/workspaces/personali/pratiche-comune/accordo-bonario-07-26",
+     "name": "accordo-bonario-07-26",
+     "open": false,
+     "session": null
+    }
+   ]
+  },
+  {
+   "path": "/home/user/workspaces/personali/vecchio-progetto",
+   "name": "vecchio-progetto",
+   "group": false,
+   "open": false,
+   "session": null,
+   "missing": true,
+   "children": []
+  }
+ ]
+}

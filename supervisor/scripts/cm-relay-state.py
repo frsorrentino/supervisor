@@ -979,6 +979,10 @@ def build_state(src, now, fit=True):
         # 1.130: `wid`, l'id della scheda «Ti aspetta» della carta (compito e ora della richiesta)
         "approvals": [dict(a, wid=wid_approval(a.get("task"), a.get("requested_at"))) for a in (src.get("approvals") or [])],
     }
+    # 1.176: i preferiti ({path, name, group, open, session, missing, children}); senza preferiti il campo manca.
+    # fit_state non li tocca, come feedback: lo stato e' gia' sopra il tetto e un taglio qui scatterebbe sempre
+    if src.get("favorites"):
+        state["favorites"] = json.loads(json.dumps(src["favorites"]))
     # 1.97: l'ordine unico delle sezioni della home; senza, il campo manca e l'app usa il suo predefinito
     if src.get("home_order"):
         state["home_order"] = list(src["home_order"])

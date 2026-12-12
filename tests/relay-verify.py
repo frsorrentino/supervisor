@@ -1434,7 +1434,8 @@ T.check("R18 (1.21) interrupt on a gone session → ok false «orbit-docs is not
 # sono offerte; la fixture e' di un'installazione con l'agenda e le porta
 T.check("R18 (1.21) /state carries ops = the relay's allow-list, with interrupt (the app shows Stop only when it is there); "
         "(1.143) agenda and agenda_set only with an agenda file",
-        json.loads(relay("push", "--dry-run").stdout).get("ops") == [o for o in R_OPS if o not in ("agenda", "agenda_set")]
+        # 1.176 (12/12): fav_add e fav_remove fuori da OPS, offerte sempre subito dopo; la fixture (OPS) non cambia
+        json.loads(relay("push", "--dry-run").stdout).get("ops") == [o for o in R_OPS if o not in ("agenda", "agenda_set")] + ["fav_add", "fav_remove"]
         and "interrupt" in R_OPS and F1["ops"] == R_OPS, str(R_OPS))
 # R19 (contratto 1.22, 30/09): la chat vera per il telefono — op transcript dal jsonl della sessione, a pagine
 import re as _re19

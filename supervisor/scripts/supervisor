@@ -137,6 +137,7 @@ case "$cmd" in
   relay)                  exec python3 "$S/cm-relay.py" "$@" ;;
   recap|diary|diario)     exec python3 "$S/cm-recap.py" "$@" ;;
   night|notte)            exec python3 "$S/cm-night.py" "$@" ;;
+  fav|preferiti)          exec python3 "$S/cm-fav.py" "$@" ;;   # 12/12 (1.176): i preferiti, anche a gruppi
   guard|guardia)          exec python3 "$S/cm-guard.py" "$@" ;;
   answer|rispondi)        exec python3 "$S/cm-answer.py" "$@" ;;
   model|modello)          exec python3 "$S/cm-tune.py" model "$@" ;;

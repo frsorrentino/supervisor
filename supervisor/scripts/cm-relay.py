@@ -96,6 +96,9 @@ DUP_OPS = ("close_duplicate",)
 # 09/12/2026 (1.175, supervisor-link-pc-09-12): open_url, fuori da OPS: accettata sempre, offerta in /state.ops solo con
 # relay.pc_devices (le finestre dell'app su questo PC), e solo da loro eseguita
 PC_OPS = ("open_url",)
+# 12/12/2026 (1.176, supervisor-preferiti-12-12): fav_add e fav_remove, fuori da OPS come le altre aggiunte: accettate e
+# offerte sempre, subito dopo OPS in /state.ops (l'app mostra i preferiti solo con fav_add in ops)
+FAV_OPS = ("fav_add", "fav_remove")
 OPEN_URL_MAX = 2048
 LAST_MAX = 4000   # 1.4: l'ultimo messaggio per la lettura vocale — oltre, l'ascolto non regge
 
@@ -661,6 +664,18 @@ def _memo(key, fn, ttl=60, deps=(), min_age=0):
     v = fn()
     _MEMO[key] = (now, sig, copy.deepcopy(v))
     return v
+
+
+def favorites_of(rows):
+    """1.176 (12/12/2026, supervisor-preferiti-12-12): la vista dei preferiti (cm-fav.py, la stessa di `fav list --json`).
+    La scansione delle sottocartelle dei gruppi si tiene 60 s, o finche' non cambia la config; aperte e sessioni si
+    rifanno a ogni push sulle righe vive. Un errore non ferma la push: niente campo."""
+    try:
+        fav = _load("cm-fav")
+        return fav.mark_open(_memo("fav_scan", lambda: fav.scan(cm.load(warn=False)), ttl=60, deps=(cm.config_path(),)), rows)
+    except Exception as e:   # noqa: BLE001 — un extra: mai bloccare la push
+        log(f"favorites: non calcolati ({str(e)[:120]})")
+        return []
 
 
 def _quota_files():
@@ -1466,6 +1481,7 @@ def collect_sources(now=None):
         "devices": read_json(devices_path(), {}), "seen": seen_cached(now), "activity": read_json(device_activity_path(), {}), "recurring": _load("cm-recurring").for_state(),
         "icons": icons, "colors": R.get("colors") or None, "tool_notes": notes, "runtime": runtime,
         "favicons": favicons_of(rows),   # 1.153
+        "favorites": favorites_of(rows),   # 1.176
         "advice": advice_of(rows, now), "duplicates": dups, "approvals": approvals_list(), "pc_devices": pc_devices(),   # 1.175
         "attention": attention_open(rows, ledger), "needs_you": needs_you_of(rows),
         "attention_dismissed": read_json(rdir() / "attention-dismissed.json", {}),   # 1.80: i turn_blocking chiusi dall'app
@@ -3675,7 +3691,8 @@ def offered_ops(duplicates=False):
     # un collega riceveva «no night report yet» 614 volte in un minuto (la raffica la ferma il limite del 13/11)
     if night_report_latest() is None:
         off = off + ("night",)
-    return ([o for o in OPS if o not in off] + (list(ROOT_OPS) if root_mod().offered() else [])
+    # 1.176: fav_add e fav_remove sempre, subito dopo OPS: le op che dipendono da qualcosa restano in coda
+    return ([o for o in OPS if o not in off] + list(FAV_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
             + (list(DUP_OPS) if duplicates else []) + (list(PC_OPS) if pc_devices() else []))   # 1.174, 1.175
 
 

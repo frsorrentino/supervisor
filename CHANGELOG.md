@@ -2,6 +2,12 @@
 
 ## 0.3.x
 
+- **0.8.253 — 2026-12-12: favourites — folders and groups (a parent folder with its subfolders from the most recent) in the config, `supervisor fav add/remove/list`, ops `fav_add`/`fav_remove` from the app and `favorites` in the state (contract 1.176; supervisor-preferiti-12-12).**
+  - The maintainer from the phone, 11/12 at 21:40-21:48, design approved on 12/12 at 07:37: the sessions opened often in a «Preferiti» section at the end of the app's «Sessioni»; a client's folder as a group whose subfolders (the matters) open from the most recent. The app's side is app-preferiti-12-12.
+  - Config `favorites` = `[{path, group}]` in the order they were added. `supervisor fav add PATH [--group]` is idempotent (the same folder written as `~/…`, with a trailing slash or with `..` is one entry; `--group` on an entry already there makes it a group), `remove`, `list [--json]`. Paths count real: outside `workspace.root` (also through a link) or a missing folder is exit 2. Only the `favorites` key of the user config is written, in one step, with the file's mode.
+  - `/state.favorites`, only with at least one favourite: `{path, name, group, open, session, missing, children}`; children of a group without hidden folders, `_archivio` and `workspace.excluded_dirs`, from the latest mtime of the folder and its direct entries, at most 60. `fav list --json` prints the same object. The relay keeps the scan of the subfolders 60 s or until the config changes; open sessions are read at every push.
+  - Ops `fav_add {arg, group}` and `fav_remove {arg}` (format agreed with supervisor-app), always offered right after the usual ops; `project_new` also takes a favourite group as the parent («Nuova pratica» in the group's sheet).
+  - Test: `tests/fav-verify.py` F1-F10, red on 0.8.252 (0/10), green now (10/10). Fixture `tests/fixtures/relay/favorites-sample.json`.
 - **0.8.252 — 2026-12-11: a Yakuake tab shows the session's coloured dot and name, as a Konsole tab did, not the bare name (supervisor-yakuake-11-12).**
   - With 0.8.251 the tab got the bare name: Yakuake keeps the title set through D-Bus and ignores the OSC 0 title `attach` writes, so the coloured dot Konsole showed (`tabtitle=%w`) was gone. Raised as a heads-up from the phone.
   - The backend now sets the same title `attach` writes, from `cm-color.sh` (the colour comes from the registry of the live session, so it is the one `attach` asks for afterwards); with `tabs.title: false` the bare name, as before.

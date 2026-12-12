@@ -3003,12 +3003,29 @@ def question_changed(cmd, session, row):
     return None
 
 
+def fav_op(cmd, op, arg):
+    """1.176 (12/12/2026, supervisor-preferiti-12-12): {op: fav_add, arg: <percorso assoluto>, group: bool} e
+    {op: fav_remove, arg: <percorso assoluto>}, formato concordato con supervisor-app. Le regole sono quelle di
+    `supervisor fav` (cm-fav.py): dentro workspace.root, cartella che c'e', solo la chiave favorites della config."""
+    if not isinstance(arg, str) or not arg.strip():
+        return False, M("relay.cmd_fav_bad_arg")
+    group = cmd.get("group", False)
+    if op == "fav_add" and not isinstance(group, bool):
+        return False, M("relay.cmd_fav_bad_arg")
+    fav = _load("cm-fav")
+    rc, text = fav.add(arg, group) if op == "fav_add" else fav.remove(arg)
+    if rc == 0:
+        log(f"{op}: {fav.norm(arg)}")
+        push_async()
+    return rc == 0, text
+
+
 def execute(cmd):
     """(ok, testo) per un comando del contratto: {op, session, arg, by}. Allow-list fissa, tutto via la CLI."""
     op = str(cmd.get("op") or "")
     session = str(cmd.get("session") or "")
     arg = cmd.get("arg")
-    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS:   # 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url
+    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS and op not in FAV_OPS:   # 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url; 1.176 fav_add, fav_remove
         return False, M("relay.cmd_not_allowed", op=op or "?")
     tm = tmux_of(session)
     info = last_sessions().get(session) or {}
@@ -3264,6 +3281,8 @@ def execute(cmd):
             return close_duplicate(cmd, arg)
         if op == "open_url":   # 1.175
             return open_url(cmd, arg)
+        if op in FAV_OPS:   # 1.176
+            return fav_op(cmd, op, arg)
         if op == "sys_kill":   # 1.90
             return sys_kill(cmd, arg)
         if op == "sys_unit_stop":   # 1.91

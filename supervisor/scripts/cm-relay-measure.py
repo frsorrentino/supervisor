@@ -723,7 +723,10 @@ def project_new(cmd, parent, name):
     if not PROJECT_NAME.fullmatch(name):
         return False, M("relay.cmd_project_bad_name", name=name or "?")
     real = os.path.realpath(str(parent or ""))
-    if real not in {os.path.realpath(x) for x in project_parents()}:
+    # 1.176 (12/12/2026): anche un gruppo dei preferiti e' una madre («Nuova pratica» nel suo foglio dell'app)
+    fav = _load("cm-fav")
+    groups = {fav.norm(e["path"]) for e in fav.entries(cm.load(warn=False)) if e["group"]}
+    if real not in {os.path.realpath(x) for x in project_parents()} and not (real in groups and fav.inside(cm.load(warn=False), real)):
         return False, M("relay.cmd_project_bad_parent", path=str(parent or "?"))
     path = Path(real) / name
     if path.exists():
