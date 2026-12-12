@@ -280,6 +280,23 @@ ENVARGS=(${PROF_ENV[@]+"${PROF_ENV[@]}"})
 if [ "$(readlink -f "$CONF_DIR")" != "$(readlink -f "$(eval echo ~)/.claude")" ]; then
   ENVARGS=(CLAUDE_CONFIG_DIR="$CONF_DIR" ${PROF_ENV[@]+"${PROF_ENV[@]}"})
 fi
+# 12/12/2026 (supervisor-ospite-sessioni-12-12): l'account con `restricted: true` (gli ospiti) parte nell'involucro ristretto di
+# cm-guest.py: --restricted, recinto sulla cartella condivisa, profilo suo. Niente session.claude_args (--restricted rifiuta
+# --dangerously-skip-permissions), niente profili ne' ambiente di sessione, niente Remote Control; restano --model, --effort
+# e --continue. Una cartella fuori da ogni condivisione non parte (exit 2)
+RISTRETTO="$(cm_get "$ACCOUNT" RESTRICTED)"
+if [ "$RISTRETTO" = true ]; then
+  GOUT="$(mktemp)"
+  if ! python3 "$CM_SCRIPTS/cm-guest.py" argv "$CARTELLA" ${RIPRENDI:+--resume "$RIPRENDI"} --nul > "$GOUT"; then rm -f "$GOUT"; exit 2; fi
+  mapfile -d '' -t _GUEST < "$GOUT"; rm -f "$GOUT"
+  ENVARGS=(); ARGS=(); _sep=no
+  for x in ${_GUEST[@]+"${_GUEST[@]}"}; do
+    if [ "$_sep" = no ]; then [ "$x" = "--" ] && { _sep=si; continue; }; ENVARGS+=("$x"); else ARGS+=("$x"); fi
+  done
+  [ -n "$MODEL" ] && ARGS+=(--model "$MODEL")
+  [ -n "$EFFORT" ] && ARGS+=(--effort "$EFFORT")
+  [ "$CONTINUA" = si ] && ARGS+=(-c)
+fi
 [ "${#ENVARGS[@]}" -eq 0 ] && ENVARGS=(CM_LAUNCHED=1)   # `env` vuole almeno un argomento prima del comando
 # 18/11/2026 (supervisor-prompt-launch-origine-16-11): il primo prompt arriva a claude come scritto nel terminale, e il
 # 16/11 due sessioni hanno registrato il testo della master come ok dell'utente. La sessione sa chi l'ha scritto (la
@@ -335,6 +352,7 @@ fi
 # Remote Control: accounts.<account>.remote_control, se c'e', prevale su session.remote_control (30/09: uno dei due
 # account puo' restare senza, l'altro lo usa)
 RC="$(cm_get "$ACCOUNT" REMOTE_CONTROL)"; RC="${RC:-$CM_SESSION_REMOTE_CONTROL}"
+[ "$RISTRETTO" = true ] && RC=false   # 12/12: mai Remote Control per le sessioni degli ospiti
 [ "$RC" = true ] && ARGS+=(--remote-control "$NOME")
 ARGS+=(-n "$NOME")
 [ -n "$PRIMO" ] && ARGS+=("$PRIMO")   # posizionale, in coda: claude [opzioni] [prompt] parte col turno gia' avviato
