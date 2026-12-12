@@ -919,9 +919,17 @@ def flatten_sh(cfg, prefix="CM"):
             # Prima la lista usciva solo se una chiave non era un identificatore: con un solo account,
             # shell.wrappers = {"claude": "personale"}, non usciva, il wrapper `claude` non nasceva e ogni claude
             # lanciato a mano girava fuori da tmux («senza master» nell'app). Le variabili per chiave restano.
-            if all(IDENT.match(k) for k in v):
-                for k, x in v.items():
-                    walk(f"{name}_{k.upper()}", x)
+            # 12/12/2026 (supervisor-profilo-trattino-12-12): le variabili per chiave escono per OGNI chiave che, col trattino
+            # come _, e' un identificatore (la stessa trasformazione di cm-launch.sh e cm_get). Prima uscivano solo se TUTTE
+            # le chiavi erano identificatori: il profilo «cattura-a» spegneva in silenzio tutti i profili (e un account col
+            # trattino tutti gli account), e launch --profile partiva coi valori di default. Due chiavi che darebbero lo
+            # stesso nome (a-b e a_b) restano senza: meglio nessun valore che quello dell'altra
+            per_key = {}
+            for k in v:
+                per_key.setdefault(str(k).upper().replace("-", "_"), []).append(k)
+            for var, ks in per_key.items():
+                if len(ks) == 1 and IDENT.match(var):
+                    walk(f"{name}_{var}", v[ks[0]])
             if name in SH_TAB_MAPS or not all(IDENT.match(k) for k in v):
                 lines.append(f"export {name}={sh_quote(chr(10).join(f'{k}{chr(9)}{sh_value(x)}' for k, x in v.items()))}")
         elif isinstance(v, list) and v and isinstance(v[0], dict):

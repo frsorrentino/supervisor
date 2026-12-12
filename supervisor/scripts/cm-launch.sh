@@ -246,7 +246,7 @@ fi
 # dal suo profilo (restart, restore, cron e telefono passano tutti di qui). Un profilo che non c'e' non ferma la master
 if [ -z "$PROFILO" ] && [ "$RADICE" = si ] && [ -n "${CM_WORKSPACE_ROOT_PROFILE:-}" ]; then
   case " ${CM_PROFILES_KEYS:-} " in
-    *" $CM_WORKSPACE_ROOT_PROFILE "*) PROFILO="$CM_WORKSPACE_ROOT_PROFILE" ;;
+    *" $CM_WORKSPACE_ROOT_PROFILE "*) PROFILO="$CM_WORKSPACE_ROOT_PROFILE"; PROFILO_RADICE=si ;;
     *) cm_msg launch.root_profile_unknown "profile=$CM_WORKSPACE_ROOT_PROFILE" "known=${CM_PROFILES_KEYS:-}" >&2 ;;
   esac
 fi
@@ -254,6 +254,17 @@ PROF_ARGS=(); PROF_ENV=()
 if [ -n "$PROFILO" ]; then
   case " ${CM_PROFILES_KEYS:-} " in *" $PROFILO "*) ;; *) cm_msg launch.unknown_profile "profile=$PROFILO" "known=${CM_PROFILES_KEYS:-}" >&2; exit 2 ;; esac
   pv="CM_PROFILES_$(cm_upper "$PROFILO")"; pv="${pv//-/_}"
+  # 12/12/2026 (supervisor-profilo-trattino-12-12): un profilo chiesto che non ha le sue variabili (un nome che non diventa
+  # un nome di variabile, o due nomi che si scontrano) ferma il lancio: mai una sessione coi valori di default al suo posto
+  a="${pv}_KEYS"
+  if ! [[ "$pv" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || [ -z "${!a+x}" ]; then
+    cm_msg launch.profile_unusable "profile=$PROFILO" >&2
+    # il profilo della master (workspace.root_profile) non la ferma, come uno che non c'e': si dice e si lancia senza
+    [ "${PROFILO_RADICE:-}" = si ] || exit 2
+    PROFILO=""
+  fi
+fi
+if [ -n "$PROFILO" ]; then
   a="${pv}_ARGS"; [ -n "${!a:-}" ] && read -ra PROF_ARGS <<<"${!a}"
   a="${pv}_MODEL"; [ -z "$MODEL" ] && MODEL="${!a:-}"
   a="${pv}_EFFORT"; [ -z "$EFFORT" ] && EFFORT="${!a:-}"
