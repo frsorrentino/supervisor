@@ -2,7 +2,7 @@
 """supervisor talk — manda un prompt a un'altra sessione Claude e restituisce la sua risposta.
 supervisor wait — aspetta che una sessione torni ferma e stampa la sua ultima risposta.
 
-  supervisor talk <nome> "prompt" [--wait S] [--quiet S] [--no-wait] [--force] [--reopen]
+  supervisor talk <nome> "prompt" [--wait S] [--quiet S] [--no-wait] [--force] [--reopen] [--inbox-cwd DIR]
                                      [--via auto|socket|tmux] [--no-native-hint]
   supervisor wait <nome> [--timeout S]
 
@@ -298,6 +298,7 @@ def cmd_talk(argv):
     force = os.environ.get("FORZA") == "si"
     no_wait = False
     reopen = False
+    inbox_cwd = ""
     via = "auto"
     hint = CFG["talk"]["warn_native_channel"] and os.environ.get("NATIVO") != "no"
     a = argv[2:]
@@ -318,6 +319,10 @@ def cmd_talk(argv):
             hint = False
         elif x == "--reopen":
             reopen = True
+        elif x == "--inbox-cwd":
+            # 12/12/2026 (supervisor-via-sessione-chiusa-12-12): chi conosce la cartella della destinataria (il via di un
+            # compito) salva nella casella anche un nome che il registro non ha mai visto: la sessione lo riceve quando parte
+            inbox_cwd = a[i + 1]; i += 1
         else:
             die("talk.unknown_option", 2, opt=x)
         i += 1
@@ -332,6 +337,8 @@ def cmd_talk(argv):
         # 23/09: una sessione nota ma chiusa riceve il messaggio quando riparte (casella persistente); un nome mai
         # visto resta un errore, perche' e' quasi sempre un refuso
         known, cwd = inbox().known_session(name)
+        if not known and inbox_cwd:
+            known, cwd = True, inbox_cwd
         if known and reopen:
             row = reopen_session(name)
         if known and not row:

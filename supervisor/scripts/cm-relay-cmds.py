@@ -2180,21 +2180,47 @@ def wake_after_approve(tid, text):
         what = f"{S.one_line(str(what))[:170]}; " + M("relay.approve_choice", choice=S.one_line(str(choice))[:24])
     kw = {"person": M("tasks.person"), "task": tid, "when": time.strftime("%H:%M"), "what": S.one_line(str(what))[:200]}
 
-    def spawn(*args):
+    # 12/12/2026 (supervisor-via-sessione-chiusa-12-12): alle 09:40 il via a una sessione mai aperta quel giorno e' sparito
+    # (talk esce 3 per un nome che il registro non conosce) e la master ha letto «ha ricevuto il via»: il compito e' rimasto
+    # fermo due ore. Ora talk porta la cartella del compito (--inbox-cwd: anche un nome mai visto va nella casella), l'esito
+    # si legge, e la riga alla master dice cosa e' successo. In un thread: il bus non aspetta
+    proj = str((task.get("where") or {}).get("project") or "")
+    root = cm.expand((CFG.get("workspace") or {}).get("root") or "")
+
+    def talk(name, text, cwd):
         try:
-            subprocess.Popen([CM_BIN, *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-        except OSError:
-            pass
+            return run_cm("talk", name, text, "--no-wait", *(["--inbox-cwd", cwd] if cwd else []), timeout=180)
+        except (OSError, subprocess.SubprocessError) as e:
+            return 1, str(e)
+
+    def run(wake):
+        outcome, why = "delivered", ""
+        if sess:
+            rc, out = talk(sess, wake, proj)
+            outcome, why = wake_outcome(rc, out), fail_line(out, "?")
+            log(f"approve {tid}: via a {sess} → {outcome}")
+        if sess != master:
+            key = {"delivered": "relay.approve_master", "inbox": "relay.approve_master_inbox"}.get(outcome, "relay.approve_master_failed")
+            talk(master, M(key, session=sess or "-", why=S.one_line(why)[:120], **kw), root)
+    wake = ""
     if sess:
         wake = M("relay.approve_wake", **kw)
         if ":" in sess or _load("cm-rsession").resolve(sess):   # 05/11: su win `task show` non c'e': la carta va col via
             wake += "\n\n" + M("tasks.card_remote", task=tid, title=S.one_line(str(task.get("title") or ""))[:200],
                                  expected=S.one_line(str((task.get("outcome") or {}).get("expected") or "-"))[:300],
                                  plan=S.one_line(str(task.get("plan") or info.get("plan") or "-"))[:900])
-        spawn("talk", sess, wake, "--no-wait")
         clear_needs_you(sess)
-    if sess != master:
-        spawn("talk", master, M("relay.approve_master", session=sess or "-", **kw), "--no-wait")
+    th = threading.Thread(target=run, args=(wake,), daemon=True, name="approve-wake")
+    th.start()
+    return th
+
+
+def wake_outcome(rc, out):
+    """delivered | inbox | failed: l'esito di `talk --no-wait` dalla sua uscita e dal suo testo (talk.saved rimanda a
+    `talk --status <id>` in ogni lingua)."""
+    if rc != 0:
+        return "failed"
+    return "inbox" if saved_in_inbox(out) else "delivered"
 
 
 # ------------------------------------------------------------------ 1.99 (01/11, fase A): Banco prova e Cinque minuti
@@ -3025,7 +3051,7 @@ def execute(cmd):
     op = str(cmd.get("op") or "")
     session = str(cmd.get("session") or "")
     arg = cmd.get("arg")
-    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS and op not in FAV_OPS:   # 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url; 1.176 fav_add, fav_remove
+    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS and op not in FAV_OPS and op not in SHARE_OPS:   # 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url; 1.176 fav_add, fav_remove
         return False, M("relay.cmd_not_allowed", op=op or "?")
     tm = tmux_of(session)
     info = last_sessions().get(session) or {}
@@ -3281,6 +3307,8 @@ def execute(cmd):
             return close_duplicate(cmd, arg)
         if op == "open_url":   # 1.175
             return open_url(cmd, arg)
+        if op in SHARE_OPS:   # 12/12/2026: share_create, shares, share_set, share_revoke (cm-relay-guest)
+            return share_op(cmd)
         if op in FAV_OPS:   # 1.176
             return fav_op(cmd, op, arg)
         if op == "sys_kill":   # 1.90

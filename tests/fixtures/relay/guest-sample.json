@@ -1,0 +1,296 @@
+{
+ "_note": "Contract 1.177 (12/12/2026, supervisor-ospite-relay-12-12): restricted access to one folder with a QR. qr = the invite the guest's app scans (pair-qr.json with m guest, g the guest's id, f.t its topic); confirm = what the relay writes in /pair/<i> once paired (the guest's key sealed with the key both sides derived, as pair-add); state = g/<gid>/state in clear; cmds and results = gcmd/<gid>/<cid> and g/<gid>/result/<cid> in clear; share_ops = the maintainer's ops and their results. Everything on the bus is sealed with the guest's key, never with the maintainer's.",
+ "v": 1,
+ "qr": {
+  "v": 1,
+  "i": "Qm9yZWFsaXMtZ3Vlc3QtMA",
+  "c": "q2VxQmNyZWF0ZWRGb3JUZXN0c09ubHlBQUFBQUFBQUE=",
+  "h": "yoga",
+  "e": 1797071400,
+  "m": "guest",
+  "g": "R3Vlc3RJZDAxMjM0NTY3OA",
+  "f": {
+   "k": "AIzaSyD-test-key",
+   "p": "fake-project",
+   "a": "1:123456789012:android:0a1b2c3d4e5f6a7b",
+   "d": "https://fake-project-default-rtdb.europe-west1.firebasedatabase.app",
+   "t": "g-R3Vlc3RJZDAxMjM0NTY3OA"
+  }
+ },
+ "confirm": {
+  "ok": {
+   "host": "yoga",
+   "check": "1f2e3d4c5b6a7980",
+   "key": {
+    "v": 1,
+    "enc": "<the guest's 32-byte key, hex in {\"key\": …}, sealed with the derived key>"
+   },
+   "gid": "R3Vlc3RJZDAxMjM0NTY3OA"
+  }
+ },
+ "state": {
+  "v": 1,
+  "ts": 1797070800,
+  "host": "yoga",
+  "published_at": 1797070801.2,
+  "sessions": [
+   {
+    "id": "9e9c87fb-edcd-4c51-8c62-328c0146019b",
+    "name": "ledger-api",
+    "account": "work",
+    "project": "work/clients/ledger-api",
+    "state": "waiting",
+    "since": 1789210500,
+    "turn_started": 1789210380,
+    "tool": null,
+    "tool_note": null,
+    "question": {
+     "id": "q-1789210500-1",
+     "kind": "ask",
+     "text": "Deploy ready with DEPLOY_TOKEN=dpl_9f8e7d6c5b4a, client ok pending. Deploy now?",
+     "options": [
+      {
+       "n": 1,
+       "label": "yes",
+       "description": "Deploy 2.4 to production now",
+       "recommended": true
+      },
+      {
+       "n": 2,
+       "label": "no",
+       "description": "Wait for the client's ok"
+      }
+     ],
+     "tier": "medium",
+     "asked_at": 1789210500,
+     "preview": "Deploy ready with DEPLOY_TOKEN=•••, client ok pending. Deploy now?"
+    },
+    "outcome": null,
+    "model": {
+     "id": "claude-opus-5[1m]",
+     "label": "Opus 5"
+    },
+    "effort": "high",
+    "context": 62,
+    "icon": "🟦",
+    "color": "#3B82F6",
+    "suggestion": null,
+    "fallback": null
+   }
+  ],
+  "projects": [
+   {
+    "path": "/home/user/workspaces/personali/pratiche/accordo-bonario-02",
+    "name": "accordo-bonario-02",
+    "last_used": 1797070000
+   },
+   {
+    "path": "/home/user/workspaces/personali/pratiche/perizia-variante",
+    "name": "perizia-variante",
+    "last_used": 1796900000
+   }
+  ],
+  "suggestions": [
+   {
+    "id": "s-022b61c0ad",
+    "kind": "heads_up",
+    "key": "heads_up:atlas-shop:f73c9aed",
+    "text": "The main agent chose to retry the upload in a loop with no limit, so a broken network could keep the session busy and spending tokens for hours.",
+    "at": 1789217060,
+    "expires_at": 1789310700,
+    "rank": 2,
+    "source": "script",
+    "session": "ledger-api",
+    "remedy": "Ask atlas-shop to review this choice: if a way avoids the risk it takes it, otherwise it says why it keeps it."
+   }
+  ],
+  "attention": [
+   {
+    "kind": "question",
+    "session": "ledger-api",
+    "ref": "q-1789210500-1",
+    "title": "Deploy ready with DEPLOY_TOKEN=•••, client ok pending. Deploy now?",
+    "since": 1789210500,
+    "closes": "answer",
+    "wid": "w3d202727cc"
+   }
+  ],
+  "share": {
+   "max_bytes": 10000000,
+   "any": true,
+   "parts": true,
+   "max_parts_bytes": 52428800,
+   "multi": 5
+  },
+  "ops": [
+   "prompt",
+   "report",
+   "answer",
+   "elicit",
+   "launch",
+   "reopen",
+   "close",
+   "interrupt",
+   "transcript",
+   "last",
+   "file",
+   "projects",
+   "project_new",
+   "suggestion",
+   "conversations"
+  ],
+  "guest": {
+   "name": "Ospite",
+   "folder": "pratiche",
+   "settings": {
+    "new_sessions": true,
+    "new_pratiche": true,
+    "past": true,
+    "expires": null
+   },
+   "usage": {
+    "pct": 3.4,
+    "cap": 20,
+    "at_cap": false,
+    "near": false
+   },
+   "expired": false
+  }
+ },
+ "maintainer_session": {
+  "_note": "a row of the maintainer's /state.sessions for a session of a shared folder: guest = the share's name, only in his state",
+  "name": "accordo-bonario-02",
+  "account": "ospiti",
+  "state": "awaiting",
+  "guest": "Ospite"
+ },
+ "cmds": [
+  {
+   "id": "c1",
+   "op": "prompt",
+   "session": "accordo-bonario-02",
+   "arg": "Sì, usa quello e aggiorna gli importi",
+   "by": "phone",
+   "device": "phone",
+   "uid": "uid-guest"
+  },
+  {
+   "id": "c2",
+   "op": "conversations"
+  },
+  {
+   "id": "c3",
+   "op": "reopen",
+   "arg": "9a1f0c2e-0000-4000-8000-000000000009"
+  },
+  {
+   "id": "c4",
+   "op": "project_new",
+   "arg": "/home/user/workspaces/personali/pratiche",
+   "text": "esproprio-lotto-7",
+   "confirm": true
+  },
+  {
+   "id": "c5",
+   "op": "approve",
+   "arg": "w123"
+  }
+ ],
+ "results": [
+  {
+   "id": "c1",
+   "ok": true,
+   "text": "delivered",
+   "at": 1797070810
+  },
+  {
+   "id": "c2",
+   "ok": true,
+   "text": "[{\"id\": \"9a1f0c2e-0000-4000-8000-000000000009\", \"cwd\": \"/home/user/workspaces/personali/pratiche/perizia-variante\", \"folder\": \"perizia-variante\", \"at\": 1796900000, \"title\": \"Perizia di variante: relazione del RUP\"}]",
+   "at": 1797070811
+  },
+  {
+   "id": "c3",
+   "ok": true,
+   "text": "Conversazione riaperta in perizia-variante.",
+   "at": 1797070830
+  },
+  {
+   "id": "c4",
+   "ok": true,
+   "text": "Pratica esproprio-lotto-7 creata.",
+   "at": 1797070840
+  },
+  {
+   "id": "c5",
+   "ok": false,
+   "text": "op approve not allowed",
+   "at": 1797070841
+  }
+ ],
+ "share_ops": {
+  "cmds": [
+   {
+    "id": "m1",
+    "op": "share_create",
+    "arg": "/home/user/workspaces/personali/pratiche",
+    "text": "Ospite",
+    "settings": {
+     "quota_week": 20,
+     "at_cap": "stop",
+     "new_sessions": true,
+     "new_pratiche": true,
+     "past": true,
+     "expires": null,
+     "alerts": [
+      "apertura",
+      "tetto"
+     ]
+    }
+   },
+   {
+    "id": "m2",
+    "op": "shares"
+   },
+   {
+    "id": "m3",
+    "op": "share_set",
+    "text": "Ospite",
+    "settings": {
+     "quota_week": 30
+    }
+   },
+   {
+    "id": "m4",
+    "op": "share_revoke",
+    "text": "Ospite"
+   }
+  ],
+  "results": [
+   {
+    "id": "m1",
+    "ok": true,
+    "text": "{\"invite\": {\"qr\": {\"v\": 1, \"i\": \"Qm9yZWFsaXMtZ3Vlc3QtMA\", \"m\": \"guest\", \"g\": \"R3Vlc3RJZDAxMjM0NTY3OA\", \"…\": \"as qr above\"}, \"expires_at\": 1797071400}}",
+    "at": 1797070800
+   },
+   {
+    "id": "m2",
+    "ok": true,
+    "text": "[{\"name\": \"Ospite\", \"folder\": \"/home/user/workspaces/personali/pratiche\", \"since\": 1797070800, \"last_used\": 1797070841, \"week_pct\": 3.4, \"settings\": {\"quota_week\": 20, \"at_cap\": \"stop\", \"new_sessions\": true, \"new_pratiche\": true, \"past\": true, \"expires\": null, \"alerts\": [\"apertura\", \"tetto\"]}, \"devices\": [{\"uid\": \"uid-guest\", \"name\": \"Pixel\", \"paired_at\": 1797070900}], \"invite_open\": false}]",
+    "at": 1797070900
+   },
+   {
+    "id": "m3",
+    "ok": true,
+    "text": "impostazioni di Ospite aggiornate",
+    "at": 1797070950
+   },
+   {
+    "id": "m4",
+    "ok": true,
+    "text": "accesso di Ospite tolto: la sua app non legge più niente",
+    "at": 1797071000
+   }
+  ]
+ }
+}

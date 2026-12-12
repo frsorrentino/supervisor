@@ -532,6 +532,7 @@ def rtdb(method, path, obj=None, query=None, timeout=20):
     """Una chiamata REST a RTDB: GET/PUT/PATCH/DELETE su /<path>.json?access_token=… Torna il JSON (o None)."""
     q = {"access_token": token()}
     q.update(query or {})
+    path = guest_path(path)   # 12/12/2026: a guest's command writes share/, file/, result/ under g/<gid>/ (cm-relay-guest)
     url = f"{base_url()}/{path.strip('/')}.json?{urllib.parse.urlencode(q)}"
     data = json.dumps(obj, ensure_ascii=False).encode() if obj is not None or method in ("PUT", "PATCH") else None
     req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
@@ -541,6 +542,9 @@ def rtdb(method, path, obj=None, query=None, timeout=20):
 
 
 def key():
+    gk = guest_key_now()   # 12/12/2026: inside a guest's command, the guest's key (cm-relay-guest)
+    if gk:
+        return gk
     k = C.load_key(rdir())
     if not k:
         raise RelayError(M("relay.no_key"))
@@ -567,13 +571,14 @@ def fcm_pub(pub):
     return {"etag": pub["etag"], "published_at": pub.get("published_at")}
 
 
-def fcm_send(data):
-    """Un messaggio dati FCM sul topic (HTTP v1): sveglia l'orologio, che poi fa una GET di /state."""
+def fcm_send(data, topic=None):
+    """Un messaggio dati FCM sul topic (HTTP v1): sveglia l'orologio, che poi fa una GET di /state. `topic` (12/12/2026):
+    quello di un ospite, g-<gid>; senza, relay.fcm_topic."""
     proj = sa_project()
     if not proj:
         return False
     url = f"{(R.get('fcm_url') or 'https://fcm.googleapis.com').rstrip('/')}/v1/projects/{proj}/messages:send"
-    body = {"message": {"topic": str(R.get("fcm_topic") or "watch"), "data": {k: str(v) for k, v in data.items() if v is not None},
+    body = {"message": {"topic": str(topic or R.get("fcm_topic") or "watch"), "data": {k: str(v) for k, v in data.items() if v is not None},
                         "android": {"priority": "high"}}}
     req = urllib.request.Request(url, data=json.dumps(body).encode(), method="POST",
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {token()}"})
@@ -2175,6 +2180,10 @@ def _push(dry_run=False, now=None, m=None):
             _kpi().record_waits(full, now, rdir())
         except Exception as e:   # noqa: BLE001
             log(f"kpi: attese non registrate ({e})")
+    try:   # 1.177: sessions[].guest, il nome dell'ospite di una sessione di una cartella condivisa (cm-relay-guest)
+        guest_mark(full, src["rows"])
+    except Exception as e:   # noqa: BLE001 — un extra: mai bloccare la push
+        log(f"guest mark: {e}")
     state = S.fit_state(copy.deepcopy(full), int(src.get("state_max_kb") or 8))
     names = {}
     for r in src["rows"]:   # le vive vengono prima: a parita' di nome corto vince la sessione viva
@@ -2247,6 +2256,10 @@ def _push(dry_run=False, now=None, m=None):
             attention_reminders(full, now)
         except Exception as ex:   # noqa: BLE001 — un promemoria in meno, mai una push in meno
             log(f"reminders FAILED: {ex}")
+        try:   # 12/12/2026: lo stato filtrato di ogni ospite, col suo topic (cm-relay-guest)
+            guest_push(full, src["rows"], now)
+        except Exception as ex:   # noqa: BLE001
+            log(f"guest push FAILED: {ex}")
         woken = True
         for e in events:
             try:
@@ -3004,6 +3017,9 @@ def pair(timeout=None, text=False, add=False, web=False):
 # in cm-relay-cmds.py (25/10: ogni script sotto i 256 KiB della directory), eseguito qui nello stesso namespace
 _CMDS = HERE / "cm-relay-cmds.py"
 exec(compile(_CMDS.read_text(encoding="utf-8"), str(_CMDS), "exec"))
+# 12/12/2026 (supervisor-ospite-relay-12-12): the guests — invites, their channel, GUEST_OPS — in a part of their own
+_PART_GUEST = HERE / "cm-relay-guest.py"
+exec(compile(_PART_GUEST.read_text(encoding="utf-8"), str(_PART_GUEST), "exec"))
 
 
 # ------------------------------------------------------------------ serve (SSE su /cmd)
@@ -3692,7 +3708,7 @@ def offered_ops(duplicates=False):
     if night_report_latest() is None:
         off = off + ("night",)
     # 1.176: fav_add e fav_remove sempre, subito dopo OPS: le op che dipendono da qualcosa restano in coda
-    return ([o for o in OPS if o not in off] + list(FAV_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
+    return ([o for o in OPS if o not in off] + list(FAV_OPS) + list(SHARE_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
             + (list(DUP_OPS) if duplicates else []) + (list(PC_OPS) if pc_devices() else []))   # 1.174, 1.175
 
 
@@ -4145,6 +4161,8 @@ def serve():
     CloseWatcher().start()   # 02/12 (sup-chiusure-rapide-02-12): le chiusure armate ogni secondo, non solo dopo una push
     if not local_only():
         ResultSweeper().start()   # 11/11: gli esiti escono da Firebase RESULT_TTL_S dopo
+        GuestStream().start()     # 12/12: i comandi degli ospiti, su gcmd (cm-relay-guest)
+        InvitePoller().start()    # 12/12: gli inviti aperti, ogni 2 s
     web_srv = web_start()   # 1.35: la web app e l'API locale, se relay.web.enabled
     done = list(read_json(rdir() / "done-cmds.json", []))
     lanes = None
@@ -4219,7 +4237,7 @@ def serve():
 
 # 28/10: anche cm-system.py, che il demone tiene caricato (1.90) — senza, la 0.8.76 restava fuori fino al riavvio
 # 24/11/2026 (supervisor-relay-256kb-24-11): anche le due parti nuove, eseguite nel namespace del relay come cm-relay-cmds.py
-CODE_FILES = ("cm-relay.py", "cm-relay-cmds.py", "cm-relay-sessions.py", "cm-relay-measure.py", "cm-relay-state.py", "cm-relay-crypto.py", "cm-relay-web.py", "cm-core.py", "cm-diff.py", "cm-system.py", "cm-plugins.py", "cm-kpi.py")
+CODE_FILES = ("cm-relay.py", "cm-relay-cmds.py", "cm-relay-guest.py", "cm-relay-sessions.py", "cm-relay-measure.py", "cm-relay-state.py", "cm-relay-crypto.py", "cm-relay-web.py", "cm-core.py", "cm-diff.py", "cm-system.py", "cm-plugins.py", "cm-kpi.py")
 STALE_S = 180
 # 17/11/2026 (supervisor-avvisi-telegram-17-11): la guardia spinge a STALE_S, ma su Telegram va solo un guasto che dura da
 # relay.alarm_after_s (15 minuti): il 17/11 fino alle 12:14 nove «stato fermo da 3 min» che la guardia risolveva da sola

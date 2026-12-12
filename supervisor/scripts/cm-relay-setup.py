@@ -65,6 +65,7 @@ RTDB_API_URL = (os.environ.get("CM_SETUP_RTDB_API_URL") or "https://firebasedata
 SERVICEUSAGE_URL = (os.environ.get("CM_SETUP_SERVICEUSAGE_URL") or "https://serviceusage.googleapis.com").rstrip("/")
 APP_NAME = "supervisor watch"
 ALLOWED = "auth != null && root.child('allowed').child(auth.uid).val() === true"
+GUEST_ALLOWED = "auth != null && root.child('g').child($gid).child('allowed').child(auth.uid).val() === true"
 # Le regole del README: /state, /events e /result leggibili solo da un uid presente in /allowed; /cmd scrivibile solo
 # da quelli, come /share/<id> (fino a 10 MB cifrati); /pair/<code> e /pair/<id> leggibili dall'accesso anonimo (pc_pub e la conferma ok), il loro `watch`
 # scrivibile da lui; /allowed lo scrive solo il PC con il service account, che le regole non limitano.
@@ -84,6 +85,18 @@ RULES = {"rules": {
     # 1.20: ogni dispositivo scrive solo il proprio /seen/<uid>, l'ora (del server) dell'ultima lettura di /state
     "seen": {"$uid": {".write": "auth != null && auth.uid === $uid && root.child('allowed').child($uid).val() === true", ".validate": "newData.isNumber()"}},
     "pair": {"$node": {".read": "auth != null", "watch": {".write": "auth != null"}}},
+    # 12/12/2026 (supervisor-ospite-relay-12-12): il canale di ogni ospite, g/<gid>/…, letto e scritto solo dai suoi
+    # dispositivi (g/<gid>/allowed, che scrive solo il PC); i suoi comandi in gcmd/<gid>, a parte perche' lo stream del
+    # relay non riceva le sue stesse scritture. Un ospite non e' mai in /allowed: il resto del bus resta chiuso per lui
+    "g": {"$gid": {
+        "state": {".read": GUEST_ALLOWED}, "events": {".read": GUEST_ALLOWED}, "result": {".read": GUEST_ALLOWED},
+        "share": {"$id": {".write": GUEST_ALLOWED,
+                          ".validate": "(newData.child('enc').isString() && newData.child('enc').val().length <= 10000000) || newData.hasChild('meta') || newData.hasChild('parts')",
+                          "meta": {".validate": "newData.child('enc').isString() && newData.child('enc').val().length <= 1500000"},
+                          "parts": {"$k": {".validate": "$k.matches(/^([0-9]|[1-4][0-9])$/) && newData.child('enc').isString() && newData.child('enc').val().length <= 1500000"}}}},
+        "file": {"$id": {".read": GUEST_ALLOWED, ".write": GUEST_ALLOWED + " && !newData.exists()"}},
+        "seen": {"$uid": {".write": "auth != null && auth.uid === $uid && root.child('g').child($gid).child('allowed').child($uid).val() === true", ".validate": "newData.isNumber()"}}}},
+    "gcmd": {"$gid": {".read": GUEST_ALLOWED, ".write": GUEST_ALLOWED}},
 }}
 
 

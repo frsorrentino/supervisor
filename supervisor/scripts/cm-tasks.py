@@ -2240,13 +2240,15 @@ def _cm_bin():
     return None if os.environ.get("CM_TASKS_DB") else str(HERE / "supervisor")
 
 
-def _talk(name, text):
-    """Un avviso staccato: chi chiude o non chiude un compito non aspetta nessuno. Sessione chiusa: resta in casella."""
+def _talk(name, text, cwd=""):
+    """Un avviso staccato: chi chiude o non chiude un compito non aspetta nessuno. Sessione chiusa: resta in casella.
+    `cwd` (12/12/2026, supervisor-via-sessione-chiusa-12-12): la cartella del compito, cosi' anche una sessione mai
+    aperta, che il registro non conosce, lo trova nella casella quando parte (talk --inbox-cwd)."""
     exe = _cm_bin()
     if exe is None:
         return
     try:
-        subprocess.Popen([exe, "talk", name, text, "--no-wait"],
+        subprocess.Popen([exe, "talk", name, text, "--no-wait", *(["--inbox-cwd", cwd] if cwd else [])],
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except OSError:
         pass
@@ -2254,9 +2256,10 @@ def _talk(name, text):
 
 def _tell(row, text):
     """La sessione del compito e la master."""
-    sess = row["session"] or (_contract_task(row).get("where") or {}).get("session")
+    where = _contract_task(row).get("where") or {}
+    sess = row["session"] or where.get("session")
     for name in dict.fromkeys(x for x in (sess, root_session()) if x):
-        _talk(name, text)
+        _talk(name, text, str(where.get("project") or "") if name == sess else "")
 
 
 def settle(con, tid):

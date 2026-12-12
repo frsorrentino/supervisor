@@ -1435,7 +1435,8 @@ T.check("R18 (1.21) interrupt on a gone session → ok false «orbit-docs is not
 T.check("R18 (1.21) /state carries ops = the relay's allow-list, with interrupt (the app shows Stop only when it is there); "
         "(1.143) agenda and agenda_set only with an agenda file",
         # 1.176 (12/12): fav_add e fav_remove fuori da OPS, offerte sempre subito dopo; la fixture (OPS) non cambia
-        json.loads(relay("push", "--dry-run").stdout).get("ops") == [o for o in R_OPS if o not in ("agenda", "agenda_set")] + ["fav_add", "fav_remove"]
+        # 1.177 (12/12): poi le op delle condivisioni con gli ospiti, anche loro sempre
+        json.loads(relay("push", "--dry-run").stdout).get("ops") == [o for o in R_OPS if o not in ("agenda", "agenda_set")] + ["fav_add", "fav_remove", "share_create", "shares", "share_set", "share_revoke"]
         and "interrupt" in R_OPS and F1["ops"] == R_OPS, str(R_OPS))
 # R19 (contratto 1.22, 30/09): la chat vera per il telefono — op transcript dal jsonl della sessione, a pagine
 import re as _re19
@@ -1600,7 +1601,7 @@ T.check("R31 (1.37) approve of a task waiting for an ok → `task approve <task>
 # R63 (1.76, P4, 22/10): «Approva» risveglia — talk alla sessione responsabile e alla master (staccati), il «ferma per te» della sessione tolto
 T.check("R63 (1.76) after the ok: `talk atlas-shop «l'utente ha approvato atlas-release-2-4 alle HH:MM: tag v2.4 … Prosegui, e chiudi con task done …» --no-wait`, `talk master «… atlas-shop ha ricevuto il via.»`, and needs-you/S-A.json removed",
         T.wait_until(lambda: any(c.startswith("talk atlas-shop l'utente ha approvato atlas-release-2-4 alle ") and ": tag v2.4 and push to origin main. Prosegui, e chiudi con task done atlas-release-2-4. --no-wait" in c for c in cm_calls()[n_calls:]), 10)
-        and T.wait_until(lambda: any(c.startswith("talk master l'utente ha approvato atlas-release-2-4 alle ") and c.endswith("; atlas-shop ha ricevuto il via. --no-wait") for c in cm_calls()[n_calls:]), 10)
+        and T.wait_until(lambda: any(c.startswith("talk master l'utente ha approvato atlas-release-2-4 alle ") and "; atlas-shop ha ricevuto il via. --no-wait" in c for c in cm_calls()[n_calls:]), 10)   # 12/12: poi --inbox-cwd <radice>
         and T.wait_until(lambda: not (state_dir / "needs-you" / "S-A.json").exists(), 10), str(cm_calls()[n_calls:]))
 (tmp / "task-show.json").write_text(json.dumps({"id": "atlas-release-2-4", "session": None, "state": "awaiting_ok", "contract": {"task": {"where": {"session": None}}}, "approvals": []}))
 # R66 (1.80, 23/10): «Fatto» dall'app — op attention_done

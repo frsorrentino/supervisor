@@ -95,13 +95,14 @@ T.check("OT3 a session of here and the master: the notice as before, no card", "
 # OT4
 RL = load("cm-relay")
 spawned = []
-RL.subprocess.Popen = lambda cmd, **kw: spawned.append(cmd)
+# 12/12/2026 (supervisor-via-sessione-chiusa-12-12): il via passa da run_cm in un thread, con l'esito letto
+RL.run_cm = lambda *a, **kw: (spawned.append(["supervisor", *a]), (0, "ok"))[1]
 RL.clear_needs_you = lambda s: None
 info = json.loads(json.dumps({"session": "win:supervisor-app", "plan": None, "approvals": [{"what": "la barra", "by_": "maintainer"}],
                               "contract": {"task": json.loads(con.execute("SELECT contract FROM tasks WHERE id='app-barra'").fetchone()[0])["task"]}}))
 RL._json_cmd = lambda *a, **k: info
-RL.wake_after_approve("app-barra", "ok")
+RL.wake_after_approve("app-barra", "ok").join(30)
 w = {c[2]: c[3] for c in spawned if c[1] == "talk"}
 T.check("OT4 «Approva» in the app: the go to the session on win carries the card; the master's notice has none",
-        "La carta di app-barra" in w.get("win:supervisor-app", "") and "Disegnare la barra" in w["win:supervisor-app"] and "La carta di" not in w.get("master", "x"), json.dumps(w, ensure_ascii=False)[:600])
+        "La carta di app-barra" in w.get("win:supervisor-app", "") and "Disegnare la barra" in w["win:supervisor-app"] and "master" in w and "La carta di" not in w["master"], json.dumps(w, ensure_ascii=False)[:600])
 T.finish()

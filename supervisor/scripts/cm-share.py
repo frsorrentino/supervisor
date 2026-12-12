@@ -395,6 +395,8 @@ def main(av):
         return setup()
     if av[:2] == ["selftest", "sessioni"] or av[:2] == ["selftest", "sessions"]:
         return selftest(as_json="--json" in av)
+    if av[:2] == ["selftest", "relay"] or (av and av[0] != "selftest" and not av[0].startswith("-")):
+        return _load("cm-share-relay").main(av)   # 12/12/2026: invites, list, set, revoke (supervisor-ospite-relay-12-12)
     print(M("share.usage"), file=sys.stderr)
     return 2
 

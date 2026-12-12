@@ -51,6 +51,51 @@
           ".write": "auth != null"
         }
       }
+    },
+    "g": {
+      "$gid": {
+        "state": {
+          ".read": "auth != null && root.child('g').child($gid).child('allowed').child(auth.uid).val() === true"
+        },
+        "events": {
+          ".read": "auth != null && root.child('g').child($gid).child('allowed').child(auth.uid).val() === true"
+        },
+        "result": {
+          ".read": "auth != null && root.child('g').child($gid).child('allowed').child(auth.uid).val() === true"
+        },
+        "share": {
+          "$id": {
+            ".write": "auth != null && root.child('g').child($gid).child('allowed').child(auth.uid).val() === true",
+            ".validate": "(newData.child('enc').isString() && newData.child('enc').val().length <= 10000000) || newData.hasChild('meta') || newData.hasChild('parts')",
+            "meta": {
+              ".validate": "newData.child('enc').isString() && newData.child('enc').val().length <= 1500000"
+            },
+            "parts": {
+              "$k": {
+                ".validate": "$k.matches(/^([0-9]|[1-4][0-9])$/) && newData.child('enc').isString() && newData.child('enc').val().length <= 1500000"
+              }
+            }
+          }
+        },
+        "file": {
+          "$id": {
+            ".read": "auth != null && root.child('g').child($gid).child('allowed').child(auth.uid).val() === true",
+            ".write": "auth != null && root.child('g').child($gid).child('allowed').child(auth.uid).val() === true && !newData.exists()"
+          }
+        },
+        "seen": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('g').child($gid).child('allowed').child($uid).val() === true",
+            ".validate": "newData.isNumber()"
+          }
+        }
+      }
+    },
+    "gcmd": {
+      "$gid": {
+        ".read": "auth != null && root.child('g').child($gid).child('allowed').child(auth.uid).val() === true",
+        ".write": "auth != null && root.child('g').child($gid).child('allowed').child(auth.uid).val() === true"
+      }
     }
   }
 }

@@ -263,12 +263,14 @@ def f8():
     fx_ok = (bool(favs) and all(set(f) == {"path", "name", "group", "open", "session", "missing", "children"} for f in favs)
              and any(f["group"] and f["children"] and all(set(c) == {"path", "name", "open", "session"} for c in f["children"]) for f in favs)
              and "fav_add" in (fx.get("ops") or []))
-    return ((on.get("ops") or [])[-2:] == ["fav_add", "fav_remove"] and on.get("favorites") == cli and len(cli) == 2
-            and "favorites" not in off and (off.get("ops") or [])[-2:] == ["fav_add", "fav_remove"] and fx_ok), (
-        (on.get("ops") or [])[-3:], on.get("favorites"), cli, "favorites" in off, on.get("_err"), fx_ok)
+    # 1.177 (12/12): dopo fav_add e fav_remove vengono le op delle condivisioni con gli ospiti
+    tail = ["fav_add", "fav_remove", "share_create", "shares", "share_set", "share_revoke"]
+    return ((on.get("ops") or [])[-6:] == tail and on.get("favorites") == cli and len(cli) == 2
+            and "favorites" not in off and (off.get("ops") or [])[-6:] == tail and fx_ok), (
+        (on.get("ops") or [])[-7:], on.get("favorites"), cli, "favorites" in off, on.get("_err"), fx_ok)
 
 
-check("F8 push --dry-run: ops end with fav_add, fav_remove; favorites equal to `fav list --json`; absent without "
+check("F8 push --dry-run: ops end with fav_add, fav_remove and the share ops; favorites equal to `fav list --json`; absent without "
       "favourites; the fixture has the contract's keys", f8)
 
 
