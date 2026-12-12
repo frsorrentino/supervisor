@@ -424,6 +424,12 @@ def ledger(event, p, **extra):
                "session_id": p.get("session_id", ""), "cwd": p.get("cwd", ""),
                "account": account_name(), "pid": os.getppid()}
         row.update(cm.private_deep(extra))   # 19/11 (supervisor-privato-19-11): mai il testo <private> nel registro
+        if cm.session_private():
+            # 12/12/2026 (supervisor-sessioni-locali-recap-12-12): una sessione privata (profilo con private: true, o
+            # modello su loopback). Il testo resta (il telefono lo legge cifrato dal relay), ma il segno dice a recap,
+            # riassunti e avvisi di non mandarlo fuori; il segno su disco serve a chi gira fuori dall'ambiente della sessione
+            row["private"] = True
+            cm.private_note(CFG, row["session_id"], my_tmux_name() or "", row["cwd"])
         with open(STATE / "ledger.jsonl", "a") as f:
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
     except OSError:

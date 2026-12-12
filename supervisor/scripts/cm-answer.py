@@ -336,6 +336,8 @@ def synth_question(question, ui):
     if g or not q:
         return g
     model = str(a.get("synth_model") or "")
+    if model and cm.session_private():   # 12/12/2026 (supervisor-sessioni-locali-recap-12-12): mai al modello cloud
+        model = ""
     if model:
         claude = cm.claude_bin()   # anche dai daemon partiti dal cron, senza ~/.local/bin nel PATH
         env = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}   # account di default (T68)

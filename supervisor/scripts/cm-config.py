@@ -469,6 +469,75 @@ def private_strip(text):
     return PRIVATE_RE.sub(PRIVATE_MARK, text)
 
 
+PRIVATE_ENV = "CM_PRIVATE_SESSION"
+PRIVATE_KEEP_S = 14 * 86400
+
+
+def session_private(env=None):
+    """12/12/2026 (supervisor-sessioni-locali-recap-12-12): la sessione di questo processo e' privata, cioe' il suo
+    testo non esce mai verso un modello cloud o un servizio esterno (riassunto del recap, Telegram, riassunti di fine
+    sessione, sintesi delle domande, casella della master)? Si', se il suo profilo ha `private: true` (cm-launch.sh mette
+    CM_PRIVATE_SESSION=1 nel suo ambiente, che hook e comandi della sessione ereditano), e in ogni caso se il modello sta
+    su un indirizzo di loopback (ANTHROPIC_BASE_URL su 127.0.0.0/8, ::1, localhost): un modello sul PC."""
+    import ipaddress
+    import urllib.parse
+    env = os.environ if env is None else env
+    if str(env.get(PRIVATE_ENV) or "").strip() == "1":
+        return True
+    url = str(env.get("ANTHROPIC_BASE_URL") or "").strip()
+    if not url:
+        return False
+    try:
+        host = (urllib.parse.urlsplit(url if "//" in url else "//" + url).hostname or "").strip("[]").lower()
+    except ValueError:
+        return False
+    if host in ("localhost", "ip6-localhost", "ip6-loopback") or host.endswith(".localhost"):
+        return True
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return ip.is_loopback or ip.is_unspecified
+
+
+def private_dir(cfg):
+    return Path(expand(cfg["state_dir"])) / "private-sessions"
+
+
+def private_note(cfg, sid, name="", cwd=""):
+    """Il segno su disco di una sessione privata, per chi gira fuori dal suo ambiente (il recap del cron, i riassunti,
+    il recap su Telegram): <state_dir>/private-sessions/<session_id>.json {sid, name, cwd, at}."""
+    if not sid:
+        return
+    d = private_dir(cfg)
+    try:
+        d.mkdir(parents=True, exist_ok=True)
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", str(sid))
+        (d / f"{safe}.json").write_text(json.dumps({"sid": sid, "name": name or "", "cwd": cwd or "", "at": int(time.time())}))
+    except OSError:
+        pass
+
+
+def private_sessions(cfg, now=None):
+    """{"ids": session_id, "names": nomi tmux} delle sessioni private viste negli ultimi PRIVATE_KEEP_S."""
+    now = float(now or time.time())
+    out = {"ids": set(), "names": set()}
+    d = private_dir(cfg)
+    for f in (d.glob("*.json") if d.is_dir() else []):
+        try:
+            r = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if now - float(r.get("at") or 0) > PRIVATE_KEEP_S:
+            f.unlink(missing_ok=True)
+            continue
+        if r.get("sid"):
+            out["ids"].add(str(r["sid"]))
+        if r.get("name"):
+            out["names"].add(str(r["name"]))
+    return out
+
+
 def private_deep(o):
     """private_strip su ogni stringa di un valore JSON (dict, liste)."""
     if isinstance(o, str):

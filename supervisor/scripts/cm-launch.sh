@@ -272,6 +272,9 @@ if [ -n "$PROFILO" ]; then
   a="${pv}_WINDOW"; [ "${!a:-}" = false ] && FINESTRA=false
   a="${pv}_ENV_KEYS"
   for k in ${!a:-}; do v="${pv}_ENV_$(cm_upper "$k")"; PROF_ENV+=("$k=${!v:-}"); done
+  # 12/12/2026 (supervisor-sessioni-locali-recap-12-12): profiles.<N>.private = true → il testo della sessione non esce
+  # verso modelli cloud o servizi esterni (gli hook lo leggono da CM_PRIVATE_SESSION, cm-config.session_private)
+  a="${pv}_PRIVATE"; [ "${!a:-}" = true ] && PROF_ENV+=("CM_PRIVATE_SESSION=1")
 fi
 for k in ${CM_SESSION_ENV_KEYS:-}; do v="CM_SESSION_ENV_$(cm_upper "$k")"; PROF_ENV+=("$k=${!v:-}"); done
 

@@ -264,7 +264,7 @@ def unseen_notice(events, now):
     relay.telegram_fallback_after_s va su Telegram, una volta. Finche' nessun dispositivo scrive /seen (un'app che non
     lo conosce) resta il solo ripiego sul bus che non prende: mai un doppione per chi non sa dire di aver letto."""
     pend_p = rdir() / "pending.json"
-    pend = read_json(pend_p, []) + [{"key": e["key"], "ts": e["ts"], "title": e.get("title"), "body": e.get("body")} for e in events]
+    pend = read_json(pend_p, []) + [{"key": e["key"], "ts": e["ts"], "title": e.get("title"), "body": tg_body(e)} for e in events]
     after = float(R.get("telegram_fallback_after_s") or 0)
     seen = seen_devices()
     if seen is None:
@@ -289,6 +289,17 @@ def unseen_notice(events, now):
         return 0
 
 
+def tg_body(e):
+    """Il testo di un evento per Telegram: quello dell'evento, o «sessione locale» per una sessione privata (12/12/2026,
+    supervisor-sessioni-locali-recap-12-12: il loro testo resta al telefono, cifrato sul bus, e non va su Telegram)."""
+    try:
+        names = cm.private_sessions(CFG)["names"]
+        names = names | {S.short_name(n, prefixes()) for n in names}
+    except Exception:   # noqa: BLE001
+        names = set()
+    return M("relay.private_body") if e.get("session") in names else e.get("body")
+
+
 def fallback_notice(events, down_s):
     """Su Telegram quello che il polso non ha ricevuto, ma solo se il guasto dura da piu' di
     relay.telegram_fallback_after_s (0 = mai): un errore di rete di un minuto si recupera da solo, e un doppione
@@ -297,7 +308,7 @@ def fallback_notice(events, down_s):
     if not after or down_s < after or not events:
         return 0
     lines = [M("relay.fallback_notice", min=int(down_s // 60))]
-    lines += [" ".join(str(x) for x in (e.get("title"), e.get("body")) if x) for e in events]
+    lines += [" ".join(str(x) for x in (e.get("title"), tg_body(e)) if x) for e in events]
     try:
         return _load("cm-bot").send("\n".join(lines), watch_quiet=False)
     except Exception as ex:   # noqa: BLE001 — la scorta non deve mai far fallire una push

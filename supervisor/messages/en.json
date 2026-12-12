@@ -2043,5 +2043,9 @@
   "share.selftest_relay_ko": "guest relay self-test: something is wrong (the NO lines above)",
   "relay.approve_master_inbox": "{person} approved {task} at {when}: {what}; {session} is closed: the go is in its inbox, it needs opening.",
   "relay.approve_master_failed": "{person} approved {task} at {when}: {what}; the go to {session} did not leave ({why}): give it by hand.",
-  "launch.profile_unusable": "supervisor launch: the profile «{profile}» cannot be applied (only letters, digits, _ and - in the name; two names differing only by - and _ collide): nothing launched"
+  "launch.profile_unusable": "supervisor launch: the profile «{profile}» cannot be applied (only letters, digits, _ and - in the name; two names differing only by - and _ collide): nothing launched",
+  "recap.private_line": "local session, {n} turns",
+  "avvisi.private_wait": "local session, waiting for you (the text is in the app)",
+  "needs_you.to_master_private": "{name} (local session) needs the person: the reason is on the phone only.",
+  "relay.private_body": "(local session: the text is in the app)"
 }

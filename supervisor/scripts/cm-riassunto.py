@@ -113,7 +113,9 @@ def sessions_from(rows):
         if not sid:
             continue
         s = S.setdefault(sid, {"sid": sid, "cwd": "", "account": "", "start": None, "last": 0, "end": None, "prompts": 0,
-                               "transcript": "", "esiti": [], "done": False})
+                               "transcript": "", "esiti": [], "done": False, "private": False})
+        if r.get("private"):
+            s["private"] = True
         t = ts_of(r)
         ev = r.get("event")
         if ev == "riassunto":
@@ -173,6 +175,10 @@ def out_path(s):
 def eligible(s, live=None, now=None):
     """(si', perche' no)."""
     now = now or time.time()
+    # 12/12/2026 (supervisor-sessioni-locali-recap-12-12): il riassunto e' di un modello cloud (claude -p): una sessione
+    # privata (profilo private: true, o modello su loopback) non ci passa mai
+    if s.get("private") or s["sid"] in cm.private_sessions(CFG)["ids"]:
+        return False, "private"
     if s["done"] or out_path(s).exists():
         return False, "done"
     if not s["cwd"] or not Path(s["cwd"]).is_dir():

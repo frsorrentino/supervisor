@@ -2043,5 +2043,9 @@
   "share.selftest_relay_ko": "autoprova del relay per gli ospiti: qualcosa non va (sopra le voci NO)",
   "relay.approve_master_inbox": "{person} ha approvato {task} alle {when}: {what}; {session} è chiusa: il via è nella sua casella, va aperta.",
   "relay.approve_master_failed": "{person} ha approvato {task} alle {when}: {what}; il via a {session} non è partito ({why}): va dato a mano.",
-  "launch.profile_unusable": "supervisor launch: il profilo «{profile}» non si può applicare (nel nome solo lettere, cifre, _ e -; due nomi che differiscono solo per - e _ si scontrano): niente lancio"
+  "launch.profile_unusable": "supervisor launch: il profilo «{profile}» non si può applicare (nel nome solo lettere, cifre, _ e -; due nomi che differiscono solo per - e _ si scontrano): niente lancio",
+  "recap.private_line": "sessione locale, {n} turni",
+  "avvisi.private_wait": "sessione locale, ti aspetta (il testo è nell'app)",
+  "needs_you.to_master_private": "{name} (sessione locale) ha bisogno della persona: il motivo è solo sul telefono.",
+  "relay.private_body": "(sessione locale: il testo è nell'app)"
 }

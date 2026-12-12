@@ -275,9 +275,12 @@ def evening_text(day=None):
     lines = [f"<b>{esc(' · '.join(head))}</b>"]
     if waits:
         lines += ["", f"<b>{esc(M('avvisi.wait_title'))}</b>"]
+        priv = cm.private_sessions(CFG)["names"]
         for a in waits[:WAIT_SHOW]:
             proj = a.get("session") or ((a.get("decision") or {}).get("where")) or "supervisor"   # la Prima raccolta non ha sessione
             what = cut_words(a.get("title") or a.get("text") or a.get("kind"), WAIT_TITLE_MAX)
+            if a.get("session") in priv:   # 12/12/2026 (supervisor-sessioni-locali-recap-12-12): niente testo su Telegram
+                what = M("avvisi.private_wait")
             link = a.get("link")
             tail = f' <a href="{html.escape(link)}">{esc(M("avvisi.open"))}</a>' if link else ""
             lines.append(f"• {esc(proj)}: {esc(what)}, {esc(need_of(a))}{tail}")

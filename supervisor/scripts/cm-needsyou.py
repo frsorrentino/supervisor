@@ -237,6 +237,11 @@ def mark(row, reason, until=None, expires_s=None, cwd=None, task=None, from_=Non
     name = row.get("tmux") or row.get("name")
     now = int(time.time())
     rec = {"reason": reason, "at": now, "name": name, "expires_at": now + int(expires_s or DEFAULT_EXPIRES_S)}
+    # 12/12/2026 (supervisor-sessioni-locali-recap-12-12): da una sessione privata il motivo resta al telefono (relay
+    # cifrato), alla master (un modello cloud) arriva solo che serve la persona
+    private = cm.session_private() or str(row.get("session_id") or "") in cm.private_sessions(CFG)["ids"]
+    if private:
+        rec["private"] = True
     if until:
         rec["until"] = str(until)[:500]
         rec["cwd"] = str(cwd or "")
@@ -252,7 +257,7 @@ def mark(row, reason, until=None, expires_s=None, cwd=None, task=None, from_=Non
     if name != master:
         try:
             inbox = _load("cm-inbox")
-            rec_m = inbox.put(master, M("needs_you.to_master", name=name, reason=reason), name)
+            rec_m = inbox.put(master, M("needs_you.to_master_private", name=name) if private else M("needs_you.to_master", name=name, reason=reason), name)
             inbox.mark(rec_m["id"], "delivered", "silent")
         except Exception:   # noqa: BLE001
             pass

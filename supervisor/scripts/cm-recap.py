@@ -197,11 +197,18 @@ def project_name(cwd):
 def summarize(events):
     """Per sessione (nell'ordine del primo evento): progetto, account, inizio, fine, turni, attese, ultimo."""
     sessions = OrderedDict()
+    priv_ids = cm.private_sessions(CFG)["ids"]
     for e in events:
         sid = e.get("session_id") or f"pid-{e.get('pid')}"
-        s = sessions.setdefault(sid, {"id": sid, "project": project_name(e.get("cwd", "")), "cwd": e.get("cwd", ""),
-                                      "account": e.get("account", ""), "start": None, "end": None, "turns": 0,
-                                      "waiting": [], "last": "", "last_ts": None, "alive": True, "first": e["_ts"], "lasts": []})
+        # 12/12/2026 (supervisor-sessioni-locali-recap-12-12): una sessione privata (il segno nel registro o su disco)
+        # non porta nessun testo nel recap: niente al modello del riassunto, niente a Telegram, solo i turni
+        if e.get("private") or sid in priv_ids:
+            sessions.setdefault(sid, {})["private"] = True
+        s = sessions.setdefault(sid, {})
+        if "id" not in s:
+            s.update({"id": sid, "project": project_name(e.get("cwd", "")), "cwd": e.get("cwd", ""),
+                      "account": e.get("account", ""), "start": None, "end": None, "turns": 0,
+                      "waiting": [], "last": "", "last_ts": None, "alive": True, "first": e["_ts"], "lasts": []})
         ev = e.get("event")
         t = e["_ts"]
         if ev == "start":
@@ -223,6 +230,10 @@ def summarize(events):
         elif ev == "waiting":
             s["waiting"].append((t, e.get("tool") or "?"))
             s["waiting_open"] = True
+    for s in sessions.values():
+        if s.get("private"):
+            s["lasts"] = []
+            s["last"] = M("recap.private_line", n=s["turns"])
     return list(sessions.values())
 
 
@@ -248,6 +259,7 @@ def group_projects(sessions, live):
                                     "alive": False, "waiting_now": None, "link": "", "last": "", "last_ts": None,
                                     "born_before": False, "name": "", "lasts": []})
         g["sessions"] += 1
+        g["private_all"] = g.get("private_all", True) and bool(s.get("private"))
         g["turns"] += s["turns"]
         g["lasts"] += s["lasts"]
         g["waiting"] += s["waiting"]
@@ -269,6 +281,8 @@ def group_projects(sessions, live):
             if waiting_now and s["waiting"]:
                 g["waiting_now"] = s["waiting"][-1]
     for g in groups.values():
+        if g.get("private_all"):   # tutte private: la riga dice solo «sessione locale» coi turni del progetto
+            g["last"] = M("recap.private_line", n=g["turns"])
         if g["alive"]:
             g["end"] = None
         elif g["end"] is None:
