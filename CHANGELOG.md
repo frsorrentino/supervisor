@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.258 — 2026-12-13: the inbox list shows what the person wrote, and `--json` exists (supervisor-observe-13-12).**
+  - Triage of the 10 claude-observe notes new since 09/12: 8 are not supervisor's (a session's own script or command, a check meant to be red, a refusal by design) and carry their reason; 2 (eef04972, 7363c34e) were one defect of `supervisor inbox`.
+  - Every message from the phone opens with the relay's prefix («Dall'utente via telefono. Rispondi nella tua finestra…»), and the list showed only the first 100 characters of the text: all the lines alike, the person's words cut off. On 12/12 the master could not find with grep the id of the maintainer's ok, needed for `task ok --inbox`. Now the line shows the text without the prefix (the same `_origin_of` as the chat and the registry).
+  - On 11/12 a session asked for `inbox --all --json`: the option did not exist, the list came out as text and its `json.load` failed. Now `--json` prints the records whole, plus `said` and `device`; an unknown option exits 2 with the usage (`inbox.bad_option`).
+  - Test: `tests/inbox-lista-verify.py` IL1-IL4 (1/4 on the code before, 4/4 after).
 - **0.8.257 — 2026-12-12: private sessions — the text of a session with a local model never leaves the PC: not to the recap's model, not to Telegram, not to the master (supervisor-sessioni-locali-recap-12-12).**
   - On 12/12 at 14:55 the master traced a session of the «locale» profile (`ANTHROPIC_BASE_URL=http://127.0.0.1:9931`): it talks only to the model on the PC, but its answers went out anyway — the hook writes them in the ledger, and the recap sent every end-of-turn message to a Claude model (`claude -p`) and the recap to Telegram. The maintainer approved removing them at 15:10.
   - A session is private when its profile has the new key **`private: true`** (`cm-launch.sh` puts `CM_PRIVATE_SESSION=1` in its environment, which hooks and its commands inherit), and in any case when `ANTHROPIC_BASE_URL` is on loopback (127.0.0.0/8, ::1, localhost). The hook marks its ledger rows `private: true` and leaves a mark in `<state_dir>/private-sessions/` for whoever runs outside its environment (the cron).

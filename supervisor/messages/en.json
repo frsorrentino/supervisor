@@ -2047,5 +2047,6 @@
   "recap.private_line": "local session, {n} turns",
   "avvisi.private_wait": "local session, waiting for you (the text is in the app)",
   "needs_you.to_master_private": "{name} (local session) needs the person: the reason is on the phone only.",
-  "relay.private_body": "(local session: the text is in the app)"
+  "relay.private_body": "(local session: the text is in the app)",
+  "inbox.bad_option": "supervisor inbox: unknown option «{opt}». Usage: supervisor inbox [NAME] [--all] [--json] · status ID · cancel ID"
 }

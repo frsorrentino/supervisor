@@ -6,7 +6,9 @@ chiusa due volte mentre altre le rispondevano, e le risposte sono andate perse: 
 viva. Ora ogni messaggio si scrive su disco PRIMA di consegnarlo; quello che non arriva resta `pending` e lo consegna
 la destinataria stessa: allo Stop di un turno (se era viva ma occupata) o al SessionStart (se era chiusa).
 
-  supervisor inbox [NOME] [--all]     i messaggi (in attesa; --all anche consegnati e scaduti)
+  supervisor inbox [NOME] [--all] [--json]   i messaggi (in attesa; --all anche consegnati e scaduti); un messaggio
+                                         dal relay mostra il testo della persona, senza il prefisso; --json: la
+                                         lista intera, con said (il testo della persona) e device (13/12/2026)
   supervisor inbox status ID          lo stato di un messaggio (anche: supervisor talk --status ID)
   supervisor inbox cancel ID          annulla un messaggio ancora in attesa (stato cancelled, il file resta);
                                          uno gia' consegnato o scaduto non si tocca (01/10/2026, dall'app: un /exit
@@ -526,6 +528,20 @@ def known_session(name):
     return False, ""
 
 
+_CORE = None
+
+
+def said_of(text):
+    """(il testo della persona, da dove arriva) di un messaggio: senza il prefisso del relay, che ripete le stesse istruzioni
+    a ogni messaggio dal telefono e copriva i 100 caratteri della riga (13/12/2026). «pc» per i messaggi senza prefisso."""
+    global _CORE
+    if _CORE is None:
+        spec = importlib.util.spec_from_file_location("cm_core", HERE / "cm-core.py")
+        _CORE = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(_CORE)
+    return _CORE._origin_of(text)
+
+
 def main(argv):
     if argv and argv[0] == "status":
         rec = load(argv[1]) if len(argv) > 1 else None
@@ -547,18 +563,28 @@ def main(argv):
         ledger("cancelled", to=rec["to"], id=rec["id"], sender=rec.get("from"))
         print(M("inbox.cancelled", id=rec["id"], to=rec["to"]))
         return 0
-    include_all = "--all" in argv
+    # 13/12/2026 (supervisor-observe-13-12, note eef04972 e 7363c34e): un'opzione sconosciuta (--json prima che ci fosse)
+    # usciva in testo come se niente fosse, e lo script che la leggeva come JSON cadeva
+    bad = [a for a in argv if a.startswith("-") and a not in ("--all", "--json")]
+    if bad:
+        print(M("inbox.bad_option", opt=bad[0]), file=sys.stderr)
+        return 2
+    include_all, as_json = "--all" in argv, "--json" in argv
     names = [a for a in argv if not a.startswith("--")] or sorted(p.name for p in (STATE / "inbox").glob("*") if p.is_dir())
-    any_ = False
+    rows = []
     for n in names:
         try:
             resolve_box(n)   # 23/10: i record dell'hook ancora «unverified», se la trascrizione ormai li mostra
         except OSError:
             pass
         for r in messages(n, include_all):
-            any_ = True
-            print(f"{r['id']}  {r['status']:<9} {when(r.get('created'))}  {r.get('from') or '?'} → {n}: {first_line(r.get('text'), 100)}")
-    if not any_:
+            said, device = said_of(r.get("text") or "")
+            rows.append(dict(r, said=said, device=device))
+            if not as_json:
+                print(f"{r['id']}  {r['status']:<9} {when(r.get('created'))}  {r.get('from') or '?'} → {n}: {first_line(said, 100)}")
+    if as_json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+    elif not rows:
         print(M("inbox.none"))
     return 0
 
