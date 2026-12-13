@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.259 — 2026-12-13: guest sessions pass their selftest — the limited session starts with no one at the screen, and the full session sees the guest's turns when it comes back (supervisor-ospite-sessioni-12-12).**
+  - With the guest profile logged in, `supervisor share selftest sessioni` was red on the switch to the limited session: Claude Code asked whether to trust the share's root, given with `--add-dir` («Adding a new directory… trust?»), and nobody answers there. `cm-guest argv` now also marks the root trusted in the guest profile's `.claude.json`, with the same rule as `cm-trust` (only under `workspace.root`).
+  - Back to full, the session did not see what the guest had done («Nessun documento Word in questa conversazione»): its lines were in the transcript, but Claude Code resumes from the `leafUuid` of the last `last-prompt` line, and `merge_back` dropped the guest's, so the resume followed the old branch. `merge_back` now ends with the guest's last `last-prompt`; a leaf on the removed recorded prompt climbs to its kept parent.
+  - The selftest's detail keeps the full session's answer after the swap back, and `CM_SELFTEST_KEEP=DIR` keeps its two transcripts.
+  - Test: `tests/guest-verify.py` G8-G9 (red before, 9/9 after); `supervisor share selftest sessioni` 7/7 on the real profile.
 - **0.8.258 — 2026-12-13: the inbox list shows what the person wrote, and `--json` exists (supervisor-observe-13-12).**
   - Triage of the 10 claude-observe notes new since 09/12: 8 are not supervisor's (a session's own script or command, a check meant to be red, a refusal by design) and carry their reason; 2 (eef04972, 7363c34e) were one defect of `supervisor inbox`.
   - Every message from the phone opens with the relay's prefix («Dall'utente via telefono. Rispondi nella tua finestra…»), and the list showed only the first 100 characters of the text: all the lines alike, the person's words cut off. On 12/12 the master could not find with grep the id of the maintainer's ok, needed for `task ok --inbox`. Now the line shows the text without the prefix (the same `_origin_of` as the chat and the registry).

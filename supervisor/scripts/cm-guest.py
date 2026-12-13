@@ -175,18 +175,31 @@ def clean(entries):
 def merge_back(full, guest):
     """La trascrizione completa piu' le righe nuove della copia dell'ospite. Il suo prompt registrato (prompt_snapshot)
     non torna: la ripresa del maintainer userebbe il prompt ristretto. Righe senza uuid (modo dei permessi, titolo,
-    ultimo prompt) dell'ospite non tornano."""
+    ultimo prompt) dell'ospite non tornano, tranne l'ultima last-prompt: Claude Code riprende dalla sua leafUuid, e senza
+    quella la completa ripartiva dalla foglia di prima, su un ramo senza i turni dell'ospite (13/12/2026)."""
     have = {e.get("uuid") for e in full if e.get("uuid")}
-    new, dropped = [], {}
+    new, dropped, leaf = [], {}, None
     for e in guest:
         u = e.get("uuid")
-        if not u or u in have:
+        if not u:
+            if e.get("type") == "last-prompt" and e.get("leafUuid"):
+                leaf = e
+            continue
+        if u in have:
             continue
         if e.get("type") == "attachment" and (e.get("attachment") or {}).get("type") == "prompt_snapshot":
             dropped[u] = e.get("parentUuid")
             continue
         new.append(e)
-    return list(full) + _relink(new, dropped)
+    out = _relink(new, dropped)
+    if out and leaf:
+        u, seen = leaf["leafUuid"], set()
+        while u in dropped and u not in seen:   # una foglia sul prompt registrato, tolto: sale al genitore tenuto
+            seen.add(u)
+            u = dropped[u]
+        if u in {e.get("uuid") for e in out}:
+            out.append(dict(leaf, leafUuid=u))
+    return list(full) + out
 
 
 # --- profilo, recinto, involucro --------------------------------------------------------------------------------------
@@ -291,6 +304,10 @@ def argv(cfg, folder, resume=None, root=None, name=None):
     prof = profile_dir(cfg)
     (prof / "tmp").mkdir(parents=True, exist_ok=True)
     ensure_profile_state(prof)
+    # 13/12/2026: Claude Code chiede la fiducia anche per la cartella data con --add-dir («Adding a new directory…»), e
+    # la sessione dell'ospite non ha nessuno davanti allo schermo; cm-launch segna solo la cartella di lavoro. Stessa
+    # regola di cm-trust: solo sotto workspace.root
+    _load("cm-trust").ensure(str(r), str(prof))
     sfile = prof / "settings" / f"{slug(r)}.json"
     sfile.parent.mkdir(parents=True, exist_ok=True)
     tmp = sfile.with_name(sfile.name + ".tmp")

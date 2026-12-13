@@ -14,6 +14,12 @@ G4 merge_back: solo le righe nuove dell'ospite, senza il suo prompt registrato; 
 G5 settings e argv: recinto sulla cartella condivisa, involucro ristretto; fuori da ogni condivisione → exit 2
 G6 swap con operazioni finte: chiudi → aspetta → copia → lancia; busy → niente; mai un lancio col vecchio pid vivo
 G7 cm-launch.sh con l'account ristretto: l'involucro, senza claude_args ne' remote control, nome osp-<cartella>
+G8 argv segna fidata nel profilo anche la radice della condivisione (--add-dir), non solo la cartella di lavoro: il 13/12
+   la prova sui dispositivi si e' fermata sulla domanda di Claude Code «Adding a new directory… trust?», senza nessuno
+   davanti allo schermo; una radice fuori da workspace.root resta alla persona, come in cm-trust
+G9 merge_back porta in fondo la riga last-prompt dell'ospite: Claude Code riprende dalla sua leafUuid, e senza quella la
+   completa ripartiva dalla foglia di prima, senza i turni dell'ospite (prova del 13/12: «Nessun documento Word in
+   questa conversazione»); una foglia su una riga tolta (il prompt registrato) sale al genitore tenuto
 """
 import importlib.util
 import json
@@ -253,5 +259,49 @@ T.check("G7 cm-launch.sh with the restricted account: the wrapper (--restricted,
         and "--remote-control" not in line7 and f"ENV CLAUDE_CONFIG_DIR={prof}" in line7
         and f"ENV CLAUDE_CODE_TMPDIR={prof / 'tmp'}" in line7 and r7b.returncode == 2 and "osp-personali" not in names7,
         f"rc {r7.returncode} {r7.stderr[-300:]} | {names7} | {line7} | rc_out {r7b.returncode} {r7b.stderr[-200:]}")
+
+# G8 (13/12/2026): la fiducia nella radice condivisa, data con --add-dir
+cj = prof / ".claude.json"
+cj.unlink(missing_ok=True)
+r8 = subprocess.run([sys.executable, str(T.SCRIPTS / "cm-guest.py"), "argv", str(pratica), "--root", str(root)],
+                    capture_output=True, text=True, timeout=30)
+try:
+    proj8 = json.loads(cj.read_text()).get("projects") or {}
+except (OSError, ValueError):
+    proj8 = {}
+fuori = tmp / "fuori" / "condivisa"
+(fuori / "pratica").mkdir(parents=True)
+r8b = subprocess.run([sys.executable, str(T.SCRIPTS / "cm-guest.py"), "argv", str(fuori / "pratica"), "--root", str(fuori)],
+                     capture_output=True, text=True, timeout=30)
+try:
+    proj8b = json.loads(cj.read_text()).get("projects") or {}
+except (OSError, ValueError):
+    proj8b = {}
+T.check("G8 argv trusts the share's root (the --add-dir) in the profile's .claude.json, onboarding marked done too; "
+        "a root outside workspace.root is not trusted",
+        r8.returncode == 0 and (proj8.get(str(root)) or {}).get("hasTrustDialogAccepted") is True
+        and json.loads(cj.read_text()).get("hasCompletedOnboarding") is True
+        and r8b.returncode == 0 and str(fuori) not in proj8b,
+        f"rc {r8.returncode} {r8.stderr[-200:]} | {list(proj8)} | rc_out {r8b.returncode} | {list(proj8b)}")
+
+# G9 (13/12/2026): la foglia da cui riprende Claude Code
+full9 = FULL + [{"type": "last-prompt", "lastPrompt": "vecchio", "leafUuid": "r3", "sessionId": SID}]
+guest9 = c + [
+    E("g1", "r3", "user", message={"role": "user", "content": "Crea il documento"}),
+    E("g2", "g1", "assistant", message={"role": "assistant", "content": [{"type": "text", "text": "fatto"}]}),
+    {"type": "last-prompt", "lastPrompt": "Crea il documento", "leafUuid": "g2", "sessionId": SID},
+]
+m9 = G.merge_back(full9, guest9)
+lp9 = [e for e in m9 if e.get("type") == "last-prompt"]
+guest9b = guest9[:-1] + [att("gs", "g2", "prompt_snapshot", systemPrompt=["restricted"]),
+                         {"type": "last-prompt", "lastPrompt": "Crea il documento", "leafUuid": "gs", "sessionId": SID}]
+m9b = G.merge_back(full9, guest9b)
+lp9b = [e for e in m9b if e.get("type") == "last-prompt"]
+m9c = G.merge_back(full9, c)
+T.check("G9 merge_back ends with the guest's last-prompt (its leafUuid is where Claude Code resumes); a leaf on a removed "
+        "line (the recorded prompt) climbs to the kept parent; with no new guest lines the full transcript stays as it is",
+        lp9[-1].get("leafUuid") == "g2" and m9[-1] is not None and m9[-1].get("type") == "last-prompt"
+        and lp9b[-1].get("leafUuid") == "g2" and "gs" not in {e.get("uuid") for e in m9b} and m9c == full9,
+        f"{[e.get('leafUuid') for e in lp9]} {[e.get('leafUuid') for e in lp9b]} {len(m9c)} {len(full9)}")
 
 T.finish()

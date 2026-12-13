@@ -281,7 +281,7 @@ def selftest(as_json=False):
     md_marker = next((ln.strip() for ln in (claude_md.read_text(errors="replace").splitlines() if claude_md.is_file() else [])
                       if len(ln.strip()) > 12), "")
     sampler = Sampler(folder)
-    names = []
+    names, sid = [], None
     try:
         # 1. MCP e connettori: l'init dell'involucro, senza modello
         env, args = G.argv(cfg, folder, root=root)
@@ -360,9 +360,20 @@ def selftest(as_json=False):
         res["scambio_completa_limitata"] = (sw.get("ok") is True and sw2.get("ok") is True and sw.get("account") == guest
                                             and sw2.get("account") == full_acc and merged and seen and sampler.max == 1
                                             and sampler.samples > 10)
-        detail["scambio"] = {"riunita": merged, "vista_dalla_completa": seen, "processi_max": sampler.max, "campioni": sampler.samples}
+        detail["scambio"] = {"riunita": merged, "vista_dalla_completa": seen, "processi_max": sampler.max, "campioni": sampler.samples,
+                             # 13/12/2026: quello che la completa ha risposto, per capire un «non vista» senza la trascrizione
+                             "righe_turno": len(es), "risposta": [t[:300] for t in _texts(es, "assistant")][-2:],
+                             "righe_completa": len(back)}
     finally:
         sampler.stop = True
+        keep = os.environ.get("CM_SELFTEST_KEEP")   # 13/12/2026: le due trascrizioni, per guardare uno scambio rosso
+        if keep and sid:
+            Path(keep).mkdir(parents=True, exist_ok=True)
+            for tag, src in (("completa", G.transcript(full_dir, folder, sid)), ("ospite", G.transcript(prof, folder, sid))):
+                try:
+                    shutil.copy2(src, Path(keep) / f"{tag}.jsonl")
+                except OSError:
+                    pass
         cs = _load("cm-sessions")
         for n in {x for x in names if x}:
             subprocess.run(cs.TMUX + ["kill-session", "-t", "=" + n], capture_output=True, timeout=10)
