@@ -158,6 +158,10 @@ T.check("Q6 the week's eq by origin over every transcript of the account since t
         o and o["eq"] == EQ and o["completo"] is True, json.dumps(o))
 T.check("Q6 the three in points of the weekly percentage, one decimal, summing to it",
         o and all(o[k] == round(30.0 * EQ[k] / TOT, 1) for k in EQ) and abs(sum(o[k] for k in EQ) - 30.0) <= 0.15, json.dumps(o))
+# 15/12/2026 (contratto 1.178, home affectUI): per sessione, subagenti compresi (s1 = 2520 + il suo subagente 30)
+SESS = {"s1": 2550, "s2": 650}
+T.check("Q6 (1.178) sessioni_punti: each session's share of the weekly percentage, its subagents included, one decimal, same proportion as the three",
+        o and o.get("sessioni_punti") == {k: round(30.0 * v / TOT, 1) for k, v in SESS.items()}, json.dumps(o))
 
 # ------------------------------------------------------------------ Q7 la lettura a pezzi
 spec = importlib.util.spec_from_file_location("mu", T.SCRIPTS / "cm-master-usage.py")
@@ -170,6 +174,14 @@ w2 = mu.week_origins({"personale": (str(home / ".claude"), RESET)})
 T.check("Q7 out of time → completo False and nothing counted yet; the next call finishes with the same count",
         w1["personale"]["completo"] is False and w2["personale"]["completo"] is True
         and {k: w2["personale"][k] for k in EQ} == EQ, f"{w1} {w2}")
+T.check("Q7 (1.178) per_sessione: the eq of each session since the reset, its subagents included; the sum is the three's",
+        w2["personale"].get("per_sessione") == SESS and sum(SESS.values()) == TOT, f"{w2}")
+_c = json.loads(mu.week_path().read_text())
+_c["accounts"]["personale"].pop("sess", None)   # una cache scritta prima della 1.178: letta a meta' per sessione
+mu.week_path().write_text(json.dumps(_c))
+w3 = mu.week_origins({"personale": (str(home / ".claude"), RESET)})
+T.check("Q7 (1.178) a cache from before per-session counting is read again from the start, not trusted",
+        w3["personale"].get("per_sessione") == SESS and {k: w3["personale"][k] for k in EQ} == EQ, f"{w3}")
 
 # ------------------------------------------------------------------ Q8 il numero invariato non e' vecchio
 OLD = now - 3 * 3600

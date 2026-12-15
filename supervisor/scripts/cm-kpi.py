@@ -14,6 +14,9 @@ dopo il rinnovo della quota del 29/10. Un blocco per proposta, tutto da file loc
   kpi_suggestions_7d  (13) come sono finiti i suggerimenti degli ultimi 7 giorni
   kpi_waits           (17) chi aspetta la persona adesso e da quando; la mediana dei minuti d'attesa per giorno
 
+fd_runs (contratto 1.178, 15/12/2026, la tile Token Budget della home affectUI) sta fuori da collect, con un'op sua:
+gli ultimi 30 budget chiusi di fable-director (eventi task_close della sua telemetria, letta in sola lettura).
+
 Le attese si registrano da oggi (record_waits, a ogni push): inizio e fine di ogni domanda, permesso o needs-you per
 sessione in <relay>/waits.jsonl; la timeline le mostra. Niente ricostruzione del passato. Il limite per modello
 (proposta 3) non c'e': la statusline di Claude Code passa solo five_hour e seven_day.
@@ -26,10 +29,11 @@ import math
 import re
 import os
 import shutil
+import sqlite3
 import statistics
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -476,6 +480,62 @@ def kpi_health(state, rows, now, rdir):
             "commands": {"p50_s": round(statistics.median(cmds), 2), "p95_s": round(_p95(cmds), 2), "n": len(cmds)} if cmds else None,
             "local_disk": local_disk(),   # 1.110: il disco del Chromebook, libero e totale in byte
             "sessions_here": here, "sessions_max": int((CFG.get("sessions") or {}).get("max_sessions", 5)), "hosts": hosts}
+
+
+FD_GATE = {"warn": 2, "block": 3}   # lo Stop hook di fable-director: richiamo a 2x la stima, blocco a 3x
+FD_RUNS_MAX = 30
+
+
+def _iso_epoch(v):
+    try:
+        return int(datetime.fromisoformat(str(v).replace("Z", "+00:00")).astimezone(timezone.utc).timestamp())
+    except (TypeError, ValueError):
+        return None
+
+
+def _int_or_none(v):
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+
+
+def fd_runs(limit=FD_RUNS_MAX):
+    """1.178: {available, gate, runs} — gli ultimi `limit` budget chiusi di fable-director dal piu' vecchio, dalla sua
+    telemetria (~/.claude/fable-director/telemetry.db, una sola per tutti gli account) aperta in sola lettura. Per run:
+    id (dell'evento), at (chiusura), session, task, type, outcome, budget_out e budget_in (la stima), used_out e used_in
+    (il consuntivo dello Stop hook: input freschi, senza le letture dalla cache), ratio = used_out / budget_out, cioe'
+    quello che il gate confronta con gate.warn e gate.block, tokens_eq, models (dal piu' letto dalla cache). Senza
+    consuntivo (budget chiuso senza lo stato dello Stop hook) used_*, ratio e tokens_eq null e models vuoto. La
+    telemetria non ha un budget in eq ne' un modello per run. Senza telemetria available false."""
+    db = Path.home() / ".claude" / "fable-director" / "telemetry.db"
+    out = {"available": False, "gate": dict(FD_GATE), "runs": []}
+    if not db.is_file():
+        return out
+    try:
+        con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=2)
+        try:
+            rows = con.execute("SELECT id, ts, session_id, payload FROM events WHERE event = 'task_close' ORDER BY id DESC LIMIT ?",
+                               (int(limit),)).fetchall()
+        finally:
+            con.close()
+    except sqlite3.Error:
+        return out
+    runs = []
+    for rid, ts, sid, payload in reversed(rows):
+        try:
+            b = json.loads(payload or "{}")
+        except ValueError:
+            b = {}
+        b = b if isinstance(b, dict) else {}
+        exp_out, act_out = _int_or_none(b.get("expected_output_tokens")), _int_or_none(b.get("actual_output_tokens"))
+        crm = b.get("cache_read_by_model") if isinstance(b.get("cache_read_by_model"), dict) else {}
+        runs.append({"id": rid, "at": _iso_epoch(b.get("closed_at")) or _iso_epoch(ts), "session": b.get("owner_sid") or sid or None,
+                     "task": str(b.get("task") or "")[:200], "type": b.get("type") or None, "outcome": b.get("outcome") or None,
+                     "budget_out": exp_out, "used_out": act_out, "budget_in": _int_or_none(b.get("expected_input_tokens")),
+                     "used_in": _int_or_none(b.get("actual_input_tokens")),
+                     "ratio": round(act_out / exp_out, 2) if act_out is not None and exp_out else None,
+                     "tokens_eq": _int_or_none(b.get("actual_eq_tokens")),
+                     "models": [m for m, _ in sorted(crm.items(), key=lambda x: -(x[1] if isinstance(x[1], (int, float)) else 0))]})
+    out.update(available=True, runs=runs)
+    return out
 
 
 def collect(now, state, rows, sessions, rdir, con=None, commitments=None, history=None):

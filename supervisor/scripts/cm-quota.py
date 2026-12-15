@@ -40,7 +40,7 @@ settimanale in <state_dir>/quota-week.json, uno per ora dal rinnovo (l'ultima le
 rinnovo dopo. L'ora del campione e' quella della lettura (il file della statusline), non quella in cui la si guarda:
 un account fermo non aggiunge campioni, e la sua quota non si muove. --json da' per account settimana_punti
 ([[epoch, pct], ...]) e settimana_origini (sessioni, automazioni, richieste in punti della percentuale, dalle
-trascrizioni dell'account: cm-master-usage.week_origins).
+trascrizioni dell'account: cm-master-usage.week_origins) e, dalla 1.178, sessioni_punti ({session_id: punti}).
 
 Uso: cm-quota.py [--json] [--no-screen]   (--no-screen: non legge gli schermi tmux per la bassa priorita')
      cm-quota.py --master [--json] [--days N] [--notify]   (il consumo della master per origine: cm-master-usage.py)
@@ -356,7 +356,8 @@ def origini(letture):
     for n, q in letture:
         e = eq.get(n)
         pts = mu.week_points(e, q.get("settimana_pct")) if e else None
-        out[n] = dict(pts, eq={k: e[k] for k in ("sessioni", "automazioni", "richieste")}, completo=e["completo"]) if pts else None
+        out[n] = dict(pts, eq={k: e[k] for k in ("sessioni", "automazioni", "richieste")}, completo=e["completo"],
+                      sessioni_punti=mu.session_points(e, q.get("settimana_pct")) or {}) if pts else None   # 1.178
     return out
 
 

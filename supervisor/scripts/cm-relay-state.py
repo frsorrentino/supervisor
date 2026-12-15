@@ -591,6 +591,18 @@ def option_of(i, label, descriptions):
     return out
 
 
+def w7_share(row, quota):
+    """1.178: i punti della quota settimanale di questa sessione (settimana_origini.sessioni_punti di cm-quota --json),
+    None quando non si sa."""
+    if row.get("host") not in (None, "", "local") or not row.get("session_id"):
+        return None
+    o = ((quota or {}).get(row.get("account") or "") or {}).get("settimana_origini")
+    if not isinstance(o, dict) or not o.get("completo") or not isinstance(o.get("sessioni_punti"), dict):
+        return None
+    v = o["sessioni_punti"].get(row["session_id"], 0.0)
+    return round(float(v), 1) if isinstance(v, (int, float)) else None
+
+
 def build_session(row, src):
     name = short_name(row.get("name") or row.get("tmux") or "?", src.get("prefixes") or ())
     tmux = row.get("tmux") or row.get("name") or ""
@@ -681,6 +693,12 @@ def build_session(row, src):
         out["advice"] = dict(src["advice"][tmux])
     if st == "idle" and _finished(events):
         out["finished"] = True
+    # 1.178 (15/12/2026, home affectUI): `w7_share`, i punti di w7 del suo account consumati da questa sessione dal
+    # rinnovo, subagenti compresi (la lettura delle trascrizioni di w7_origins); 0.0 senza consumo. Assente = null: lettura
+    # a meta', sessione su un altro host (le trascrizioni non sono qui), account senza w7_origins
+    w = w7_share(row, src.get("quota"))
+    if w is not None:
+        out["w7_share"] = w
     if (src.get("duplicates") or {}).get(tmux):
         out["duplicate_of"] = src["duplicates"][tmux]
     # 1.146 (13/11/2026, supervisor-logout-bg-13-11): `bg` true per una sessione viva di `claude --bg` (assente = no): la

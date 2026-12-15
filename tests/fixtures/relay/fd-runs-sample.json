@@ -1,0 +1,44 @@
+{
+ "at": 1797267600,
+ "available": true,
+ "gate": {
+  "warn": 2,
+  "block": 3
+ },
+ "runs": [
+  {
+   "id": 61,
+   "at": 1796292000,
+   "session": "sid30",
+   "task": "t30",
+   "type": "code-review",
+   "outcome": "ok",
+   "budget_out": 1000,
+   "used_out": 2530,
+   "budget_in": 5000,
+   "used_in": 4000,
+   "ratio": 2.53,
+   "tokens_eq": 90030,
+   "models": [
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5"
+   ]
+  },
+  {
+   "id": 63,
+   "at": 1796378400,
+   "session": "sid31",
+   "task": "t31",
+   "type": "code-review",
+   "outcome": "ok",
+   "budget_out": 1000,
+   "used_out": null,
+   "budget_in": 5000,
+   "used_in": null,
+   "ratio": null,
+   "tokens_eq": null,
+   "models": []
+  }
+ ]
+}

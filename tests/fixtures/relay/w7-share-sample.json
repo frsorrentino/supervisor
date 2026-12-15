@@ -1,0 +1,32 @@
+{
+ "quota": {
+  "personale": {
+   "w7": 30,
+   "reset_w7": 1797300000,
+   "w7_origins": {
+    "sessions": 7.3,
+    "automations": 15.7,
+    "requests": 7.0
+   }
+  }
+ },
+ "sessions": [
+  {
+   "id": "sidA",
+   "name": "alfa",
+   "account": "personale",
+   "w7_share": 23.9
+  },
+  {
+   "id": "sidC",
+   "name": "gamma",
+   "account": "personale",
+   "w7_share": 0.0
+  },
+  {
+   "id": "sidW",
+   "name": "win:bluey",
+   "account": "personale"
+  }
+ ]
+}

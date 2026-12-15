@@ -12,13 +12,16 @@ K5 kpi_suggestions_7d: accettati (con le scelte), discussi, rimandati, mai, scad
 K6 kpi_waits: record_waits scrive inizio e fine di domanda, permesso e needs-you una volta sola; le attese di adesso
    e la mediana dei minuti per giorno dalle attese chiuse; la timeline le mostra come eventi wait
 K7 la stessa attesa (sessione, tipo, since) sparita per una push e tornata: un inizio solo, la fine falsa non conta
+K8 fd_runs (contratto 1.178, 15/12/2026): gli ultimi 30 budget chiusi di fable-director dal piu' vecchio, dalla sua
+   telemetria in sola lettura; ratio = output usato su stimato (quello che guarda il gate), null senza consuntivo;
+   models dal piu' usato; senza telemetria available false e nessun file creato
 """
 import json
 import os
 import sqlite3
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "lib"))
@@ -183,5 +186,41 @@ T.check("K7 kpi_waits (29/10, the R27 double of WSL): a wait gone for one push a
 full = K.collect(NOW, st, rows, [("alfa", str(tx), "busy")], rd, con, commits, hist)
 T.check("K1-K6 collect: every block under its key, at in front",
         list(full) == ["at", "kpi_tasks", "kpi_checks_week", "kpi_turns_today", "kpi_health", "kpi_suggestions_7d", "kpi_waits"] and all(full[k] is not None for k in full), json.dumps(full)[:300])
+# ------------------------------------------------------------------ K8 fd_runs (1.178)
+fdb = tmp / ".claude" / "fable-director" / "telemetry.db"
+T.check("K8 fd_runs without fable-director's telemetry: available false, no runs, the gate's thresholds; no file created",
+        K.fd_runs() == {"available": False, "gate": {"warn": 2, "block": 3}, "runs": []} and not fdb.exists(), str(K.fd_runs()))
+fdb.parent.mkdir(parents=True)
+fc = sqlite3.connect(fdb)
+fc.execute("CREATE TABLE events(id INTEGER PRIMARY KEY, ts TEXT NOT NULL, session_id TEXT, cwd TEXT, event TEXT NOT NULL, payload TEXT)")
+for i in range(32):
+    pl = {"task": f"t{i}", "type": "code-review", "outcome": "ok", "owner_sid": f"sid{i}", "expected_output_tokens": 1000,
+          "expected_input_tokens": 5000, "closed_at": f"2026-12-{(i % 28) + 1:02d}T10:00:00Z"}
+    if i != 31:
+        pl.update(actual_output_tokens=2500 + i, actual_input_tokens=4000, actual_eq_tokens=90000 + i,
+                  cache_read_by_model={"claude-haiku-5-5": 10, "claude-opus-5-5": 700, "claude-sonnet-5-5": 50})
+    fc.execute("INSERT INTO events (ts, session_id, cwd, event, payload) VALUES (?,?,?,?,?)",
+               (f"2026-12-{(i % 28) + 1:02d}T10:00:00Z", None, "/p", "task_close", json.dumps(pl)))
+    fc.execute("INSERT INTO events (ts, session_id, cwd, event, payload) VALUES (?,?,?,?,?)", ("2026-12-15T10:00:00Z", "x", "/p", "task_open", "{}"))
+fc.commit()
+fc.close()
+_m0 = fdb.stat().st_mtime_ns
+fr = K.fd_runs()
+r30 = fr["runs"][-2]
+T.check("K8 fd_runs: the last 30 task_close only, oldest first (t2 … t31), every field in its place",
+        fr["available"] is True and fr["gate"] == {"warn": 2, "block": 3} and [r["task"] for r in fr["runs"]] == [f"t{i}" for i in range(2, 32)]
+        and r30 == {"id": 61, "at": int(datetime(2026, 12, 3, 10, 0, tzinfo=timezone.utc).timestamp()), "session": "sid30", "task": "t30", "type": "code-review", "outcome": "ok",
+                    "budget_out": 1000, "used_out": 2530, "budget_in": 5000, "used_in": 4000, "ratio": 2.53, "tokens_eq": 90030,
+                    "models": ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]}, json.dumps(fr["runs"][-2:]))
+T.check("K8 fd_runs: a run closed without the Stop hook's measure: used, ratio and tokens_eq null, models empty",
+        {k: fr["runs"][-1][k] for k in ("used_out", "used_in", "ratio", "tokens_eq", "models")} == {"used_out": None, "used_in": None, "ratio": None, "tokens_eq": None, "models": []},
+        json.dumps(fr["runs"][-1]))
+_fx = json.loads((T.ROOT / "tests" / "fixtures" / "relay" / "fd-runs-sample.json").read_text())
+T.check("K8 the fixture fd-runs-sample.json (op fd_runs) is what fd_runs gives on this database, at aside, with its last two runs",
+        list(_fx) == ["at", "available", "gate", "runs"] and dict(fr, runs=fr["runs"][-2:]) == {k: v for k, v in _fx.items() if k != "at"},
+        json.dumps(dict(fr, runs=fr["runs"][-2:])))
+T.check("K8 fd_runs reads the telemetry read-only: the database file is unchanged",
+        fdb.stat().st_mtime_ns == _m0, "")
+
 T.rm(str(tmp))
 T.finish()

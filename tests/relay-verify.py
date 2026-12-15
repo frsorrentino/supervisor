@@ -1435,8 +1435,8 @@ T.check("R18 (1.21) interrupt on a gone session → ok false «orbit-docs is not
 T.check("R18 (1.21) /state carries ops = the relay's allow-list, with interrupt (the app shows Stop only when it is there); "
         "(1.143) agenda and agenda_set only with an agenda file",
         # 1.176 (12/12): fav_add e fav_remove fuori da OPS, offerte sempre subito dopo; la fixture (OPS) non cambia
-        # 1.177 (12/12): poi le op delle condivisioni con gli ospiti, anche loro sempre
-        json.loads(relay("push", "--dry-run").stdout).get("ops") == [o for o in R_OPS if o not in ("agenda", "agenda_set")] + ["fav_add", "fav_remove", "share_create", "shares", "share_set", "share_revoke"]
+        # 1.177 (12/12): poi le op delle condivisioni con gli ospiti, anche loro sempre; 1.178 (15/12): poi fd_runs
+        json.loads(relay("push", "--dry-run").stdout).get("ops") == [o for o in R_OPS if o not in ("agenda", "agenda_set")] + ["fav_add", "fav_remove", "share_create", "shares", "share_set", "share_revoke", "fd_runs"]
         and "interrupt" in R_OPS and F1["ops"] == R_OPS, str(R_OPS))
 # R19 (contratto 1.22, 30/09): la chat vera per il telefono — op transcript dal jsonl della sessione, a pagine
 import re as _re19
@@ -4403,6 +4403,12 @@ finally:
 T.check("R94 kpi_waits (1.96) the waits of state-1 open in waits.jsonl (ledger-api's question since its asked_at); op kpi answers ok with every block, the sources it cannot read null",
         [(w["event"], w["session"], w["kind"], w["since"]) for w in _w94 if w["session"] == "ledger-api"] == [("start", "ledger-api", "question", 1789210500)]
         and _o94[0] is True and list(json.loads(_o94[1])) == list(_s94), str(_w94)[:300] + str(_o94)[:200])
+# R94b (contratto 1.178, 15/12): fd_runs, una lettura passiva fuori da /state; qui senza fable-director → available false
+_f94 = RL.execute({"op": "fd_runs", "session": "", "arg": None})
+T.check("R94b fd_runs (1.178) a passive read, never in /state; without fable-director's telemetry ok with at, available false, the gate 2/3 and no runs",
+        "fd_runs" in RL.PASSIVE_OPS and "fd_runs" in RL.offered_ops() and not any(k.startswith("fd") for k in F3)
+        and _f94[0] is True and {k: v for k, v in json.loads(_f94[1]).items() if k != "at"} == {"available": False, "gate": {"warn": 2, "block": 3}, "runs": []}
+        and isinstance(json.loads(_f94[1])["at"], int), str(_f94)[:300])
 
 # R95 (29/10, relay al 36% di un core con i figli): nel demone le letture lente si ricordano finche' non cambia un loro
 # file o scade il tempo; un comando che cambia qualcosa svuota la memoria prima e dopo; fuori dal demone niente memoria

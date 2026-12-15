@@ -271,7 +271,7 @@ def gcmd(cmd, cid=None):
 RUN.clear(); TALK.clear(); EXEC.clear()
 forbidden = ["approve", "approval_close", "talk", "task", "sys_kill", "sys_unit_stop", "open_url", "night_add", "monitors",
              "monitor_refresh", "pair_add", "unpair", "share_create", "shares", "share_set", "share_revoke", "slash",
-             "permission_mode", "model", "seguiti_azione", "attesa", "decision", "agenda_set", "max_sessions_set", "thumb"]
+             "permission_mode", "model", "seguiti_azione", "attesa", "decision", "agenda_set", "max_sessions_set", "thumb", "fd_runs"]
 res5 = {op: gcmd({"op": op, "session": "accordo-01", "arg": "x"}) for op in forbidden}
 T.check("G-R5 every forbidden op (tasks, approvals, root, open_url, recurring, monitors, devices, shares, …) → ok false, nothing run",
         all(r and r["ok"] is False for r in res5.values()) and not RUN and not TALK and not EXEC,

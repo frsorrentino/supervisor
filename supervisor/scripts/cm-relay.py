@@ -99,6 +99,9 @@ PC_OPS = ("open_url",)
 # 12/12/2026 (1.176, supervisor-preferiti-12-12): fav_add e fav_remove, fuori da OPS come le altre aggiunte: accettate e
 # offerte sempre, subito dopo OPS in /state.ops (l'app mostra i preferiti solo con fav_add in ops)
 FAV_OPS = ("fav_add", "fav_remove")
+# 15/12/2026 (1.178, home affectUI): fd_runs, gli ultimi budget chiusi di fable-director (cm-kpi.fd_runs), fuori da OPS:
+# accettata e offerta sempre, dopo le op delle condivisioni; senza fable-director risponde available false
+FD_OPS = ("fd_runs",)
 OPEN_URL_MAX = 2048
 LAST_MAX = 4000   # 1.4: l'ultimo messaggio per la lettura vocale — oltre, l'ascolto non regge
 
@@ -1605,6 +1608,11 @@ def kpi_op():
             con.close()
 
 
+def fd_runs_op():
+    """1.178 (15/12/2026): op fd_runs, una lettura — {at, available, gate, runs} di cm-kpi.fd_runs. Non sta in /state."""
+    return True, json.dumps(dict({"at": int(time.time())}, **_kpi().fd_runs()), ensure_ascii=False)
+
+
 PL = None
 _PL_LAST = (0.0, None)
 
@@ -3101,7 +3109,7 @@ def commands_from(ev, payload):
     return {}
 
 
-PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
+PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato", "fd_runs")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
 
 
 # 03/11/2026, misura del relay dal 02/11 (p95 dell'esecuzione): done 39 s, timeline 34 s, file 13 s, plugins 9 s, kpi
@@ -3719,7 +3727,7 @@ def offered_ops(duplicates=False):
     if night_report_latest() is None:
         off = off + ("night",)
     # 1.176: fav_add e fav_remove sempre, subito dopo OPS: le op che dipendono da qualcosa restano in coda
-    return ([o for o in OPS if o not in off] + list(FAV_OPS) + list(SHARE_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
+    return ([o for o in OPS if o not in off] + list(FAV_OPS) + list(SHARE_OPS) + list(FD_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
             + (list(DUP_OPS) if duplicates else []) + (list(PC_OPS) if pc_devices() else []))   # 1.174, 1.175
 
 

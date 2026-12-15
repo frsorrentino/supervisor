@@ -2,6 +2,10 @@
 
 ## 0.3.x
 
+- **0.8.260 — 2026-12-15: contract 1.178 for the app's affectUI home — each session's share of the weekly quota, and fable-director's recent budgets (supervisor-contratto-1178-15-12, for app-home-affectui-15-12).**
+  - `/state.sessions[].w7_share`: the points of the account's weekly quota a session used since the reset, its subagents included. The week's reading of the transcripts (`cm-master-usage.week_origins`) now also counts the eq per session (`per_sessione`), and `supervisor quota --json` gives `settimana_origini.sessioni_punti` with the same proportion as the three origins. A cache written before is read again from the start.
+  - op `fd_runs`: the last 30 budgets closed in fable-director's telemetry, read-only, with estimate, measure, `ratio` against the gate's 2× and 3×, eq and models; `available` false without fable-director.
+  - Test: `tests/w7-share-verify.py` (new), `tests/quota-verify.py` Q6-Q7, `tests/kpi-verify.py` K8, `tests/relay-verify.py` R18 and R94b; fixtures `w7-share-sample.json`, `fd-runs-sample.json`.
 - **0.8.259 — 2026-12-13: guest sessions pass their selftest — the limited session starts with no one at the screen, and the full session sees the guest's turns when it comes back (supervisor-ospite-sessioni-12-12).**
   - With the guest profile logged in, `supervisor share selftest sessioni` was red on the switch to the limited session: Claude Code asked whether to trust the share's root, given with `--add-dir` («Adding a new directory… trust?»), and nobody answers there. `cm-guest argv` now also marks the root trusted in the guest profile's `.claude.json`, with the same rule as `cm-trust` (only under `workspace.root`).
   - Back to full, the session did not see what the guest had done («Nessun documento Word in questa conversazione»): its lines were in the transcript, but Claude Code resumes from the `leafUuid` of the last `last-prompt` line, and `merge_back` dropped the guest's, so the resume followed the old branch. `merge_back` now ends with the guest's last `last-prompt`; a leaf on the removed recorded prompt climbs to its kept parent.

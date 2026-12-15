@@ -366,9 +366,11 @@ def _week_files(config_dir, start):
     return out
 
 
-def _week_read(path, f, size, start, autos, turns, hours, deadline):
+def _week_read(path, f, size, start, autos, turns, hours, deadline, sess=None):
     """Legge `path` da f["off"] fino alla fine o alla scadenza; True se e' arrivato alla fine. Le righe prima di
-    `start` servono solo a sapere l'origine del turno in corso."""
+    `start` servono solo a sapere l'origine del turno in corso. 1.178 (15/12/2026): `sess` {session_id: eq} riceve
+    lo stesso eq delle ore, per la sessione del file (quella del padre per un subagente)."""
+    sess = {} if sess is None else sess
     sub = path.parent.name == "subagents"
     sid = path.parent.parent.name if sub else path.stem
     while f["off"] < size:
@@ -396,14 +398,18 @@ def _week_read(path, f, size, start, autos, turns, hours, deadline):
             if typ == "system" and row.get("subtype") == "compact_boundary":
                 if i is not None:
                     h = hours.setdefault(i, {})
-                    h["automazioni"] = h.get("automazioni", 0) + int(int((row.get("compactMetadata") or {}).get("preTokens") or 0) * mult(f["model"])["cache_read"])
+                    v = int(int((row.get("compactMetadata") or {}).get("preTokens") or 0) * mult(f["model"])["cache_read"])
+                    h["automazioni"] = h.get("automazioni", 0) + v
+                    sess[sid] = sess.get(sid, 0) + v
                 f["after_compact"] = True
                 continue
             if typ == "user" and not sub:
                 if row.get("isCompactSummary"):
                     if i is not None:
                         h = hours.setdefault(i, {})
-                        h["automazioni"] = h.get("automazioni", 0) + int(len(_text(row["message"].get("content")) or "") / 4 * mult(f["model"])["output"])
+                        v = int(len(_text(row["message"].get("content")) or "") / 4 * mult(f["model"])["output"])
+                        h["automazioni"] = h.get("automazioni", 0) + v
+                        sess[sid] = sess.get(sid, 0) + v
                     continue
                 text = _text((row.get("message") or {}).get("content"))
                 if text is None:
@@ -439,7 +445,9 @@ def _week_read(path, f, size, start, autos, turns, hours, deadline):
                 key = key or "sessioni"
             if i is not None:
                 h = hours.setdefault(i, {})
-                h[key] = h.get(key, 0) + eq_of(u, model or f["model"])
+                v = eq_of(u, model or f["model"])
+                h[key] = h.get(key, 0) + v
+                sess[sid] = sess.get(sid, 0) + v
         f["off"] += end
     return True
 
@@ -466,8 +474,9 @@ def week_origins(accounts, now=None, budget=WEEK_BUDGET_S):
             continue
         start = int(reset) - WEEK_S
         a = accs.get(name)
-        if not a or a.get("start") != start or a.get("dir") != str(config_dir):
-            a = accs[name] = {"start": start, "dir": str(config_dir), "files": {}, "turns": {}, "hours": {}, "done": False, "at": 0}
+        # 1.178: una cache senza «sess» (scritta prima) ha i file gia' letti senza il conto per sessione: si rilegge
+        if not a or a.get("start") != start or a.get("dir") != str(config_dir) or not isinstance(a.get("sess"), dict):
+            a = accs[name] = {"start": start, "dir": str(config_dir), "files": {}, "turns": {}, "hours": {}, "sess": {}, "done": False, "at": 0}
             dirty = True
         if not (a["done"] and now - a["at"] < WEEK_REDO_S):
             complete, dirty = True, True
@@ -477,7 +486,7 @@ def week_origins(accounts, now=None, budget=WEEK_BUDGET_S):
                 if size < f["off"]:
                     continue   # un file accorciato: quello che aveva dato resta contato
                 if size > f["off"]:
-                    complete = _week_read(path, f, size, start, autos, a["turns"], a["hours"], deadline) and complete
+                    complete = _week_read(path, f, size, start, autos, a["turns"], a["hours"], deadline, a["sess"]) and complete
                     a["files"][k] = f
                 if not complete:
                     break
@@ -489,7 +498,7 @@ def week_origins(accounts, now=None, budget=WEEK_BUDGET_S):
         for h in a["hours"].values():
             for k, v in h.items():
                 tot[k] = tot.get(k, 0) + v
-        out[name] = dict(tot, completo=bool(a["done"]), inizio=start)
+        out[name] = dict(tot, completo=bool(a["done"]), inizio=start, per_sessione=dict(a["sess"]))
     if dirty:
         cache["accounts"] = {n: v for n, v in accs.items() if n in accounts}
         try:
@@ -508,6 +517,15 @@ def week_points(eq, pct):
     if not tot or pct is None:
         return None
     return {k: round(float(pct) * eq.get(k, 0) / tot, 1) for k in ("sessioni", "automazioni", "richieste")}
+
+
+def session_points(eq, pct):
+    """1.178 (15/12/2026): {session_id: punti della quota settimanale} con la proporzione di week_points (eq della
+    sessione su eq delle tre voci), a un decimale; None senza consumo."""
+    tot = sum(eq.get(k, 0) for k in ("automazioni", "richieste", "sessioni"))
+    if not tot or pct is None:
+        return None
+    return {sid: round(float(pct) * v / tot, 1) for sid, v in (eq.get("per_sessione") or {}).items() if v}
 
 
 # ------------------------------------------------------------------ resoconto
