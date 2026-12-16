@@ -141,7 +141,7 @@ def for_session(name, reason, until=None, expires_s=None, from_=None):
     if row:
         return mark(row, reason, until=until, expires_s=expires_s, cwd=os.getcwd(), from_=from_)
     try:
-        _load("cm-inbox").put(name, M("needs_you.to_master", name=from_ or "supervisor", reason=reason), from_ or "supervisor")
+        _load("cm-inbox").put(name, M("needs_you.to_master", name=from_ or "supervisor", reason=reason), from_ or "supervisor", sender_kind="system")   # 1.179
     except Exception as e:   # noqa: BLE001
         print(f"{M('needs_you.no_session_named', name=name)} ({e})", file=sys.stderr)
         return 3
@@ -257,7 +257,8 @@ def mark(row, reason, until=None, expires_s=None, cwd=None, task=None, from_=Non
     if name != master:
         try:
             inbox = _load("cm-inbox")
-            rec_m = inbox.put(master, M("needs_you.to_master_private", name=name) if private else M("needs_you.to_master", name=name, reason=reason), name)
+            rec_m = inbox.put(master, M("needs_you.to_master_private", name=name) if private else M("needs_you.to_master", name=name, reason=reason), name,
+                              sender_kind="system")   # 1.179: una copia automatica, non uno scambio
             inbox.mark(rec_m["id"], "delivered", "silent")
         except Exception:   # noqa: BLE001
             pass

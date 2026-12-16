@@ -2048,5 +2048,6 @@
   "avvisi.private_wait": "sessione locale, ti aspetta (il testo è nell'app)",
   "needs_you.to_master_private": "{name} (sessione locale) ha bisogno della persona: il motivo è solo sul telefono.",
   "relay.private_body": "(sessione locale: il testo è nell'app)",
-  "inbox.bad_option": "supervisor inbox: opzione sconosciuta «{opt}». Uso: supervisor inbox [NOME] [--all] [--json] · status ID · cancel ID"
+  "inbox.bad_option": "supervisor inbox: opzione sconosciuta «{opt}». Uso: supervisor inbox [NOME] [--all] [--json] · status ID · cancel ID",
+  "relay.cmd_handoffs_no_session": "handoffs: manca la sessione"
 }

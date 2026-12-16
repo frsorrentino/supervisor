@@ -705,7 +705,40 @@ def waiting_for_you(now=None):
 PROMPT_SKIP = ("<cross-session-message", "<task-notification", "[Cross-session", "<system-reminder", "[supervisor queue]", "<local-command", "/")
 PROMPT_RECENT_S = 600
 PROMPT_KEEP_S = 86400
-PROMPT_OWN_ORIGINS = ("terminal", "cron", "unverified", "launch")   # i record che scrive questo hook
+PROMPT_OWN_ORIGINS = ("terminal", "cron", "unverified", "launch", "peer")   # i record che scrive questo hook
+# 16/12/2026 (contratto 1.179, la vista Handoff dell'app): i messaggi SendMessage che la sessione riceve
+CSM_RE = re.compile(r'<cross-session-message\b([^>]*)>\n?(.*?)\n?</cross-session-message>', re.S)
+CSM_NAME_RE = re.compile(r'\bfrom-name="([^"]*)"')
+
+
+def record_peer_messages(p, text):
+    """1.179: ogni <cross-session-message> del prompt va nella casella di questa sessione con origine «peer», gia'
+    consegnato (via «send»), il mittente dal from-name, la cartella e il session_id di chi lo riceve (to_sid: l'esito del
+    turno si cerca per sessione). Un messaggio gia' in casella come `talk` (stesso testo, recente) non si ripete. Mai un
+    ok: task ok --inbox accetta solo relay e terminal."""
+    name = my_tmux_name()
+    if not name:
+        return
+    ib = inbox()
+    now = time.time()
+    recent = set()
+    for f in ib.box(name).glob("*.json"):
+        try:
+            if now - f.stat().st_mtime > PROMPT_RECENT_S:
+                continue
+            r = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if r.get("origin") not in PROMPT_OWN_ORIGINS:
+            recent.add(" ".join(str(r.get("text") or "").split()))
+    for m in CSM_RE.finditer(text):
+        body = m.group(2).strip()
+        sender = (CSM_NAME_RE.search(m.group(1)) or [None, ""])[1].strip()
+        if not body or not sender or " ".join(ib.mask_pin(body).split()) in recent:
+            continue
+        rec = ib.put(name, body[:4000], sender, p.get("cwd") or "", origin="peer", quiet=True,
+                     extra={"to_sid": str(p.get("session_id") or "")} if p.get("session_id") else None)
+        ib.mark(rec["id"], "delivered", "send", to=name)
 PRUNE_EVERY_S = 3600
 # 08/12/2026 (supervisor-needs-you-peer-08-12): record_person_prompt lo mette a True quando il prompt e' di qualcun altro
 # (un'altra sessione, una notifica, un comando, il prompt di launch, un talk): allora il needs-you resta
@@ -722,6 +755,11 @@ def record_person_prompt(p):
     Costo (23/10, 10:47: hook annullato a 5 s, prompt perso): stat dei file, lettura solo dei recenti, potatura una
     volta l'ora."""
     text = str(p.get("prompt") or "").strip()
+    if text.startswith("<cross-session-message"):
+        try:   # 1.179: un extra, mai l'hook fallito
+            record_peer_messages(p, text)
+        except Exception:   # noqa: BLE001
+            pass
     if not text or text.startswith(PROMPT_SKIP):
         PROMPT_BY_OTHER[0] = bool(text)
         return

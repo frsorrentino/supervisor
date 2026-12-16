@@ -1,0 +1,42 @@
+{
+ "at": 1797400000,
+ "session": "alfa",
+ "items": [
+  {
+   "id": "a00002",
+   "from": "alfa",
+   "to": "master",
+   "at": 1797398200,
+   "via": "send",
+   "status": "delivered",
+   "text": "Fatto: il PDF è in ~/ws/alfa/out/relazione.pdf, guarda pagina 3.",
+   "files": [
+    {
+     "name": "relazione.pdf",
+     "path": "~/ws/alfa/out/relazione.pdf"
+    }
+   ],
+   "outcome": null
+  },
+  {
+   "id": "a00001",
+   "from": "master",
+   "to": "alfa",
+   "at": 1797396400,
+   "via": "talk",
+   "status": "delivered",
+   "text": "Correggi la relazione in /home/u/ws/alfa/relazione.docx e mandami il PDF.",
+   "files": [
+    {
+     "name": "relazione.docx",
+     "path": "/home/u/ws/alfa/relazione.docx"
+    }
+   ],
+   "outcome": {
+    "line": "relazione corretta, PDF in out/",
+    "type": "done",
+    "at": 1797397000
+   }
+  }
+ ]
+}

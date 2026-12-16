@@ -236,14 +236,21 @@ def inbox():
     return _load("cm-inbox")
 
 
-def sender_name():
-    """Chi scrive: il nome tmux della sessione da cui parte il comando, o talk.from_name."""
+def sender():
+    """(nome, tipo): il nome tmux della sessione da cui parte il comando e «session», o talk.from_name e «system» per un
+    processo fuori da tmux (il demone, il cron, gli strumenti di supervisor): 16/12/2026, contratto 1.179, la vista Handoff
+    esclude i secondi, che si firmano come la sessione «supervisor»."""
     pane = os.environ.get("TMUX_PANE", "")
     if pane:
         out = tmux("display-message", "-p", "-t", pane, "#{session_name}")
         if out and out.strip():
-            return out.strip()
-    return CFG["talk"]["from_name"]
+            return out.strip(), "session"
+    return CFG["talk"]["from_name"], "system"
+
+
+def sender_name():
+    """Chi scrive: il nome tmux della sessione da cui parte il comando, o talk.from_name."""
+    return sender()[0]
 
 
 REOPEN_WAIT_S = 90
@@ -342,7 +349,8 @@ def cmd_talk(argv):
         if known and reopen:
             row = reopen_session(name)
         if known and not row:
-            rec = inbox().put(name, text, sender_name(), cwd)
+            who, kind = sender()
+            rec = inbox().put(name, text, who, cwd, sender_kind=kind)
             print(M("talk.saved", name=name, id=rec["id"]), file=sys.stderr)
             return 0
         if not row:
@@ -356,8 +364,8 @@ def cmd_talk(argv):
         print(M("talk.native_hint", name=name), file=sys.stderr)
 
     # la casella prima della consegna: se la sessione si chiude o il socket rifiuta, il messaggio non si perde
-    who = sender_name()
-    rec = inbox().put(name, text, who, row.get("cwd") or "")
+    who, kind = sender()
+    rec = inbox().put(name, text, who, row.get("cwd") or "", sender_kind=kind)
     use_socket = via == "socket" or (via == "auto" and row.get("socket") and os.path.exists(row["socket"]) and row.get("session_id"))
     if use_socket:
         row["_transcript"] = transcript_path(row)

@@ -102,6 +102,9 @@ FAV_OPS = ("fav_add", "fav_remove")
 # 15/12/2026 (1.178, home affectUI): fd_runs, gli ultimi budget chiusi di fable-director (cm-kpi.fd_runs), fuori da OPS:
 # accettata e offerta sempre, dopo le op delle condivisioni; senza fable-director risponde available false
 FD_OPS = ("fd_runs",)
+# 16/12/2026 (1.179, la vista Handoff): handoffs, gli scambi di una sessione con le altre (cm-handoffs), fuori da OPS come
+# fd_runs: accettata e offerta sempre, subito dopo fd_runs
+HANDOFF_OPS = ("handoffs",)
 OPEN_URL_MAX = 2048
 LAST_MAX = 4000   # 1.4: l'ultimo messaggio per la lettura vocale — oltre, l'ascolto non regge
 
@@ -1489,6 +1492,7 @@ def collect_sources(now=None):
     dups = duplicates_of(rows)
     return {
         "subagents": subagents_of(rows),   # 1.158
+        "handoffs_n": _memo("handoffs_n", handoffs_counts, ttl=60),   # 1.179
         "host": str(R.get("host") or socket.gethostname()),
         "root": cm.expand(CFG["workspace"]["root"]), "prefixes": prefixes(), "high_words": R.get("tier_high") or None,
         "account_kinds": S.kinds_of(CFG["accounts"], CFG.get("default_account") or ""),
@@ -1606,6 +1610,27 @@ def kpi_op():
     finally:
         if con is not None:
             con.close()
+
+
+def _handoffs():
+    return _load("cm-handoffs")
+
+
+def handoffs_op(tm):
+    """1.179 (16/12/2026): op handoffs, una lettura — {at, session, items} di cm-handoffs.op per la sessione `tm` (il nome
+    tmux): gli scambi con le altre sessioni degli ultimi 7 giorni, ciascuno con l'esito del turno che l'ha ricevuto."""
+    if not tm:
+        return False, M("relay.cmd_handoffs_no_session")
+    return True, json.dumps(_handoffs().op(tm, ledger=core.ledger_rows(), prefixes=prefixes()), ensure_ascii=False)
+
+
+def handoffs_counts():
+    """1.179: {nome tmux: quanti scambi in 7 giorni} per sessions[].handoffs_n; {} se la lettura fallisce."""
+    try:
+        return _handoffs().counts()
+    except Exception as e:   # noqa: BLE001 — un extra, mai la push persa
+        log(f"handoffs: conteggio fallito ({e})")
+        return {}
 
 
 def fd_runs_op():
@@ -3109,7 +3134,7 @@ def commands_from(ev, payload):
     return {}
 
 
-PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato", "fd_runs")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
+PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato", "fd_runs", "handoffs")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
 
 
 # 03/11/2026, misura del relay dal 02/11 (p95 dell'esecuzione): done 39 s, timeline 34 s, file 13 s, plugins 9 s, kpi
@@ -3727,7 +3752,7 @@ def offered_ops(duplicates=False):
     if night_report_latest() is None:
         off = off + ("night",)
     # 1.176: fav_add e fav_remove sempre, subito dopo OPS: le op che dipendono da qualcosa restano in coda
-    return ([o for o in OPS if o not in off] + list(FAV_OPS) + list(SHARE_OPS) + list(FD_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
+    return ([o for o in OPS if o not in off] + list(FAV_OPS) + list(SHARE_OPS) + list(FD_OPS) + list(HANDOFF_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
             + (list(DUP_OPS) if duplicates else []) + (list(PC_OPS) if pc_devices() else []))   # 1.174, 1.175
 
 

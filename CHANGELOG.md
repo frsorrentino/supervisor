@@ -2,6 +2,10 @@
 
 ## 0.3.x
 
+- **0.8.261 — 2026-12-16: contract 1.179 for the app's «Handoff» view — each session's exchanges with the other sessions, with the outcome of the turn that received them (supervisor-contratto-1179-16-12, for supervisor-app).**
+  - op `handoffs` and `/state.sessions[].handoffs_n`, from supervisor's inbox (`cm-handoffs.py`): `talk` and SendMessage, sent and received, the last 7 days; the outcome is the receiver's first turn end after delivery (Esito line and Tipo key), from the ledger.
+  - The UserPromptSubmit hook records the SendMessage messages a session receives in its box (origin `peer`, `via: send`, sender from `from-name`); before, it skipped them, and the exchanges were mostly invisible. `talk` from a process outside tmux, the needs-you copies to the master, `pin` and `offload` mark `sender_kind: system`, and those are left out.
+  - Test: `tests/handoffs-verify.py` (new, red before), `tests/relay-verify.py` R18 and R94c, `tests/fav-verify.py` F8, `tests/guest-relay-verify.py` G-R5; fixture `handoffs-sample.json`.
 - **0.8.260 — 2026-12-15: contract 1.178 for the app's affectUI home — each session's share of the weekly quota, and fable-director's recent budgets (supervisor-contratto-1178-15-12, for app-home-affectui-15-12).**
   - `/state.sessions[].w7_share`: the points of the account's weekly quota a session used since the reset, its subagents included. The week's reading of the transcripts (`cm-master-usage.week_origins`) now also counts the eq per session (`per_sessione`), and `supervisor quota --json` gives `settimana_origini.sessioni_punti` with the same proportion as the three origins. A cache written before is read again from the start.
   - op `fd_runs`: the last 30 budgets closed in fable-director's telemetry, read-only, with estimate, measure, `ratio` against the gate's 2× and 3×, eq and models; `available` false without fable-director.

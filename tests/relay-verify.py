@@ -1435,8 +1435,8 @@ T.check("R18 (1.21) interrupt on a gone session → ok false «orbit-docs is not
 T.check("R18 (1.21) /state carries ops = the relay's allow-list, with interrupt (the app shows Stop only when it is there); "
         "(1.143) agenda and agenda_set only with an agenda file",
         # 1.176 (12/12): fav_add e fav_remove fuori da OPS, offerte sempre subito dopo; la fixture (OPS) non cambia
-        # 1.177 (12/12): poi le op delle condivisioni con gli ospiti, anche loro sempre; 1.178 (15/12): poi fd_runs
-        json.loads(relay("push", "--dry-run").stdout).get("ops") == [o for o in R_OPS if o not in ("agenda", "agenda_set")] + ["fav_add", "fav_remove", "share_create", "shares", "share_set", "share_revoke", "fd_runs"]
+        # 1.177 (12/12): poi le op delle condivisioni con gli ospiti, anche loro sempre; 1.178 (15/12): poi fd_runs; 1.179 (16/12): poi handoffs
+        json.loads(relay("push", "--dry-run").stdout).get("ops") == [o for o in R_OPS if o not in ("agenda", "agenda_set")] + ["fav_add", "fav_remove", "share_create", "shares", "share_set", "share_revoke", "fd_runs", "handoffs"]
         and "interrupt" in R_OPS and F1["ops"] == R_OPS, str(R_OPS))
 # R19 (contratto 1.22, 30/09): la chat vera per il telefono — op transcript dal jsonl della sessione, a pagine
 import re as _re19
@@ -4409,6 +4409,14 @@ T.check("R94b fd_runs (1.178) a passive read, never in /state; without fable-dir
         "fd_runs" in RL.PASSIVE_OPS and "fd_runs" in RL.offered_ops() and not any(k.startswith("fd") for k in F3)
         and _f94[0] is True and {k: v for k, v in json.loads(_f94[1]).items() if k != "at"} == {"available": False, "gate": {"warn": 2, "block": 3}, "runs": []}
         and isinstance(json.loads(_f94[1])["at"], int), str(_f94)[:300])
+# R94c (contratto 1.179, 16/12): handoffs, una lettura passiva fuori da /state; senza sessione ok false; con una sessione
+# senza scambi ok con items vuoti
+_h94 = RL.execute({"op": "handoffs", "session": "", "arg": None})
+_h94b = RL.execute({"op": "handoffs", "session": "orbit-docs", "arg": None})
+T.check("R94c handoffs (1.179) a passive read offered after fd_runs; without a session ok false; a session with no exchanges: ok, its name, no items",
+        "handoffs" in RL.PASSIVE_OPS and RL.offered_ops()[RL.offered_ops().index("fd_runs") + 1] == "handoffs"
+        and _h94[0] is False and _h94b[0] is True and {k: v for k, v in json.loads(_h94b[1]).items() if k != "at"} == {"session": "orbit-docs", "items": []},
+        str(_h94)[:200] + str(_h94b)[:300])
 
 # R95 (29/10, relay al 36% di un core con i figli): nel demone le letture lente si ricordano finche' non cambia un loro
 # file o scade il tempo; un comando che cambia qualcosa svuota la memoria prima e dopo; fuori dal demone niente memoria

@@ -137,11 +137,13 @@ def _take_claim(to, text, aliases=(), full=False):
     return best[1] if full else best[1].get("origin")
 
 
-def put(to, text, sender, to_cwd="", origin="session", quiet=False, transcript=None, aliases=()):
+def put(to, text, sender, to_cwd="", origin="session", quiet=False, transcript=None, aliases=(), sender_kind=None, extra=None):
     """quiet (22/10): nessuna riga «talk» nel diario — i messaggi della persona salvati dall'hook non sono un talk.
     transcript (23/10): la trascrizione della sessione, per risolvere l'origine dopo (`resolve`).
     aliases (01/12): gli altri nomi con cui il segno d'origine puo' chiamare `to` (_take_claim).
-    02/12/2026: il segno puo' portare l'id del record (claim_origin rec_id), se e' ancora libero in questa casella."""
+    02/12/2026: il segno puo' portare l'id del record (claim_origin rec_id), se e' ancora libero in questa casella.
+    16/12/2026 (contratto 1.179, Handoff): sender_kind «session» | «system» (talk da un processo senza sessione tmux, che si
+    firma col nome di ripiego); extra, altri campi del record (to_sid dei messaggi SendMessage scritti dall'hook)."""
     rid = None
     if origin == "session":
         try:
@@ -164,6 +166,10 @@ def put(to, text, sender, to_cwd="", origin="session", quiet=False, transcript=N
            "origin": origin}
     if transcript:
         rec["transcript"] = str(transcript)
+    if sender_kind:
+        rec["sender_kind"] = sender_kind
+    for k, v in (extra or {}).items():
+        rec.setdefault(k, v)
     p = d / f"{rec['id']}.json"
     with open(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as f:
         json.dump(rec, f, ensure_ascii=False)

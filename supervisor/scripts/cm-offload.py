@@ -837,7 +837,7 @@ def notify(job):
         inbox = _load("cm-inbox")
         inbox.ledger("offload", id=job["id"], host=job["host"], state=job["state"], rc=job.get("rc"))
         if job.get("notify"):
-            inbox.put(job["notify"], text, "supervisor offload")
+            inbox.put(job["notify"], text, "supervisor offload", sender_kind="system")   # 1.179
     except Exception:
         pass
     return text

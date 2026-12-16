@@ -3051,7 +3051,7 @@ def execute(cmd):
     op = str(cmd.get("op") or "")
     session = str(cmd.get("session") or "")
     arg = cmd.get("arg")
-    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS and op not in FAV_OPS and op not in SHARE_OPS and op not in FD_OPS:   # 1.178 fd_runs; 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url; 1.176 fav_add, fav_remove
+    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS and op not in FAV_OPS and op not in SHARE_OPS and op not in FD_OPS and op not in HANDOFF_OPS:   # 1.179 handoffs; 1.178 fd_runs; 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url; 1.176 fav_add, fav_remove
         return False, M("relay.cmd_not_allowed", op=op or "?")
     tm = tmux_of(session)
     info = last_sessions().get(session) or {}
@@ -3321,6 +3321,8 @@ def execute(cmd):
             return kpi_op()
         if op == "fd_runs":   # 1.178
             return fd_runs_op()
+        if op == "handoffs":   # 1.179
+            return handoffs_op(tm)
         if op == "home_order":   # 1.97
             return home_order_op(arg)
         if op == "max_sessions_set":   # 1.145

@@ -699,6 +699,11 @@ def build_session(row, src):
     w = w7_share(row, src.get("quota"))
     if w is not None:
         out["w7_share"] = w
+    # 1.179 (16/12/2026, la vista Handoff): `handoffs_n`, quanti scambi con le altre sessioni negli ultimi 7 giorni (talk e
+    # SendMessage, mandati e ricevuti, senza gli automatici: l'op handoffs li elenca). Assente = 0
+    hn = (src.get("handoffs_n") or {}).get(tmux)
+    if isinstance(hn, int) and hn > 0:
+        out["handoffs_n"] = hn
     if (src.get("duplicates") or {}).get(tmux):
         out["duplicate_of"] = src["duplicates"][tmux]
     # 1.146 (13/11/2026, supervisor-logout-bg-13-11): `bg` true per una sessione viva di `claude --bg` (assente = no): la

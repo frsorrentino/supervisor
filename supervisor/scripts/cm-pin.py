@@ -97,7 +97,7 @@ def _ledger(event, **kw):
 
 def _notify_master(text):
     try:
-        _load("cm-inbox").put(master_name(), text, "pin", quiet=True)
+        _load("cm-inbox").put(master_name(), text, "pin", quiet=True, sender_kind="system")   # 1.179
     except Exception:   # noqa: BLE001
         pass
 
