@@ -367,6 +367,15 @@ The new op `attention_done {kind, ref, since?}` is the app's «Done» button:
 `turn_blocking` → closed for that turn (`attention-dismissed.json`), a new
 turn shows it again; `turn_failed`, `quota_limit`, `task_red` → removed.
 Without 1.80 the app works as before: the new fields are additive.
+Since 0.8.262 (19/12/2026) «Done» on a session (`needs_you` or
+`turn_blocking`) closes everything that keeps it waiting now, whatever the
+kind shown: its needs-you request, looked up under every live session_id of
+the session and under the name written in the file (after a `/clear` the
+registry listed the dead row of the old id first, and the request stayed:
+«nothing to close»); its wait for an answer to a wrist prompt
+(`awaiting.json`); and its `turn_blocking` up to now, not up to the `since`
+of the card shown. On a known session the answer is always ok; «nothing to
+close» is left for a name that is no session.
 
 Contract 1.81 (23/10/2026, the app's «scelte con tasti»: a task that asks a
 choice shows one button per option instead of «Approve») adds `options` to an

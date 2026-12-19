@@ -492,40 +492,57 @@ def attention_done(cmd, arg):
     """1.80 (23/10/2026): il tasto «Fatto» dell'app chiude una voce di «Serve te» che il relay non puo' verificare da
     solo (l'APK installato, un invito accettato, una cosa fatta a voce). {kind, ref (= arg), since}: needs_you → il
     file va via e la sessione riceve «fatto» in casella; turn_blocking → segnata chiusa (attention-dismissed.json,
-    sessione → since) finche' il turno non cambia; turn_failed, quota_limit, task_red → tolte da attention.json."""
+    sessione → since) finche' il turno non cambia; turn_failed, quota_limit, task_red → tolte da attention.json.
+    19/12/2026 (supervisor-fatto-chiude-19-12, «fai in modo che sia sempre possibile chiudere un ti aspetta superato»):
+    su una sessione «Fatto» chiude tutto quello che la fa risultare in attesa adesso, qualunque sia il kind mostrato —
+    la richiesta needs-you cercata in ogni session_id vivo della sessione e nel nome scritto nel file (dopo un /clear il
+    registro teneva prima la riga morta del session_id vecchio: «nothing to close» con la richiesta sul disco, 18/12),
+    l'attesa di risposta a un prompt dal polso (awaiting.json), e il turn_blocking fino ad adesso, non fino al since
+    della carta mostrata (un turno piu' recente la riapriva). Su una sessione nota risponde sempre ok; «nothing to
+    close» resta solo per un nome che non e' una sessione."""
     kind = str(cmd.get("kind") or "").strip()
     ref = S.one_line(str(arg or cmd.get("ref") or "")).strip()[:120]
     when = time.strftime("%H:%M")
-    if kind == "needs_you" and ref:
-        rows = _json_cmd("sessions", "--json", "--no-screen") or []
-        row = next((r for r in rows if (r.get("tmux") or r.get("name")) == ref and r.get("session_id")), None)
-        f = Path(cm.expand(CFG["state_dir"])) / "needs-you" / f"{row['session_id']}.json" if row else None
-        start = Path(cm.expand(CFG["state_dir"])) / "needs-you" / f"start-{''.join(c if c.isalnum() or c in '-_.' else '-' for c in ref)}.json"
-        if (not f or not f.exists()) and start.exists():   # 19/11 (supervisor-avvio-domanda-19-11): la domanda d'avvio
-            reason = S.one_line(str((read_json(start, {}) or {}).get("reason") or ""))[:200]
-            start.unlink(missing_ok=True)
-            ledger_write("needs-you-done", session=ref, reason=reason, how="app", by=from_device(cmd))
-            return True, M("relay.cmd_attention_done", kind=kind, ref=ref)
-        if not f or not f.exists():
-            return False, M("relay.cmd_attention_unknown", kind=kind, ref=ref)
-        reason = S.one_line(str((read_json(f, {}) or {}).get("reason") or ""))[:200]
-        f.unlink(missing_ok=True)
-        ledger_write("needs-you-done", session=ref, reason=reason, how="app", by=from_device(cmd))
-        _wake(ref, M("relay.needs_you_app_done", person=M("tasks.person"), when=when, device=from_device(cmd), reason=reason))
-        return True, M("relay.cmd_attention_done", kind=kind, ref=ref)
-    if kind == "turn_blocking" and ref:
-        p = rdir() / "attention-dismissed.json"
-        d = read_json(p, {})
-        d = d if isinstance(d, dict) else {}
-        d[ref] = int(cmd.get("since") or time.time())
-        write_json(p, d)
-        ledger_write("attention-done", kind=kind, ref=ref, by=from_device(cmd))
-        return True, M("relay.cmd_attention_done", kind=kind, ref=ref)
     if kind in ("turn_failed", "quota_limit", "task_red") and ref:
         attention_mark(kind, ref, ref, "", remove=True)
         ledger_write("attention-done", kind=kind, ref=ref, by=from_device(cmd))
         return True, M("relay.cmd_attention_done", kind=kind, ref=ref)
-    return False, M("relay.cmd_attention_unknown", kind=kind or "?", ref=ref or "?")
+    if kind not in ("needs_you", "turn_blocking") or not ref:
+        return False, M("relay.cmd_attention_unknown", kind=kind or "?", ref=ref or "?")
+    rows = _json_cmd("sessions", "--json", "--no-screen") or []
+    mine = [r for r in rows if (r.get("tmux") or r.get("name")) == ref]
+    closed = []
+    nyd = Path(cm.expand(CFG["state_dir"])) / "needs-you"
+    sids = {r["session_id"] for r in mine if r.get("session_id") and r.get("status") != "dead"}
+    start = nyd / f"start-{''.join(c if c.isalnum() or c in '-_.' else '-' for c in ref)}.json"
+    files = [f for f in (nyd.glob("*.json") if nyd.is_dir() else ()) if f != start and not f.stem.startswith("start-")
+             and (f.stem in sids or str((read_json(f, {}) or {}).get("name") or "") == ref)]
+    for f in files:
+        reason = S.one_line(str((read_json(f, {}) or {}).get("reason") or ""))[:200]
+        f.unlink(missing_ok=True)
+        ledger_write("needs-you-done", session=ref, reason=reason, how="app", by=from_device(cmd))
+        _wake(ref, M("relay.needs_you_app_done", person=M("tasks.person"), when=when, device=from_device(cmd), reason=reason))
+        closed.append("needs_you")
+    if start.exists():   # 19/11 (supervisor-avvio-domanda-19-11): la domanda d'avvio
+        reason = S.one_line(str((read_json(start, {}) or {}).get("reason") or ""))[:200]
+        start.unlink(missing_ok=True)
+        ledger_write("needs-you-done", session=ref, reason=reason, how="app", by=from_device(cmd))
+        closed.append("needs_you")
+    p = rdir() / "awaiting.json"
+    aw = read_json(p, {})
+    if isinstance(aw, dict) and ref in aw:
+        aw.pop(ref, None)
+        write_json(p, aw)
+        closed.append("awaiting")
+    if mine or closed:
+        p = rdir() / "attention-dismissed.json"
+        d = read_json(p, {})
+        d = d if isinstance(d, dict) else {}
+        d[ref] = max(int(cmd.get("since") or 0), int(time.time()))
+        write_json(p, d)
+        ledger_write("attention-done", kind=kind, ref=ref, by=from_device(cmd), closed=closed)
+        return True, M("relay.cmd_attention_done", kind=kind, ref=ref)
+    return False, M("relay.cmd_attention_unknown", kind=kind, ref=ref)
 
 
 REMIND_AFTER_S = (600, 1800)   # 1.68: promemoria di una voce di «Serve te» ancora aperta dopo 10 e dopo 30 minuti
