@@ -456,6 +456,28 @@ def riassunto_later(sid):
         pass
 
 
+def riassunti_scan_tick(now=None):
+    """21/12/2026 (issue #8): su macOS il giro dei riassunti lo fa questo hook (a fine turno), non il demone del relay nato
+    da cron, dove claude -p non vede il login nel Portachiavi. Stesso timbro (<state>/riassunti/.scan) e stesso passo
+    (riassunto.scan_every_s) del relay; staccato e a bassa priorita'. Altrove non fa niente: resta il relay."""
+    if not (sys.platform == "darwin" or os.environ.get("CM_FAKE_MACOS") == "1"):
+        return
+    R = CFG.get("riassunto") or {}
+    if not R.get("enabled", True):
+        return
+    stamp = STATE / "riassunti" / ".scan"
+    try:
+        now = now or time.time()
+        if stamp.is_file() and now - stamp.stat().st_mtime < float(R.get("scan_every_s", 1800)):
+            return
+        stamp.parent.mkdir(parents=True, exist_ok=True)
+        stamp.touch()
+        subprocess.Popen(["nice", "-n", "19", sys.executable, str(HERE / "cm-riassunto.py"), "scan"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except (OSError, TypeError, ValueError):
+        pass
+
+
 def registry_update(closed=""):
     """`closed` = nome tmux di una sessione chiusa APPOSTA (/exit): esce dalla fotografia «ultimo
     insieme buono»; una finestra chiusa a mano o un crash non la toccano (11/09/2026)."""
@@ -1238,6 +1260,7 @@ def run_event(argv):
         watch = next((l[:200] for l in reversed(righe) if l.lower().lstrip("*_#> ").startswith("watch")), "")
         ledger("stop", p, last=last, tail=tail, esito=esito, watch=watch)
         mark("ledger")
+        riassunti_scan_tick()
         relay_push()
         task_check_on_stop()
         mark("push")

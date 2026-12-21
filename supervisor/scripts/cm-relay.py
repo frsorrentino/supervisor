@@ -2098,8 +2098,11 @@ def _push_run(now, origin, requested, stamp, light):
 # 11/11 (supervisor-relay-peso-firebase-11-11: 12,3 GB scaricati in 11 giorni su 10 al mese): uno stato uguale a quello
 # gia' su Firebase non si ripubblica prima di STATE_REPUBLISH_S. Ogni pubblicazione la scarica ogni dispositivo in ascolto
 # (26 KB cifrati), e la web app a ogni stato rilegge anche gli ultimi 200 eventi (82 KB). Le app dicono «fermo» dopo
-# 180 s senza pubblicazioni (STALE_AFTER_S): 150 s lasciano margine. In locale (relay web) si scrive sempre: non costa.
-STATE_REPUBLISH_S = 150
+# 180 s senza pubblicazioni (STALE_AFTER_S). In locale (relay web) si scrive sempre: non costa.
+# 21/12/2026 (issue #7, dal Mac di un collega: falso «stato fermo da 3 min»): con 150 s e una push al minuto, fra due
+# pubblicazioni di uno stato uguale passavano 180-240 s, oltre STALE_S della guardia e STALE_AFTER_S delle app; la guardia
+# forzava la push e mandava relay_stale. 100 s piu' un giro di push (60-70 s) restano sotto i 180.
+STATE_REPUBLISH_S = 100
 _STAMPS = ("ts", "published_at")
 
 
@@ -3637,6 +3640,11 @@ def riassunti_tick(now):
     SessionEnd), al piu' ogni riassunto.scan_every_s, in un processo a parte con nice. Mai bloccare la push."""
     R = CFG.get("riassunto") or {}
     if not R.get("enabled", True):
+        return
+    if is_macos():
+        # 21/12/2026 (issue #8): su macOS il demone nasce da cron, fuori dalla sessione dell'utente, e claude -p non vede il
+        # login di Claude Code nel Portachiavi («Not logged in», 26 riassunti su 27). Il giro lo fa l'hook Stop delle
+        # sessioni (cm-hook.riassunti_scan_tick), che gira nel contesto dell'utente, con lo stesso timbro e lo stesso passo
         return
     stamp = Path(cm.expand(CFG["state_dir"])) / "riassunti" / ".scan"
     try:

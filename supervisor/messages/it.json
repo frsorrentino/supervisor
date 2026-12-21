@@ -879,6 +879,7 @@
   "relay.close_why_busy": "sta lavorando",
   "relay.close_why_question": "c'è una domanda in attesa",
   "relay.close_why_background": "c'è un lavoro in sottofondo",
+  "relay.close_save_wait_expired": "{name}: non chiusa, dopo {s} s {why}: riprova, o «Chiudi comunque»",
   "relay.close_why_attached": "è aperta al PC",
   "relay.close_why_gone": "non è in esecuzione",
   "relay.cmd_no_allow_all": "no «don't ask again» option on this question",

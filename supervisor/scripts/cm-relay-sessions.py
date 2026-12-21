@@ -304,7 +304,27 @@ def background_pids(row):
     if not shells:
         return []
     sls = statusline_cmds(row.get("cwd"))
-    return [k for k in shells if " ".join(_cmdline(k)[2:]).strip() not in sls]
+    out = []
+    for k in shells:
+        argv = _cmdline(k)
+        if " ".join(argv[2:]).strip() in sls or cc_helper(argv):
+            continue
+        out.append(k)
+    return out
+
+
+# 21/12/2026 (issue #6 e #7, dal Mac di un collega: «Salva e chiudi» non chiudeva mai). In una cartella git Claude Code
+# lancia il demone fsmonitor del suo repo ombra (bash-edit-diff) sotto una shell che lo ferma quando si chiude lo stdin di
+# claude: «/bin/sh -c 'exec 3<&0; "$@" & watcher=$!; (read -r _ <&3; kill 0) & …' sh git … fsmonitor--daemon run», viva
+# quanto la sessione. Contata come sottofondo, la sessione non era mai chiudibile. Si escludono solo questi aiutanti
+# riconosciuti: una shell qualunque resta sottofondo (un lavoro vero non si chiude per sbaglio).
+CC_HELPER_MARKS = ("exec 3<&0; \"$@\" & watcher=$!", "fsmonitor--daemon")
+
+
+def cc_helper(argv):
+    """Se la shell (i suoi argomenti) e' un aiutante interno di Claude Code e non un lavoro in sottofondo."""
+    line = " ".join(str(a) for a in argv or ())
+    return any(m in line for m in CC_HELPER_MARKS)
 
 
 def close_check(name, rows, allow_attached=False, fresh_awaiting=None):
@@ -535,7 +555,7 @@ def close_arm(n, row, mode, by, now):
     with _CLOSE_LOCK:
         d = close_armed()
         d[tm] = {"name": n, "mode": mode, "at": int(now), "by": by or None, "session_id": row.get("session_id") or "",
-                 "deadline": int(now) + close_force_s() if mode in ("force", "save") else None}
+                 "deadline": int(now) + close_force_s() if mode in ("force", "save", "save_wait") else None}
         if row.get("host") and row.get("host") != "local":   # 02/12: per il guardiano, che copia il transcript di quell'host
             d[tm].update(host=row["host"], remote=row.get("remote_name") or str(row.get("name") or "").split(":", 1)[-1])
         write_json(close_armed_path(), d)
@@ -670,6 +690,17 @@ def close_tick(now=None, fresh=False):
                 if go and close_save_start(n, row):
                     armed[tm] = dict(a, mode="save", at=int(now), deadline=int(now) + close_force_s(), cmd_at=a.get("cmd_at") or a.get("at"))
                     changed = True
+                elif not go and a.get("deadline") and now >= float(a["deadline"]):
+                    # 21/12/2026 (issue #6): senza scadenza un save_wait restava «sta salvando» per 24 ore, mentre l'app
+                    # prometteva «al piu' 180 s». Scaduto e ancora occupata: non si chiude, e l'app riceve il perche'
+                    why = M("relay.close_save_wait_expired", name=n, s=close_force_s(), why=M(f"relay.close_why_{chk['blocked_by']}"))
+                    if chk["blocked_by"] == "background":
+                        bg = background_pids(row)
+                        if bg:
+                            why += " (" + S.one_line(" ".join(_cmdline(bg[0])))[:120] + ")"
+                    log(f"chiusura armata di {n} non riuscita: {why[:160]}")
+                    close_failed_set(tm, n, why, now)
+                    armed.pop(tm); changed = True
                 continue
             if a.get("mode") in ("force", "save"):
                 if ledger is None:

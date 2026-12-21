@@ -24,6 +24,7 @@ import json
 import os
 import re
 import secrets
+import sys
 import threading
 import time
 import urllib.error
@@ -315,6 +316,13 @@ class Server(ThreadingHTTPServer):
         self.api = api
         self.stopping = False
         super().__init__(("127.0.0.1", int(port)), Handler)
+
+    def handle_error(self, request, client_address):
+        """21/12/2026 (issue #8): un browser che chiude la connessione a meta' (ConnectionResetError, BrokenPipeError) non e'
+        un guasto: prima ogni volta un traceback intero nel log del relay. Gli altri errori restano come prima."""
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
 
     def stop(self):
         self.stopping = True

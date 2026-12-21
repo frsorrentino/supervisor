@@ -44,6 +44,12 @@ M = lambda k, **kw: cm.msg(CFG, k, **kw)  # noqa: E731
 STATE = Path(cm.expand(CFG["state_dir"]))
 R = CFG.get("riassunto") or {}
 LEAN = ["--strict-mcp-config", "--tools", "", "--disable-slash-commands", "--no-session-persistence"]
+LAST_ERROR = ""   # 21/12/2026 (issue #8): perche' l'ultimo claude -p di ask() non ha risposto
+
+
+def S1(text):
+    """Una riga, al piu' 200 caratteri."""
+    return " ".join(str(text or "").split())[:200]
 PROMPT_CHARS = 400
 MAX_PROMPTS = 25
 MAX_COMMITS = 20
@@ -270,7 +276,11 @@ def digest(s):
 
 
 def ask(s, text):
-    """(testo, costo in dollari o None, secondi). claude -p leggero con l'account della cartella, fuori dal progetto."""
+    """(testo, costo in dollari o None, secondi). claude -p leggero con l'account della cartella, fuori dal progetto.
+    21/12/2026 (issue #8, dal Mac di un collega: 26 riassunti su 27 falliti con error «claude -p» e nient'altro): quando non
+    risponde, LAST_ERROR dice perche' — il result di un errore («Not logged in · Please run /login»), o la coda di stderr."""
+    global LAST_ERROR
+    LAST_ERROR = ""
     acc, _ = cm.account_for(CFG, s["cwd"])
     acc = acc or s["account"] or CFG.get("default_account")
     a = (CFG.get("accounts") or {}).get(acc) or {}
@@ -286,13 +296,16 @@ def ask(s, text):
         try:
             p = subprocess.run(base + extra, capture_output=True, text=True, env=env, cwd=str(run_dir), stdin=subprocess.DEVNULL,
                                timeout=opt("timeout_s", 240))
-        except (OSError, subprocess.TimeoutExpired):
+        except (OSError, subprocess.TimeoutExpired) as e:
+            LAST_ERROR = S1(type(e).__name__)
             return None, None, round(time.time() - t0, 1)
         out = (p.stdout or "").strip()
         try:
             j = json.loads(out)
         except ValueError:
             j = None
+        LAST_ERROR = S1((j.get("result") if isinstance(j, dict) and j.get("is_error") else "") or (p.stderr or "").strip()[-200:]
+                        or (out[-200:] if j is None else "") or f"rc {p.returncode}")
         if isinstance(j, dict) and j.get("result") and not j.get("is_error"):
             cost = j.get("total_cost_usd")
             return str(j["result"]), (float(cost) if isinstance(cost, (int, float)) else None), round(time.time() - t0, 1)
@@ -318,8 +331,9 @@ def write_one(s):
         return None, "no prompts"
     body, cost, secs = ask(s, text)
     if not body:
-        ledger(session_id=s["sid"], cwd=s["cwd"], path=None, error="claude -p", secs=secs)
-        return None, "claude -p"
+        err = "claude -p" + (f": {LAST_ERROR}" if LAST_ERROR else "")
+        ledger(session_id=s["sid"], cwd=s["cwd"], path=None, error=err, secs=secs)
+        return None, err
     path = out_path(s)
     path.parent.mkdir(parents=True, exist_ok=True)
     end = s["end"] or s["last"]

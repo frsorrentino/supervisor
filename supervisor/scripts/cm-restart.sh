@@ -145,7 +145,7 @@ failed() {
 import json, sys, time
 f = sys.argv[1]; d = json.load(open(f)); d["fallito"] = time.strftime("%Y-%m-%dT%H:%M:%S%z"); json.dump(d, open(f, "w"))
 PY
-  echo "$(date -Is) StopFailure con riavvio armato: flag marcato fallito, non eseguito" >> "$LOG"
+  echo "$(date +%Y-%m-%dT%H:%M:%S%z) StopFailure con riavvio armato: flag marcato fallito, non eseguito" >> "$LOG"
 }
 
 # ---------------------------------------------------------------- exec
@@ -197,7 +197,7 @@ esegui() {
   python3 -c 'import json,sys,time; json.dump({"prev_sid": sys.argv[2], "clean": sys.argv[3] == "true", "at": time.time()}, open(sys.argv[1], "w"))' \
     "$(dirname "$FLAG")/restarted/$nome.json" "$(json_get "$flag" prima)" "$pulita" 2>/dev/null || true
   rm -f "$flag"
-  echo "=== $(date -Is) riavvio di '$nome' ($cartella) gen=$gen ==="
+  echo "=== $(date +%Y-%m-%dT%H:%M:%S%z) riavvio di '$nome' ($cartella) gen=$gen ==="
   [ -n "$nome" ] && [ -n "$pid" ] && [ -n "$cartella" ] || { echo "flag illeggibile, annullato"; exit 1; }
 
   # 1. Uscita pulita: Esc svuota il campo (un residuo digitato manderebbe l'Invio a
@@ -261,7 +261,7 @@ esegui() {
   echo "$out"
   if [ $rc -ne 0 ]; then echo "!!! RIAVVIO FALLITO — nessuna sessione attiva su $cartella"; echo "!!! a mano: cd $cartella && claude -c"
     avvisa "$nome" "il rilancio e' fallito due volte (rc=$rc)"; exit 1; fi
-  echo "=== riavvio completato $(date -Is) ==="
+  echo "=== riavvio completato $(date +%Y-%m-%dT%H:%M:%S%z) ==="
 }
 
 elenco() {

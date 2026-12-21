@@ -879,6 +879,7 @@
   "relay.close_why_busy": "it is working",
   "relay.close_why_question": "a question is waiting",
   "relay.close_why_background": "a job is running in the background",
+  "relay.close_save_wait_expired": "{name}: not closed, after {s} s {why}: try again, or «Close anyway»",
   "relay.close_why_attached": "it is attached to the PC",
   "relay.close_why_gone": "it is not running",
   "relay.cmd_no_allow_all": "no «don't ask again» option on this question",
