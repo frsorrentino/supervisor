@@ -55,6 +55,11 @@ cm_tmux() {
   else tmux "$@"; fi
 }
 
+# quanti client tmux guardano la sessione $1 (0 anche se non c'e')
+cm_attached() {
+  cm_tmux list-sessions -F '#{session_name} #{session_attached}' 2>/dev/null | awk -v n="$1" '$1 == n {k = $2} END {print k + 0}'
+}
+
 cm_tmux_clean_env() {  # toglie le variabili di CM_CHILD_ENV dall'ambiente globale del server tmux (24/11/2026)
   # Il server le prende da chi lo avvia (la master, dal suo Bash) e le passa a ogni sessione aperta a mano nel tmux;
   # una volta tolte, le sessioni gia' aperte restano come sono

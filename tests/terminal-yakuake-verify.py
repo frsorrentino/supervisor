@@ -18,6 +18,10 @@ Y8 dry run: la riga col comando, nessuna chiamata
 Y9 close-tab: il solo client tmux in una scheda di Yakuake (processo antenato «yakuake») riceve SIGHUP, la scheda si
    chiude, la sessione effimera finisce: rc 0 «Yakuake, la scheda di <tty>»; col backend yakuake e un client in kitty:
    rc 3, niente chiuso
+Y12 (22/12) una scheda che aspetta di essere vista: `pending` la riconosce, un secondo `open` non ne crea un'altra; tolta la
+    scheda, o con un altro processo Yakuake, se ne crea una nuova
+Y13 la sessione e' gia' attaccata (anche da due client): nessuna scheda
+Y14 launch con la scheda che aspetta: un solo addSession, niente attesa piena, «scheda pronta in Yakuake», mai «NON APERTA»
 Y11 con tabs.title false: il nome nudo nel titolo
 Y10 le chiavi nuove in it.json e en.json; doctor non dice «sconosciuto»: BACKEND_BIN conosce yakuake
 """
@@ -54,6 +58,8 @@ st_path, log = os.environ["YK_STATE"], os.environ["YK_LOG"]
 with open(log, "a") as f:
     f.write("qdbus " + json.dumps(sys.argv[1:]) + "\\n")
 st = json.load(open(st_path))
+if sys.argv[-1:] == ["org.kde.yakuake"] and "GetConnectionUnixProcessID" in " ".join(sys.argv):
+    print(st.get("pid", 4242)); sys.exit(0)
 if not st.get("running"):
     print("Service 'org.kde.yakuake' does not exist.", file=sys.stderr); sys.exit(2)
 a = sys.argv[1:]
@@ -64,6 +70,7 @@ out = None
 if meth == "activeSessionId": out = st["active"]
 elif meth == "addSession":
     sid = st["next"]; st["next"] += 1; st["sessions"].append(sid); st["active"] = sid; out = sid
+elif meth == "sessionIdList": out = ",".join(map(str, st["sessions"]))
 elif meth == "raiseSession": st["active"] = int(args[0])
 elif meth == "terminalIdsForSessionId": out = int(args[0]) + 100
 elif meth == "setTabTitle": st.setdefault("titles", {{}})[args[0]] = args[1]
@@ -118,7 +125,7 @@ def run(case, *args, running=True, qdbus=True, yakuake=True, display="wayland-0"
 
 
 def methods(calls):
-    return [c[2] if len(c) > 2 else "?" for c in calls]
+    return [c[2] if len(c) > 2 else "?" for c in calls if c[:1] != ["org.freedesktop.DBus"]]
 
 
 r, calls, st, log = run("y1", "alfa", "ephemeral")
@@ -149,6 +156,71 @@ T.check("Y3 Yakuake off: started, waited for on D-Bus, its first tab used (no ad
 
 r, calls, st, log = run("y11", "iota", tabs={"title": False})
 T.check("Y11 tabs.title false: the bare name in the tab", r.returncode == 0 and st["titles"] == {"6": "iota"}, f"{st} {r.stderr}")
+
+# Y12-Y14: lo stesso Yakuake finto per piu' chiamate (run() ne fa uno nuovo ogni volta)
+with T.PrivateTmux() as tm:
+    WS = tmp / "ws"
+    (WS / "lancio").mkdir(parents=True)
+    (home / ".claude" / "sessions").mkdir(exist_ok=True)
+    kcfg = tmp / "config-y12.json"
+    kcfg.write_text(json.dumps({"language": "it", "state_dir": str(tmp / "state12"), "workspace": {"root": str(WS)},
+                                "accounts": {"default": {"config_dir": str(home / ".claude")}},
+                                "terminal": {"backend": "yakuake"}, "registry": {"file": str(tmp / "reg12.json")},
+                                "session": {"startup_timeout_s": 20, "death_check_s": 1, "link_wait_s": 1, "remote_control": False},
+                                "tabs": {"color_registry": str(tmp / "y12.colors")}}))
+    kst, klog = tmp / "y12.state", tmp / "y12.log"
+    fresh = {"running": True, "sessions": [0], "active": 0, "next": 1}
+    kst.write_text(json.dumps(fresh))
+    klog.write_text("")
+    kenv = {"PATH": f"{fakebin('y12')}:{os.environ['PATH']}", "HOME": str(home), "CM_HOME": str(home), "CC_SUPERVISOR_CONFIG": str(kcfg),
+            "YK_STATE": str(kst), "YK_LOG": str(klog), "XDG_RUNTIME_DIR": str(tmp / "no-runtime"), "WAYLAND_DISPLAY": "wayland-0",
+            "CM_TMUX_ARGS": tm.env["CM_TMUX_ARGS"], "TERM": "xterm-256color", "LANG": os.environ.get("LANG", "C.UTF-8"),
+            "CM_CLAUDE_BIN": str(T.ROOT / "tests" / "lib" / "fake-claude.sh"), "FAKE_CLAUDE_SCENARIO": "plain"}
+
+    def term(*a):
+        return subprocess.run([str(T.SCRIPTS / "cm-terminal.sh"), *a], capture_output=True, text=True, env=kenv, timeout=60).returncode
+
+    def tabs():
+        return json.loads(kst.read_text())["sessions"]
+
+    def edit(**kw):
+        kst.write_text(json.dumps(dict(json.loads(kst.read_text()), **kw)))
+
+    before = term("pending", "kappa")
+    rcs = [term("open", "kappa", "ephemeral"), term("pending", "kappa"), term("open", "kappa", "ephemeral")]
+    two = tabs()
+    other = (term("pending", "lambda"), term("open", "lambda"), tabs())
+    edit(sessions=[0, 2])
+    closed = (term("pending", "kappa"), term("open", "kappa"), tabs())
+    edit(pid=5555)
+    newproc = (term("pending", "kappa"), term("open", "kappa"), tabs())
+    T.check("Y12 a tab waiting to be seen: pending says so, a second open adds none; another session gets its own; tab gone or Yakuake restarted → a new one",
+            before != 0 and rcs == [0, 0, 0] and two == [0, 1] and other[0] != 0 and other[1:] == (0, [0, 1, 2])
+            and closed[0] != 0 and closed[1:] == (0, [0, 2, 3]) and newproc[0] != 0 and newproc[1:] == (0, [0, 2, 3, 4]),
+            f"{before} {rcs} {two} {other} {closed} {newproc}")
+
+    import pty
+    tm("new-session", "-d", "-s", "mu", "sleep 600", env=kenv)   # il server nasce con la HOME del test
+    held = []
+    for _ in range(2):
+        m, s = pty.openpty()
+        held.append((m, s, subprocess.Popen(["tmux", *tm.env["CM_TMUX_ARGS"].split(), "attach", "-t", "=mu"], stdin=s, stdout=s, stderr=s,
+                                            start_new_session=True, env=dict(kenv))))
+    T.wait_until(lambda: tm("display-message", "-p", "-t", "mu", "#{session_attached}").stdout.strip() == "2", timeout=10)
+    n0 = tabs()
+    rc = term("open", "mu", "ephemeral")
+    T.check("Y13 a session with two clients already attached: no tab", rc == 0 and tabs() == n0, f"rc {rc} {n0} {tabs()}")
+    for m, s, p in held:
+        p.kill()
+
+    kst.write_text(json.dumps(fresh))
+    import time
+    t0 = time.time()
+    r = subprocess.run([str(T.SCRIPTS / "cm-launch.sh"), str(WS / "lancio"), "--window"], capture_output=True, text=True, env=kenv, timeout=100)
+    took = time.time() - t0
+    T.check("Y14 launch with a tab that waits to be seen: one tab, «scheda pronta in Yakuake», not «NON APERTA», without the full wait",
+            r.returncode == 0 and tabs() == [0, 1] and "scheda pronta in Yakuake" in r.stdout and "NON APERTA" not in r.stdout and took < 40,
+            f"rc {r.returncode} {took:.0f}s {tabs()} {r.stdout} {r.stderr}")
 
 r, calls, st, log = run("y4", "delta", running=False, extra={"YK_MUTE": "1"})
 T.check("Y4 Yakuake started but mute on D-Bus: rc 3 «non risponde», Konsole never called",

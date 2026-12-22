@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.266 — 2026-12-22: with Yakuake, one tab per session, and the launch says when the tab waits to be seen (supervisor-schede-doppie-22-12).**
+  - From when Yakuake starts until its window is opened for the first time, a new tab has no shell: its command waits, and runs when that tab is looked at. `supervisor launch` did not see the session attached after 25 s, said «WINDOW NOT OPENED (two attempts)» and left two tabs behind; on 22/12 nine of them, for four sessions, attached one after the other when the window was opened. Reproduced with Yakuake 26.08 in a virtual KWin.
+  - Every tab supervisor creates is now noted (Yakuake's process and the tab's id): while it is there, that session gets no second one, nor does a session already attached. The launch says «tab ready in Yakuake: it attaches when you open it» after 5 s, instead of waiting 45 s and calling it a failure.
+  - A session watched by two terminals counted as not attached (the check wanted exactly one), so a launch could open a third window. Now any number counts.
+  - Test: `tests/terminal-yakuake-verify.py` Y12-Y14 (red before).
 - **0.8.265 — 2026-12-22: a default model and effort per folder — `folder_profiles` (supervisor-modelli-default-22-12).**
   - `folder_profiles` is a list of `{path, profile}`: a session launched without `--profile` takes the profile of its folder, the longest path wins, so one entry on the root covers every session and a nearer one makes the exception. It holds on restart, on resume, from the phone and with `--host`; `--profile`, `--model` and `--effort` still win. The master keeps `workspace.root_profile`; guests' sessions take none. A name that is no profile is said on stderr and the session starts without it.
   - `claude` typed in a terminal goes through the shell wrapper, which knew no profile, not even the master's: it now adds the model and effort of the folder (or of `root_profile` in the root), unless typed by hand.

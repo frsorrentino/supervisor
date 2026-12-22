@@ -204,8 +204,11 @@ if [ -z "$HOST" ] && [ "$AGENT" = claude ] && [ -z "$TELEPORT" ]; then
   if [ -n "$GIA" ]; then
     if [ "$FINESTRA" = true ] && [ "$BG" != si ] && cm_recover_display "${FINESTRA_CHIESTA:-}" 2>/dev/null \
        && [ "$("$CM_SCRIPTS/cm-terminal.sh" detect)" != none ] \
-       && [ "$(cm_tmux list-sessions -F '#{session_name} #{session_attached}' 2>/dev/null | awk -v n="$GIA" '$1 == n {print $2}')" != 1 ]; then
-      "$CM_SCRIPTS/cm-terminal.sh" open "$GIA" && cm_msg launch.already_open_window "name=$GIA" || cm_msg launch.already_open "name=$GIA"
+       && [ "$(cm_attached "$GIA")" = 0 ]; then
+      if ! "$CM_SCRIPTS/cm-terminal.sh" open "$GIA"; then cm_msg launch.already_open "name=$GIA"
+      elif sleep 2; [ "$(cm_attached "$GIA")" = 0 ] && "$CM_SCRIPTS/cm-terminal.sh" pending "$GIA"; then
+        cm_msg launch.already_open "name=$GIA"; echo "  $(cm_msg launch.window_waiting "name=$GIA")"
+      else cm_msg launch.already_open_window "name=$GIA"; fi
     else
       cm_msg launch.already_open "name=$GIA"
     fi
@@ -484,7 +487,7 @@ fi
 if e_dialogo <<<"$SCHERMO"; then cm_msg launch.stuck_dialog "name=$NOME" >&2; exit 6; fi
 
 # --- finestra sul desktop, verificata ATTACCATA (T8) ----------------------------------
-FINESTRA_APERTA=""
+FINESTRA_APERTA=""; FINESTRA_ATTESA=""
 # una launch da una sessione nata sotto il server tmux senza display (14/09/2026): cm_recover_display (cm-lib.sh);
 # con --window esplicito anche da un daemon fuori da tmux (reopen dal polso, 15/09)
 if [ "$FINESTRA" = true ]; then cm_recover_display "${FINESTRA_CHIESTA:-}" || true; fi
@@ -496,14 +499,18 @@ else
   FINESTRA_IMPOSSIBILE=no
 fi
 if [ "$FINESTRA" = true ] && [ "$FINESTRA_IMPOSSIBILE" = no ]; then
-  attaccata() { [ "$(cm_tmux list-sessions -F '#{session_name} #{session_attached}' 2>/dev/null | awk -v n="$NOME" '$1 == n {print $2}')" = 1 ]; }
+  attaccata() { [ "$(cm_attached "$NOME")" -gt 0 ]; }
   MODE=""; [ "$CM_TERMINAL_EPHEMERAL" = true ] && MODE=ephemeral
   # "Finestra aperta" vuol dire ATTACCATA: una scheda che nasce ma non si attacca
   # (visto tre volte il 2026-09-02) lascia la sessione orfana e, con
   # destroy-unattached, la uccide alla prima chiusura. Si verifica, e si riprova una volta.
   "$CM_SCRIPTS/cm-terminal.sh" open "$NOME" $MODE
-  for _ in $(seq 1 "$CM_TERMINAL_ATTACH_WAIT_S"); do sleep 1; attaccata && { FINESTRA_APERTA=si; break; }; done
-  if [ -z "$FINESTRA_APERTA" ] && [ "$("$CM_SCRIPTS/cm-terminal.sh" detect)" != none ]; then
+  for i in $(seq 1 "$CM_TERMINAL_ATTACH_WAIT_S"); do
+    sleep 1; attaccata && { FINESTRA_APERTA=si; break; }
+    # 22/12/2026: la scheda di Yakuake c'e' e parte quando la si guarda: niente attesa piena, niente secondo tentativo
+    [ "$i" -ge 5 ] && "$CM_SCRIPTS/cm-terminal.sh" pending "$NOME" && { FINESTRA_ATTESA=si; break; }
+  done
+  if [ -z "$FINESTRA_APERTA" ] && [ -z "$FINESTRA_ATTESA" ] && [ "$("$CM_SCRIPTS/cm-terminal.sh" detect)" != none ]; then
     "$CM_SCRIPTS/cm-terminal.sh" open "$NOME" $MODE
     for _ in $(seq 1 "$CM_TERMINAL_ATTACH_RETRY_WAIT_S"); do sleep 1; attaccata && { FINESTRA_APERTA=si; break; }; done
   fi
@@ -535,6 +542,7 @@ echo "  account:   $LABEL${DEDUZIONE:+ ($(cm_msg launch.deduced))}"
 echo "  cartella:  $CARTELLA"
 if [ "$FINESTRA" = true ]; then
   if [ -n "$FINESTRA_APERTA" ]; then echo "  locale:    $(cm_msg launch.window_attached "name=$NOME")"
+  elif [ -n "$FINESTRA_ATTESA" ]; then echo "  locale:    $(cm_msg launch.window_waiting "name=$NOME")"
   elif [ "$("$CM_SCRIPTS/cm-terminal.sh" detect)" = none ] || [ -z "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then echo "  locale:    $(cm_msg launch.window_skipped "name=$NOME")"
   else echo "  locale:    $(cm_msg launch.window_failed "name=$NOME")"; fi
 else

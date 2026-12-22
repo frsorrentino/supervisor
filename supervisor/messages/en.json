@@ -289,6 +289,7 @@
   "launch.started": "session started",
   "launch.not_registered": "session started but not registered by Claude Code after {s} s: supervisor cannot see it (sessions, talk, app). The tmux session «{name}» stays; see supervisor doctor",
   "launch.window_attached": "window open and attached · tmux attach -t ={name}",
+  "launch.window_waiting": "tab ready in Yakuake: it attaches when you open it · tmux attach -t ={name}",
   "launch.window_failed": "WINDOW NOT OPENED (two attempts): open it by hand with  tmux attach -t ={name}",
   "launch.window_skipped": "no window (backend none or no display) · tmux attach -t ={name}",
   "launch.window_none": "no window (--no-window) · tmux attach -t ={name}",

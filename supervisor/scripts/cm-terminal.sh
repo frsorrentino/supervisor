@@ -3,6 +3,7 @@
 #
 #   cm-terminal.sh open <nome> [ephemeral]   apre la finestra (backend da config, `auto` = rilevato)
 #   cm-terminal.sh detect                    stampa il backend che userebbe
+#   cm-terminal.sh pending <nome>            exit 0 se una scheda di Yakuake per <nome> c'e' gia' e aspetta di essere vista
 #
 # Backend: chromeos (garcon, Terminale di ChromeOS) · gnome (gnome-terminal) ·
 # kitty · konsole (KDE: una scheda della finestra aperta) · yakuake (KDE: una scheda nuova, via D-Bus) ·
@@ -54,18 +55,41 @@ run_detached() {  # esegue staccato dal terminale corrente, oppure stampa (dry r
 # Non invadente: la scheda attiva torna quella di prima (raiseSession) e Yakuake chiuso resta chiuso (niente
 # toggleWindowState). Yakuake spento si avvia e si aspetta il suo nome su D-Bus; appena avviato si usa la sua prima
 # scheda, invece di lasciarne una vuota. Mai Konsole al suo posto: senza Yakuake o senza risposta, errore e uscita 3.
-yakuake_open() {
-  local nome="$1" mode="${2:-}" q sid tid prev cmd avviato=no i titolo="$1"
-  cmd=" exec $(printf '%q ' "$DISPATCH" attach "$nome" ${mode:+"$mode"})"
-  cmd="${cmd% }"
-  if [ "${CM_TERMINAL_DRY_RUN:-}" = 1 ]; then printf 'yakuake tab %s:%s\n' "$nome" "$cmd"; return 0; fi
-  q="$(command -v qdbus6 || command -v qdbus)" || { cm_msg terminal.backend_missing "backend=yakuake" "bin=qdbus6" >&2; return 3; }
+# 22/12/2026 (supervisor-schede-doppie-22-12): da quando Yakuake si accende alla prima volta che la sua finestra si apre, una
+# scheda nuova non ha shell: il comando aspetta e parte quando la scheda si vede (riprodotto con Yakuake 26.08 in un KWin
+# virtuale; con la finestra gia' vista una volta la shell parte subito). launch non vedeva l'aggancio e ne creava una
+# seconda: nove schede per quattro sessioni, tutte partite insieme ore dopo. Ogni scheda creata si annota (processo di
+# Yakuake e id della scheda): finche' c'e', per quella sessione non se ne crea un'altra.
+yakuake_setup() {   # il client D-Bus in YQ e il bus di sessione; 1 = niente qdbus
+  YQ="$(command -v qdbus6 || command -v qdbus)" || return 1
   # il relay e cron non hanno l'indirizzo del bus di sessione: quello di systemd, se c'e'
   if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     local bus="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
     [ -S "$bus" ] && export DBUS_SESSION_BUS_ADDRESS="unix:path=$bus"
   fi
-  yq() { timeout 10 "$q" org.kde.yakuake "$@" 2>/dev/null; }
+  return 0
+}
+yq() { timeout 10 "$YQ" org.kde.yakuake "$@" 2>/dev/null; }
+yakuake_pid() { timeout 10 "$YQ" org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus.GetConnectionUnixProcessID org.kde.yakuake 2>/dev/null; }
+yakuake_note() { printf '%s/yakuake-tabs/%s' "$CM_STATE_DIR" "$(printf '%s' "$1" | tr '/' '_')"; }
+yakuake_pending() {
+  local f pid sid
+  f="$(yakuake_note "$1")"; [ -f "$f" ] || return 1
+  yakuake_setup || return 1
+  read -r pid sid < "$f" || return 1
+  [ -n "$pid" ] && [ -n "$sid" ] && [ "$(yakuake_pid)" = "$pid" ] || return 1
+  case ",$(yq /yakuake/sessions sessionIdList)," in *",$sid,"*) return 0 ;; *) return 1 ;; esac
+}
+
+yakuake_open() {
+  local nome="$1" mode="${2:-}" sid tid prev cmd avviato=no i titolo="$1" pid nota
+  cmd=" exec $(printf '%q ' "$DISPATCH" attach "$nome" ${mode:+"$mode"})"
+  cmd="${cmd% }"
+  if [ "${CM_TERMINAL_DRY_RUN:-}" = 1 ]; then printf 'yakuake tab %s:%s\n' "$nome" "$cmd"; return 0; fi
+  yakuake_setup || { cm_msg terminal.backend_missing "backend=yakuake" "bin=qdbus6" >&2; return 3; }
+  # mai una seconda scheda: la sessione e' gia' attaccata da qualche parte, o la sua scheda aspetta di essere vista
+  [ "$(cm_attached "$nome")" -gt 0 ] && return 0
+  yakuake_pending "$nome" && return 0
   if ! prev="$(yq /yakuake/sessions activeSessionId)" || ! [[ "$prev" =~ ^-?[0-9]+$ ]]; then
     command -v yakuake >/dev/null 2>&1 || { cm_msg terminal.backend_missing "backend=yakuake" "bin=yakuake" >&2; return 3; }
     run_detached yakuake
@@ -91,6 +115,9 @@ yakuake_open() {
   if [ "${CM_TABS_TITLE:-true}" = true ]; then titolo="$("$CM_SCRIPTS/cm-color.sh" "$nome" 2>/dev/null)" || titolo="$nome"; fi
   yq /yakuake/tabs setTabTitle "$sid" "${titolo:-$nome}" >/dev/null
   yq /yakuake/sessions runCommandInTerminal "$tid" "$cmd" >/dev/null || { cm_msg terminal.yakuake_no_dbus "s=10" >&2; return 3; }
+  nota="$(yakuake_note "$nome")"; pid="$(yakuake_pid)"
+  [ -n "$pid" ] && mkdir -p "${nota%/*}" && printf '%s %s\n' "$pid" "$sid" > "$nota"
+  return 0
 }
 
 cm_terminal_open() {
@@ -178,5 +205,6 @@ PY
 case "${1:-}" in
   open)   shift; cm_terminal_open "$@" ;;
   detect) cm_terminal_detect; echo ;;
-  *) echo "uso: cm-terminal.sh open <nome> [ephemeral] | detect" >&2; exit 2 ;;
+  pending) shift; [ "$(cm_terminal_detect)" = yakuake ] && yakuake_pending "${1:-}" ;;
+  *) echo "uso: cm-terminal.sh open <nome> [ephemeral] | detect | pending <nome>" >&2; exit 2 ;;
 esac

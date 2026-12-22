@@ -289,6 +289,7 @@
   "launch.started": "sessione avviata",
   "launch.not_registered": "sessione partita ma non registrata da Claude Code dopo {s} s: supervisor non la vede (sessions, talk, app). La sessione tmux «{name}» resta; guarda supervisor doctor",
   "launch.window_attached": "finestra aperta e attaccata · tmux attach -t ={name}",
+  "launch.window_waiting": "scheda pronta in Yakuake: si attacca quando la apri · tmux attach -t ={name}",
   "launch.window_failed": "FINESTRA NON APERTA (due tentativi): aprirla a mano con  tmux attach -t ={name}",
   "launch.window_skipped": "nessuna finestra (backend none o senza display) · tmux attach -t ={name}",
   "launch.window_none": "senza finestra (--no-window) · tmux attach -t ={name}",
