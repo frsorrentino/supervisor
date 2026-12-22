@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.265 — 2026-12-22: a default model and effort per folder — `folder_profiles` (supervisor-modelli-default-22-12).**
+  - `folder_profiles` is a list of `{path, profile}`: a session launched without `--profile` takes the profile of its folder, the longest path wins, so one entry on the root covers every session and a nearer one makes the exception. It holds on restart, on resume, from the phone and with `--host`; `--profile`, `--model` and `--effort` still win. The master keeps `workspace.root_profile`; guests' sessions take none. A name that is no profile is said on stderr and the session starts without it.
+  - `claude` typed in a terminal goes through the shell wrapper, which knew no profile, not even the master's: it now adds the model and effort of the folder (or of `root_profile` in the root), unless typed by hand.
+  - Why it is needed: Claude Code ignores a top-level `effortLevel` in the user settings for Opus 5.5, Sonnet 5.5, Fable 5.2 and newer, so sessions meant for `xhigh` were running at `medium`, the model's default.
+  - Test: `tests/lancio-ambiente-verify.py` LA8, `tests/shell-verify.py` W9.
 - **0.8.264 — 2026-12-22: Opus 5.6 and Sonnet 5.6 among the models a session can switch to (supervisor-opus-5-6-22-12).**
   - `tune.models` offers Opus 5.6 (`claude-opus-5-6`) and Sonnet 5.6 (`claude-sonnet-5-6`), in the app and with `supervisor model`, with the labels read live from `/model` on Claude Code 2.1.355; the switches to both were confirmed there, for that session only. They need Claude Code 2.1.354 or later: on an older one the picker has no such entries and the switch is refused with the list of what it has.
   - Their ids never carry `[1m]`: the window is 1M by default, and 200k with `CLAUDE_CODE_DISABLE_1M_CONTEXT`. So they join `relay.window_unmarked`: without the status line's saved window, under 200k tokens the context is null instead of a wrong percentage.

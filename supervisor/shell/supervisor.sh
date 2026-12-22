@@ -106,6 +106,15 @@ _cm_wrap() {
   # parole, che una sostituzione di comando non quotata spezza in tutte e due le shell
   local _cm_w
   if [ -n "${CM_SESSION_CLAUDE_ARGS:-}" ]; then for _cm_w in $(printf '%s' "$CM_SESSION_CLAUDE_ARGS"); do args+=("$_cm_w"); done; fi
+  # 22/12/2026 (supervisor-modelli-default-22-12): modello e sforzo della cartella (folder_profiles, root_profile nella radice)
+  # come in cm-launch.sh; quello scritto a mano vince. Le sessioni degli ospiti restano fuori
+  local _cm_k=""
+  if [ "$(_cm_get "$acc" RESTRICTED)" != true ]; then
+    for _cm_w in $(python3 "$_cm_root/scripts/cm-config.py" --launch-defaults "$PWD" 2>/dev/null); do
+      case "$_cm_w" in --model|--effort) _cm_k="$_cm_w"; continue ;; esac
+      case " $* " in *" $_cm_k "*|*" $_cm_k="*) ;; *) args+=("$_cm_k" "$_cm_w") ;; esac
+    done
+  fi
   # 17/11/2026 (supervisor-rc-per-account-17-11): accounts.<account>.remote_control prevale su session.remote_control,
   # come in cm-launch.sh. Prima qui valeva solo il secondo, e claude-pixel accendeva RC sull'account condiviso
   local _cm_rc; _cm_rc="$(_cm_get "$acc" REMOTE_CONTROL)"

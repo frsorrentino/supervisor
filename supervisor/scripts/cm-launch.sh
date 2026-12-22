@@ -250,6 +250,17 @@ if [ -z "$PROFILO" ] && [ "$RADICE" = si ] && [ -n "${CM_WORKSPACE_ROOT_PROFILE:
     *) cm_msg launch.root_profile_unknown "profile=$CM_WORKSPACE_ROOT_PROFILE" "known=${CM_PROFILES_KEYS:-}" >&2 ;;
   esac
 fi
+# 22/12/2026 (supervisor-modelli-default-22-12): le altre sessioni senza --profile prendono il profilo della loro cartella
+# (folder_profiles, prefisso piu' lungo), anche al riavvio e su un altro host. Non quelle degli ospiti (account restricted)
+if [ -z "$PROFILO" ] && [ "$RADICE" != si ] && [ "$(cm_get "$ACCOUNT" RESTRICTED)" != true ]; then
+  PC="$(python3 "$CM_SCRIPTS/cm-config.py" --profile-for "$CARTELLA" 2>/dev/null || true)"
+  if [ -n "$PC" ]; then
+    case " ${CM_PROFILES_KEYS:-} " in
+      *" $PC "*) PROFILO="$PC"; PROFILO_RADICE=si ;;   # dedotto, come root_profile: se e' inutilizzabile si dice e si lancia senza
+      *) cm_msg launch.folder_profile_unknown "profile=$PC" "known=${CM_PROFILES_KEYS:-}" >&2 ;;
+    esac
+  fi
+fi
 PROF_ARGS=(); PROF_ENV=()
 if [ -n "$PROFILO" ]; then
   case " ${CM_PROFILES_KEYS:-} " in *" $PROFILO "*) ;; *) cm_msg launch.unknown_profile "profile=$PROFILO" "known=${CM_PROFILES_KEYS:-}" >&2; exit 2 ;; esac

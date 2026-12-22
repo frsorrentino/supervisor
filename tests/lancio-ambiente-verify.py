@@ -17,6 +17,8 @@ LA3 --bg dalla shell della master: claude parte senza le variabili figlie
 LA4 la master rilanciata come la rilancia `supervisor restart` (--continue --force --prompt, senza --profile) prende
     workspace.root_profile: --effort max e CLAUDE_CODE_EFFORT_LEVEL=max dal profilo, il resto dell'ambiente pulito
 LA5 una sessione che non e' la radice non prende root_profile: niente --effort, niente CLAUDE_CODE_EFFORT_LEVEL
+LA8 folder_profiles: la cartella piu' vicina decide modello e sforzo, anche al riavvio; --model e --effort vincono; la
+    master resta su root_profile; un profilo che non c'e' si dice e la sessione parte senza
 LA6 root_profile che non e' un profilo in config: la master parte lo stesso, senza profilo, e lo si dice
 LA7 ogni riga che avvia claude o codex in cm-launch.sh e lo sportello di cm-cloud.sh usano CM_ENV_UNSET; CHILD_ENV di
     cm-adapters.py e' la stessa lista di CM_CHILD_ENV; la lista copre le 15 variabili figlie viste sul Chromebook e non
@@ -53,7 +55,7 @@ for d in (".claude/sessions", ".claude-pixel/sessions", "ws/personali/alfa", "ws
 cfg = tmp / "config.json"
 
 
-def write_cfg(root_profile):
+def write_cfg(root_profile, folder_profiles=()):
     cfg.write_text(json.dumps({
         "language": "it", "state_dir": str(tmp / "state"),
         "workspace": {"root": str(home / "ws"), "root_session_name": "master", "root_profile": root_profile},
@@ -62,7 +64,9 @@ def write_cfg(root_profile):
         "default_account": "personale",
         "folder_map": [{"path": str(home / "ws" / "pro"), "account": "professionale"},
                        {"path": str(home / "ws" / "personali"), "account": "personale"}],
-        "profiles": {"max": {"effort": "max", "env": {"CLAUDE_CODE_EFFORT_LEVEL": "max"}}},
+        "folder_profiles": [{"path": str(home / p), "profile": n} for p, n in folder_profiles],
+        "profiles": {"max": {"effort": "max", "env": {"CLAUDE_CODE_EFFORT_LEVEL": "max"}},
+                     "base": {"model": "claude-opus-5-6", "effort": "high"}, "legale": {"model": "claude-fable-5-2", "effort": "xhigh"}},
         "session": {"dialog_patterns": [], "claude_args": [], "startup_timeout_s": 25, "death_check_s": 1},
         "terminal": {"backend": "fake"}, "registry": {"file": str(tmp / "registry.json")},
         "tabs": {"color_registry": str(tmp / "colors")}, "sessions": {"max_sessions": 50}}))
@@ -159,6 +163,26 @@ with T.PrivateTmux() as tm:
     T.check("LA6 root_profile that is not a configured profile: the master starts anyway, without a profile, and says so",
             r.returncode == 0 and bool(logline("master")) and "--effort" not in logline("master") and "root_profile" in r.stderr and "nessuno" in r.stderr,
             f"rc {r.returncode} {r.stderr[-400:]} | {logline('master')[:400]}")
+
+    def again(name, folder, *extra):
+        tm("kill-session", "-t", "=" + name)
+        T.wait_until(lambda: tm("has-session", "-t", "=" + name).returncode != 0, 10)
+        LOG.write_text("")
+        res = launch(folder, "--force", *extra)
+        T.wait_until(lambda: bool(logline(name)), 15)
+        return res, logline(name)
+
+    write_cfg("max", [("ws", "base"), ("ws/personali/beta", "legale"), ("ws/pro", "manca")])
+    _, la = again("alfa", alfa, "--continue")
+    _, lb = again("beta", beta)
+    _, lo = again("beta", beta, "--model", "claude-sonnet-5-6", "--effort", "low")
+    _, lm = again("master", root)
+    rd, ld = again("pix-delta", delta)
+    T.check("LA8 folder_profiles: the root's entry for alfa (on --continue too), the nearer one for beta; --model and --effort win; the master keeps root_profile",
+            "--model claude-opus-5-6 --effort high" in la and "--model claude-fable-5-2 --effort xhigh" in lb
+            and "--model claude-sonnet-5-6 --effort low" in lo and "fable" not in lo and "--effort max" in lm and "opus" not in lm, "\n".join((la, lb, lo, lm)))
+    T.check("LA8 a folder_profiles entry whose profile is not configured: said on stderr, the session starts without one",
+            rd.returncode == 0 and bool(ld) and "--effort" not in ld and "folder_profiles" in rd.stderr and "manca" in rd.stderr, f"{rd.returncode} {rd.stderr[-300:]} | {ld}")
 
 lib = (T.SCRIPTS / "cm-lib.sh").read_text(encoding="utf-8")
 m = re.search(r'^CM_CHILD_ENV="([^"]*)"', lib, re.M)

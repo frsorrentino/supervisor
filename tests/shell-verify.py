@@ -9,6 +9,8 @@ W5  avviso quando la cartella dice un altro account (T49), ma procede
 W6  guardia degli shell snapshot (T22): wrapper senza _cm_wrap → command claude
 W7  segnaposto (T21): file recente + sessione esistente → exec attach; file vecchio → rimosso; sessione inesistente → ignorato
 W8  innesco ripristino (T20): uptime basso + nessun server tmux + registro pieno → CM_RESTORE_CMD eseguito; uptime alto → no; con tmux vivo → no
+W9  (22/12) modello e sforzo del profilo della cartella (folder_profiles) o della radice (root_profile) per `claude` scritto a
+    mano; quello scritto a mano vince; una cartella senza voce parte senza
 W8b una sola domanda per accensione (boot_id): la seconda shell tace, un'accensione nuova richiede
 """
 import json
@@ -30,7 +32,9 @@ os.symlink(FAKE, home / "bin" / "claude")
 cfg = tmp / "config.json"
 cfg.write_text(json.dumps({
     "language": "it", "state_dir": str(tmp / "state"),
-    "workspace": {"root": str(home / "ws"), "root_session_name": "master"},
+    "workspace": {"root": str(home / "ws"), "root_session_name": "master", "root_profile": "capo"},
+    "folder_profiles": [{"path": str(home / "ws" / "personali"), "profile": "base"}],
+    "profiles": {"capo": {"model": "claude-opus-5-6", "effort": "max"}, "base": {"model": "claude-opus-5-6", "effort": "high"}},
     "accounts": {"personale": {"config_dir": str(home / ".claude")},
                  "professionale": {"config_dir": str(home / ".claude-pixel"), "tmux_prefix": "pix-", "shell_command": "claude-pro"}},
     "default_account": "personale",
@@ -95,6 +99,22 @@ with T.PrivateTmux() as tm:
     pane_env = T.proc_env(tm("list-panes", "-t", "pix-beta", "-F", "#{pane_pid}").stdout.strip() or 0)
     T.check("W4 second account: prefix and CLAUDE_CONFIG_DIR", tm("has-session", "-t", "=pix-beta").returncode == 0 and f"CLAUDE_CONFIG_DIR={home}/.claude-pixel" in pane_env, pane_env[:300] + tm("list-sessions").stdout)
     tm("kill-session", "-t", "=runner2")
+    # W9: senza tty l'attach fallisce, ma la sessione tmux e' gia' nata con i suoi argomenti
+    def typed(name, folder, cmd):
+        tm("kill-session", "-t", "=" + name)
+        n0 = len(argslog.read_text().splitlines())
+        bash(f"cd '{folder}'; {cmd} </dev/null")
+        T.wait_until(lambda: len(argslog.read_text().splitlines()) > n0, 10)
+        new = argslog.read_text().splitlines()[n0:]
+        tm("kill-session", "-t", "=" + name)
+        return new[-1] if new else ""
+
+    w_a, w_m = typed("alfa", home / "ws/personali/alfa", "claude"), typed("master", home / "ws", "claude")
+    w_o, w_b = typed("alfa", home / "ws/personali/alfa", "claude --effort low"), typed("pix-beta", home / "ws/pro/beta", "claude-pro")
+    T.check("W9 `claude` typed in a terminal takes the folder's model and effort, the root those of root_profile",
+            "--model claude-opus-5-6 --effort high" in w_a and "--model claude-opus-5-6 --effort max" in w_m, w_a + "\n" + w_m)
+    T.check("W9 an effort typed by hand wins (the model stays the folder's); a folder with no entry starts without",
+            "--effort low" in w_o and "high" not in w_o and "--model claude-opus-5-6" in w_o and bool(w_b) and "--effort" not in w_b and "--model" not in w_b, w_o + "\n" + w_b)
     # W5: avviso di account — senza tty l'attach fallisce, ma l'avviso e' gia' su stderr
     r = bash("cd '%s'; claude </dev/null 2>&1 | head -3" % (home / "ws" / "pro" / "beta"))
     T.check("W5 warning when the folder says another account", "professionale" in r.stdout and ("nota" in r.stdout.lower() or "note" in r.stdout.lower()), r.stdout + r.stderr)

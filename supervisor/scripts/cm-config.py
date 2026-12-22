@@ -11,6 +11,8 @@ Sottocomandi:
   --messages           export MSG_* del catalogo nella lingua configurata
   --msg KEY k=v ...    un messaggio formattato (per gli script bash)
   --account-for DIR    l'account dedotto da folder_map per DIR (vuoto se nessuno)
+  --profile-for DIR    il profilo dedotto da folder_profiles per DIR (vuoto se nessuno)
+  --launch-defaults DIR   «--model M --effort E» di quel profilo (root_profile nella radice), per il wrapper della shell
   --get KEY            un valore (chiave puntata); ~ espansa; liste/dict in JSON
   --dump-defaults      i default in JSON (genera config.example.json)
   --path               percorso del file di configurazione
@@ -80,6 +82,9 @@ DEFAULTS = {
     "default_account": "default",
     "accounts_warn_on_mismatch": True,
     "folder_map": [],
+    # 22/12/2026 (supervisor-modelli-default-22-12): il profilo (modello, sforzo…) di ogni sessione secondo la cartella,
+    # {path, profile}, vince il prefisso piu' lungo: una voce sulla radice vale per tutte. La master prende root_profile
+    "folder_profiles": [],
     "session": {
         "claude_args": [],
         "remote_control": True,
@@ -921,22 +926,28 @@ def expand_all(v):
     return expand(v)
 
 
-def account_for(cfg, path):
-    """(account, dedotto) per una cartella: il prefisso piu' lungo di folder_map, altrimenti (default_account, False).
-    Unica copia della regola (piano multi-PC 4.1): prima stava in cm-launch.sh, cm-cloud.sh, cm-night.py e cm-relay.py,
-    con confronti diversi (testo nudo, realpath). Vale il confronto piu' largo: testo espanso o percorso reale."""
+def longest_entry(entries, path, key):
+    """Il valore `key` della voce {path, …} col prefisso piu' lungo che copre `path`, "" se nessuna."""
     raw = os.path.normpath(expand(str(path)))
     real = os.path.realpath(raw)
     best, best_len = "", -1
-    for e in cfg.get("folder_map") or []:
+    for e in entries or []:
         p = (e.get("path") or "").rstrip("/")
         if not p:
             continue
         p = os.path.normpath(expand(p))
         for mine, theirs in ((raw, p), (real, os.path.realpath(p))):
             if (mine == theirs or mine.startswith(theirs.rstrip("/") + "/")) and len(p) > best_len:
-                best, best_len = e.get("account") or "", len(p)
+                best, best_len = e.get(key) or "", len(p)
                 break
+    return best
+
+
+def account_for(cfg, path):
+    """(account, dedotto) per una cartella: il prefisso piu' lungo di folder_map, altrimenti (default_account, False).
+    Unica copia della regola (piano multi-PC 4.1): prima stava in cm-launch.sh, cm-cloud.sh, cm-night.py e cm-relay.py,
+    con confronti diversi (testo nudo, realpath). Vale il confronto piu' largo: testo espanso o percorso reale."""
+    best = longest_entry(cfg.get("folder_map"), path, "account")
     if best:
         return best, True
     return cfg.get("default_account") or "", False
@@ -2076,6 +2087,19 @@ def main(argv):
         # l'account DEDOTTO dalla cartella, vuoto se nessuna voce di folder_map la copre (chi chiama sceglie il default)
         acc, deduced = account_for(cfg, argv[1] if len(argv) > 1 else os.getcwd())
         print(acc if deduced else "")
+        return 0
+    if a == "--profile-for":
+        print(longest_entry(cfg.get("folder_profiles"), argv[1] if len(argv) > 1 else os.getcwd(), "profile"))
+        return 0
+    if a == "--launch-defaults":
+        d = argv[1] if len(argv) > 1 else os.getcwd()
+        ws = cfg.get("workspace") or {}
+        if os.path.realpath(d) == os.path.realpath(expand(ws.get("root") or "~")):
+            name = ws.get("root_profile") or ""
+        else:
+            name = longest_entry(cfg.get("folder_profiles"), d, "profile")
+        prof = (cfg.get("profiles") or {}).get(name) or {}
+        print(" ".join(f"--{k} {prof[k]}" for k in ("model", "effort") if prof.get(k)))
         return 0
     if a == "--get":
         try:

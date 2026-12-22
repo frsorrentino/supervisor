@@ -29,6 +29,7 @@
   "default_account": "default",
   "accounts_warn_on_mismatch": true,
   "folder_map": [],
+  "folder_profiles": [],
   "session": {
     "claude_args": [],
     "remote_control": true,
