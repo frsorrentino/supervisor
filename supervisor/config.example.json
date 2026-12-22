@@ -353,7 +353,9 @@
     "window_unmarked": [
       "claude-fable-5-1",
       "claude-fable-5-2",
-      "claude-sonnet-5-5"
+      "claude-sonnet-5-5",
+      "claude-opus-5-6",
+      "claude-sonnet-5-6"
     ],
     "window_1m": [
       "claude-haiku-5-5"
@@ -404,6 +406,13 @@
         ]
       },
       {
+        "id": "claude-opus-5-6",
+        "label": "Opus 5.6",
+        "pick": [
+          "Opus 5.6"
+        ]
+      },
+      {
         "id": "claude-fable-5-2",
         "label": "Fable 5.2",
         "pick": [
@@ -415,6 +424,13 @@
         "label": "Fable 5.1",
         "pick": [
           "Fable 5.1"
+        ]
+      },
+      {
+        "id": "claude-sonnet-5-6",
+        "label": "Sonnet 5.6",
+        "pick": [
+          "Sonnet 5.6"
         ]
       },
       {

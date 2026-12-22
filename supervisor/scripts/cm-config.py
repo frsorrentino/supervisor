@@ -247,9 +247,10 @@ DEFAULTS = {
               # contesto di una sessione (1.13.1): dove una statusline salva la finestra dichiarata da Claude Code, e i
               # modelli il cui id non dice se la finestra e' da 1M o standard (sotto i 200k token il contesto resta null;
               # 27/10/2026, Claude Code 2.1.311: anche Sonnet 5.5, l'id non porta mai [1m]; 12/11/2026, Claude Code 2.1.321:
-              # Fable 5.2, che nel catalogo del binario 2.1.323 ha la stessa voce di Fable 5.1, native_1m senza suffisso)
+              # Fable 5.2, che nel catalogo del binario 2.1.323 ha la stessa voce di Fable 5.1, native_1m senza suffisso;
+              # 22/12/2026, Claude Code 2.1.355: Opus 5.6 e Sonnet 5.6, 1M senza [1m], ma 200k con CLAUDE_CODE_DISABLE_1M_CONTEXT)
               "window_hint_dir": "~/.claude/fable-director/sessions",
-              "window_unmarked": ["claude-fable-5-1", "claude-fable-5-2", "claude-sonnet-5-5"],
+              "window_unmarked": ["claude-fable-5-1", "claude-fable-5-2", "claude-sonnet-5-5", "claude-opus-5-6", "claude-sonnet-5-6"],
               # modelli da 1M che non portano [1m] nell'id (16/10/2026: Haiku 5.5, 1M di contesto)
               "window_1m": ["claude-haiku-5-5"],
               # 1.15 (24/09/2026): i dati dell'app Firebase nel QR di `relay pair` — o qui, o letti da un
@@ -280,12 +281,18 @@ DEFAULTS = {
              # `pick`: le etichette nel selettore di /model, una lista perche' cambiano con Claude Code (le seconde fino
              # alla 2.1.280, le prime dalla 2.1.283, dove la voce «(1M context)» non c'e' piu')
              "models": [{"id": "claude-opus-5-5[1m]", "label": "Opus 5.5", "pick": ["Opus 5.5", "Opus (1M context)"]},
+                        # 22/12/2026: Opus 5.6 (Claude Code dalla 2.1.354), l'id come lo scrivono le trascrizioni, senza
+                        # [1m]. Dopo Opus 5.5: il primo Opus della lista e' quello proposto al limite di un altro modello,
+                        # e un host con Claude Code piu' vecchio (win, 2.1.337) non ha ancora la voce «Opus 5.6»
+                        {"id": "claude-opus-5-6", "label": "Opus 5.6", "pick": ["Opus 5.6"]},
                         # 13/11/2026, Claude Code 2.1.321: Fable 5.2 e' il Fable predefinito. Nel binario 2.1.323 la voce
                         # «Fable» del selettore e' l'alias del Fable predefinito (claude-fable-5-2) e le voci del catalogo
                         # sono «Fable 5.2» (main) e «Fable 5.1» (overflow). Nessuna delle due tiene «Fable»: quella voce
                         # cambia modello a ogni nuovo Fable senza errore
                         {"id": "claude-fable-5-2", "label": "Fable 5.2", "pick": ["Fable 5.2"]},
                         {"id": "claude-fable-5-1", "label": "Fable 5.1", "pick": ["Fable 5.1"]},
+                        # 22/12/2026: Sonnet 5.6, dalla 2.1.354 come Opus 5.6
+                        {"id": "claude-sonnet-5-6", "label": "Sonnet 5.6", "pick": ["Sonnet 5.6"]},
                         {"id": "claude-sonnet-5-5", "label": "Sonnet 5.5", "pick": ["Sonnet 5.5", "Sonnet"]},
                         {"id": "claude-haiku-5-5", "label": "Haiku 5.5", "pick": ["Haiku 5.5", "Haiku"]}]},
     # casella persistente (23/09/2026, docs/plans/2026-09-23-approvazioni-casella-registro-design.md): scadenza dei

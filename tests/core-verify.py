@@ -254,6 +254,27 @@ T.check("CO18 Fable 5.2 with the statusline hint (1M, same model) → 15 %", rt[
 rt = fable52_window(300_000, sid="S-18b")
 T.check("CO18 Fable 5.2 past 200k tokens and no hint → 1M by force (300k → 30 %)", rt["context"] == 30, str(rt))
 core._CFG["relay"] = {"dir": str(proj / "relay")}
+# CO20 (22/12/2026, Claude Code 2.1.355): Opus 5.6, id senza [1m]; nel selettore ha la voce «Opus 5.6» accanto a «Opus 5.5»
+_m20 = core.cm.DEFAULTS["tune"]["models"]
+T.check("CO20 tune.models: claude-opus-5-6 with label and pick «Opus 5.6»; Opus 5.5 stays the first Opus (offered at another model's limit)",
+        {"id": "claude-opus-5-6", "label": "Opus 5.6", "pick": ["Opus 5.6"]} in _m20
+        and [m["id"] for m in _m20 if m["id"].startswith("claude-opus")][0] == "claude-opus-5-5[1m]", str(_m20))
+T.check("CO21 claude-sonnet-5-6 in tune.models with label and pick «Sonnet 5.6», and in relay.window_unmarked (1M or 200k, the id does not say)",
+        {"id": "claude-sonnet-5-6", "label": "Sonnet 5.6", "pick": ["Sonnet 5.6"]} in _m20
+        and "claude-sonnet-5-6" in core.cm.DEFAULTS["relay"]["window_unmarked"], str(_m20))
+hints20 = proj / "hints20"
+hints20.mkdir()
+with open(tdir / "S-20.jsonl", "w") as f:
+    f.write(json.dumps({"type": "attachment", "attachment": {"type": "model", "identity": {"modelId": "claude-opus-5-6", "marketingName": "Opus 5.6"}}}) + "\n")
+    f.write(json.dumps({"type": "assistant", "effort": "medium", "message": {"model": "claude-opus-5-6", "usage": {
+        "input_tokens": 0, "cache_read_input_tokens": 150_000, "cache_creation_input_tokens": 0}}}) + "\n")
+core._CFG["relay"] = {"dir": str(proj / "relay"), "window_unmarked": core.cm.DEFAULTS["relay"]["window_unmarked"], "window_hint_dir": str(hints20)}
+_r20 = {"session_id": "S-20", "cwd": str(cwd), "account": "personal"}
+rt = core.session_runtime(_r20)
+T.check("CO20 Opus 5.6 at 150k tokens and no hint → context null, not 75 % of 200k", rt["context"] is None and rt["model"] == {"id": "claude-opus-5-6", "label": "Opus 5.6"}, str(rt))
+(hints20 / "S-20.json").write_text(json.dumps({"session_id": "S-20", "model": "claude-opus-5-6", "ctx_size": 1000000}))
+rt = core.session_runtime(_r20)
+T.check("CO20 with the statusline hint (1M) → 15 %", rt["context"] == 15, str(rt))
 # CO12 (22/09/2026, Opus 5.5): il ripiego dopo un messaggio segnalato. Le righe come le scrive Claude Code 2.1.280
 # (schema letto nel binario; nessun messaggio segnalato provocato per vederle)
 row9 = {"session_id": "S-9", "cwd": str(cwd), "account": "personal"}
