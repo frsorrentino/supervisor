@@ -80,16 +80,16 @@ fake.mkdir()
 args="$*"
 case "$args" in
   *"-axo pid=,ppid=,comm="*) printf '  1     0 /sbin/launchd\n 4242  1 /usr/local/bin/claude\n 4343 4242 /bin/zsh\n'; exit 0 ;;
-  *"-axww -o pid=,ppid=,etime=,%cpu=,rss=,stat=,command="*)
-    printf ' 4242     1    01:02:03  12,5  204800 S    /usr/local/bin/claude --remote-control master -n master\n'
-    printf ' 4343  4242 2-03:04:05   0,0    1024 Z    (zsh)\n'; exit 0 ;;
+  *"-axww -o pid=,ppid=,lstart=,etime=,%cpu=,rss=,stat=,command="*)
+    printf ' 4242     1 Tue Nov 11 09:00:00 2026    01:02:03  12,5  204800 S    /usr/local/bin/claude --remote-control master -n master\n'
+    printf ' 4343  4242 Sun Nov  9 09:00:00 2026 2-03:04:05   0,0    1024 Z    (zsh)\n'; exit 0 ;;
   *"-axo pid="*) printf '    1\n 4242\n 4343\n'; exit 0 ;;
 esac
 pid=""; for a in "$@"; do [ "$prev" = "-p" ] && pid="$a"; prev="$a"; done
 [ "$pid" = 4242 ] || [ "$pid" = 4343 ] || exit 1
 case "$args" in
   *"stat="*) [ "$pid" = 4343 ] && echo "Z" || echo "Ss" ;;
-  *"lstart="*) echo "Tue Nov 11 09:00:00 2026" ;;
+  *"lstart="*) [ "$LC_ALL$TZ" = CUTC ] && echo "Tue Nov 11 09:00:00 2026" || echo "mar 11 nov 10:00:00 2026" ;;
   *"-E"*) echo "/usr/local/bin/claude --remote-control master HOME=/Users/prova CLAUDE_CONFIG_DIR=/Users/prova/.claude-work TERM=xterm" ;;
   *"command="*) echo "/usr/local/bin/claude --remote-control master -n master" ;;
   *"comm="*) echo "/usr/local/bin/claude" ;;
@@ -104,8 +104,8 @@ for f in fake.iterdir():
 os.environ["CM_PROC_PLATFORM"] = "darwin"
 os.environ["PATH"] = f"{fake}:{os.environ['PATH']}"
 os.kill = (lambda real: (lambda pid, sig: None if pid in (4242, 4343) else real(pid, sig)))(os.kill)   # i pid finti «ci sono»
-T.check("PR2 macOS: alive from kill -0 and ps stat (4343 is a zombie), start from lstart, not comparable with procStart",
-        P.mac() and P.alive(4242) and not P.alive(4343) and P.start_token(4242) == "Tue Nov 11 09:00:00 2026" and not P.comparable_start(), "")
+T.check("PR2 macOS: alive from kill -0 and ps stat (4343 is a zombie), start from lstart, in English and UTC whoever calls",
+        P.mac() and P.alive(4242) and not P.alive(4343) and P.start_token(4242) == "Tue Nov 11 09:00:00 2026", "")
 T.check("PR2 macOS: command, name, executable, folder (lsof), parent, environment (ps -E), pids, children",
         P.cmdline(4242) == "/usr/local/bin/claude --remote-control master -n master" and P.comm(4242) == "claude" and P.exe(4242) == "/usr/local/bin/claude"
         and P.cwd(4242) == "/Users/prova/progetti" and P.ppid(4242) == 1 and P.environ(4242).get("CLAUDE_CONFIG_DIR") == "/Users/prova/.claude-work"
@@ -125,6 +125,14 @@ os.environ.update({"CC_SUPERVISOR_CONFIG": str(cfg), "HOME": str(home), "CM_HOME
 (home / ".claude" / "sessions" / "4242.json").write_text(json.dumps({"pid": 4242, "sessionId": "s1", "name": "master", "procStart": "123456"}))
 SS = load("cm-sessions", "cm_sessions_mac")
 mac_entries = [d["pid"] for d in SS.registry_entries()]
+# 22/12/2026 (issue 9, punto 3): col procStart nella forma di lstart in UTC si confronta: uguale resta, diverso e' un pid riusato
+def mac_reg(mark):
+    (home / ".claude" / "sessions" / "4242.json").write_text(json.dumps({"pid": 4242, "sessionId": "s1", "name": "master", "procStart": mark}))
+    return [d["pid"] for d in SS.registry_entries()]
+
+
+T.check("PR3 macOS: procStart written as lstart in UTC — the same keeps the session, another one is a reused pid and is dropped",
+        mac_reg("Tue Nov 11 09:00:00 2026") == [4242] and mac_reg("Mon Nov  3 08:00:00 2026") == [], "")
 os.environ["CM_PROC_PLATFORM"] = "linux"
 if REAL_MAC:   # su un Mac il ramo Linux (/proc) non si prova: lo provano le corse su Linux
     os.environ["CM_PROC_PLATFORM"] = "darwin"
@@ -149,6 +157,16 @@ T.check("PR4 cm-system on macOS: load and memory from cm-proc; processes from ps
         mm["load1"] == P.loadavg() and mm["mem_total_mb"] == 16384 and mm["mem_available_mb"] == av_m
         and [(r["pid"], r["cpu"], r["rss_mb"], r["age_s"]) for r in rows] == [(4242, 12.5, 200, 3723)] and rows[0]["args"].endswith("-n master"),
         f"{mm} {rows}")
+
+# PR6 (22/12/2026, issue 9, punto 1): «Chiudi» ricontrolla il segno d'avvio preso da proc_rows; un segno diverso non e' «chiuso»
+killed = []
+real_kill, os.kill = os.kill, lambda pid, sig: killed.append(sig) if sig else (_ for _ in ()).throw(ProcessLookupError()) if killed else None
+same = SS.close_orphan({"pid": 4242, "proc_start": rows[0]["start"]}, 0.3)
+sent, killed[:] = list(killed), []
+other = SS.close_orphan({"pid": 4242, "proc_start": "1794380000"}, 0.3)
+os.kill = real_kill
+T.check("PR6 the start mark of proc_rows is the one close_orphan checks: the signal goes; with another mark no signal, and not «closed»",
+        rows[0]["start"] == P.start_token(4242) and same is True and sent == [1] and other is False and killed == [], f"{rows[0]['start']} {same} {sent} {other} {killed}")
 
 # PR5 — doctor
 os.environ["CM_PROC_PLATFORM"] = "darwin" if REAL_MAC else "linux"

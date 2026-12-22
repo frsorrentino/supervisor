@@ -1933,7 +1933,7 @@ def _s(x):
 # volta: un evento `relay_stale` all'app (non passa dalla raccolta, quindi parte anche cosi') e Telegram se c'e'. Alla
 # prima push riuscita il conto torna a zero; l'ultimo errore resta, per `relay status`.
 PUSH_FAILS_TELL = 3
-TCC_FOLDERS = ("Desktop", "Documents", "Downloads")
+TCC_FOLDERS = cm.TCC_FOLDERS
 
 
 def is_macos():
@@ -1946,14 +1946,7 @@ def projects_root():
 
 def tcc_folder(path=None):
     """Su macOS, la cartella protetta (Desktop, Documents, Downloads) sotto cui sta `path` (la cartella dei progetti), o ''."""
-    if not is_macos():
-        return ""
-    p = os.path.realpath(path or projects_root())
-    for name in TCC_FOLDERS:
-        base = os.path.realpath(str(cm.home() / name))
-        if p == base or p.startswith(base + os.sep):
-            return name
-    return ""
+    return cm.tcc_folder(path or projects_root())
 
 
 def root_unreadable():

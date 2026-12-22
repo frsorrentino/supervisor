@@ -43,10 +43,10 @@ def _tool(name):
     return name
 
 
-def _run(*cmd, timeout=10):
+def _run(*cmd, timeout=10, env=None):
     cmd = (_tool(cmd[0]),) + tuple(cmd[1:])
     try:
-        p = subprocess.run(list(cmd), capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+        p = subprocess.run(list(cmd), capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL, env=env)
     except (OSError, subprocess.SubprocessError):
         return ""
     return p.stdout if p.returncode == 0 else ""
@@ -88,9 +88,10 @@ def alive(pid):
 def start_token(pid):
     """Un segno dell'avvio del processo, per distinguere un pid riusato: su Linux il campo 22 di /proc/<pid>/stat (tick
     dall'avvio della macchina, lo stesso numero che Claude Code scrive come procStart); su macOS l'istante di `ps -o
-    lstart`, che non e' confrontabile con procStart (chi chiama lo sa: comparable_start())."""
+    lstart` in inglese e in UTC (22/12/2026, issue 9: prima cambiava con la lingua e il fuso di chi chiamava, terminale o
+    cron), come lo scrive Claude Code 2.1.355 (same_start())."""
     if mac():
-        return _ps(pid, "lstart") or None
+        return " ".join(_run("ps", "-ww", "-o", "lstart=", "-p", str(int(pid)), env=c_utc()).split()) or None
     try:
         stat = Path(f"/proc/{int(pid)}/stat").read_text()
     except (OSError, ValueError):
@@ -98,9 +99,21 @@ def start_token(pid):
     return stat[stat.rindex(")") + 2:].split()[19]
 
 
-def comparable_start():
-    """Il segno d'avvio si puo' confrontare con il procStart del registro di Claude Code? Solo su Linux."""
-    return not mac()
+def c_utc():
+    """L'ambiente per un `ps` la cui data non dipende da chi chiama."""
+    return dict(os.environ, LC_ALL="C", TZ="UTC")
+
+
+MAC_START = re.compile(r"[A-Z][a-z]{2} [A-Z][a-z]{2} \d{1,2} \d\d:\d\d:\d\d \d{4}$")
+
+
+def same_start(mark, token):
+    """Il procStart del registro di Claude Code (`mark`) e' quello del processo vivo (`token`, da start_token)? Un segno che
+    manca, o su macOS uno di un'altra forma (versioni di prima), non si puo' confrontare: vale True, il pid vivo basta."""
+    mark = " ".join(str(mark or "").split())
+    if not mark or (mac() and not MAC_START.match(mark)):
+        return True
+    return mark == token
 
 
 def cmdline(pid):

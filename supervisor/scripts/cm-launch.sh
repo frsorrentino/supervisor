@@ -316,7 +316,8 @@ RISTRETTO="$(cm_get "$ACCOUNT" RESTRICTED)"
 if [ "$RISTRETTO" = true ]; then
   GOUT="$(mktemp)"
   if ! python3 "$CM_SCRIPTS/cm-guest.py" argv "$CARTELLA" ${RIPRENDI:+--resume "$RIPRENDI"} --nul > "$GOUT"; then rm -f "$GOUT"; exit 2; fi
-  mapfile -d '' -t _GUEST < "$GOUT"; rm -f "$GOUT"
+  _GUEST=()   # 22/12/2026 (issue 9): un ciclo e non mapfile, da cron su macOS bash e' la 3.2
+  while IFS= read -r -d '' x; do _GUEST+=("$x"); done < "$GOUT"; rm -f "$GOUT"
   ENVARGS=(); ARGS=(); _sep=no
   for x in ${_GUEST[@]+"${_GUEST[@]}"}; do
     if [ "$_sep" = no ]; then [ "$x" = "--" ] && { _sep=si; continue; }; ENVARGS+=("$x"); else ARGS+=("$x"); fi

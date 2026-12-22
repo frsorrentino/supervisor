@@ -167,13 +167,13 @@ def _etime_s(t):
 
 def _mac_rows():
     """Le stesse righe di proc_rows da `ps` (macOS): la CPU e' quella che ps calcola (%cpu), la memoria rss in KB."""
-    now = time.time()
     rows = []
-    out = P._run("ps", "-axww", "-o", "pid=,ppid=,etime=,%cpu=,rss=,stat=,command=", timeout=20)
+    out = P._run("ps", "-axww", "-o", "pid=,ppid=,lstart=,etime=,%cpu=,rss=,stat=,command=", timeout=20, env=P.c_utc())
     for line in out.splitlines():
-        f = line.split(None, 6)
-        if len(f) < 7 or not f[0].isdigit():
+        w = line.split(None, 11)   # lstart sono cinque parole: lo stesso segno di P.start_token, che «Chiudi» ricontrolla
+        if len(w) < 12 or not w[0].isdigit():
             continue
+        f, start = w[:2] + w[7:], " ".join(w[2:7])
         try:
             age = max(_etime_s(f[2]), 1)
             cpu, rss = float(f[3].replace(",", ".")), int(f[4])
@@ -181,7 +181,7 @@ def _mac_rows():
             continue
         if f[5].startswith("Z"):
             continue
-        rows.append({"pid": int(f[0]), "ppid": int(f[1]), "start": str(int(now - age)), "age_s": age, "cpu": round(cpu, 1),
+        rows.append({"pid": int(f[0]), "ppid": int(f[1]), "start": start, "age_s": age, "cpu": round(cpu, 1),
                      "rss_mb": round(rss / 1024), "rss_kb": rss, "args": f[6], "state": f[5][:1]})
     return rows
 

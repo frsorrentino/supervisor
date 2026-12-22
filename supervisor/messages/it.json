@@ -494,6 +494,8 @@
   "doctor.fix_relay_state_old": "guarda supervisor relay status; supervisor relay off ferma il demone e cron lo riavvia",
   "doctor.cron_disk_access_fail": "cron non legge la cartella dei progetti {root}: {error}",
   "doctor.cron_disk_access_ok": "cron legge la cartella dei progetti sotto {folder}",
+  "doctor.cron_disk_access_unchecked": "non è mai stato verificato se cron legge la cartella dei progetti sotto {folder}: macOS può negarla, e allora le push falliscono",
+  "doctor.fix_cron_disk_access_unchecked": "supervisor relay install (rifà la verifica, circa un minuto)",
   "doctor.fix_cron_disk_access": "Impostazioni di Sistema → Privacy e sicurezza → Accesso completo al disco, aggiungi /usr/sbin/cron, poi supervisor relay install",
   "restart.usage": "uso: supervisor restart arm [--clean|--resume ID|--switch-account [NOME]] | list | hook | failed | exec <flag> | remote HOST:nome [--prompt T] [--force]",
   "restart.list_none": "nessun riavvio armato",

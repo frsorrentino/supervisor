@@ -44,7 +44,9 @@ ram_kb() {  # totale libera (kB)
     awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{print t, a}' /proc/meminfo
   else
     t=$(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 ))
-    f=$(vm_stat 2>/dev/null | awk '/free|inactive|speculative/{gsub(/\./,"",$NF); s+=$NF} END{print s*4}')
+    # la prima riga dice quanto e' grande una pagina: 16384 byte su Apple Silicon, 4096 su Intel (22/12/2026, issue 9)
+    f=$(vm_stat 2>/dev/null | LC_ALL=C awk 'NR==1{p=4096; if (match($0, /page size of [0-9]+/)) p=substr($0, RSTART+13, RLENGTH-13)}
+      /^Pages (free|inactive|speculative)/{gsub(/\./,"",$NF); s+=$NF} END{printf "%.0f", s*p/1024}')
     echo "$t ${f:-0}"
   fi
 }
@@ -73,7 +75,7 @@ disk_of() {  # 1.75: {path, free_b, total_b} of the filesystem holding the folde
 }
 load_pct() {
   [ -n "${CM_FAKE_LOAD_PCT:-}" ] && { printf '%s' "$CM_FAKE_LOAD_PCT"; return; }   # solo prove
-  l=$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')
+  l=$(cut -d' ' -f1 /proc/loadavg 2>/dev/null || LC_ALL=C sysctl -n vm.loadavg 2>/dev/null | awk '{print $2}')
   awkn -v l="${l:-0}" -v t="$(threads)" 'BEGIN{printf "%d", (l/t)*100}'
 }
 version_in() {  # the version number in the first line of a tool's own output, as JSON (null if none)

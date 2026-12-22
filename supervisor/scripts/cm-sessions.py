@@ -222,10 +222,9 @@ def registry_entries():
             ps = proc_start(pid)
             if ps is None or not alive(pid):
                 continue
-            # il confronto con procStart solo dove il segno e' lo stesso numero (Linux). Su macOS basta che sia vivo: un pid
-            # riusato non si riconosce (un controllo sul nome «claude» scartava sessioni vere, che possono comparire col nome
-            # della versione, es. «2.1.322»)
-            if P.comparable_start() and d.get("procStart") and str(d["procStart"]) != ps:
+            # il confronto con procStart dove si puo' (same_start). Su macOS, con un segno di un'altra forma, basta che sia
+            # vivo (un controllo sul nome «claude» scartava sessioni vere, che possono comparire col nome della versione, es. «2.1.322»)
+            if not P.same_start(d.get("procStart"), ps):
                 continue
             # 19/11/2026 (prova vera, supervisor-master-prova-vera-19-11): Claude Code 2.1.328 da' un nome da se' alle
             # sessioni senza nome («prova-39», nameSource «derived»). Non e' un nome scelto: valgono il nome tmux e, nella
@@ -310,13 +309,18 @@ def orphans(server=None, panes=None):
 
 def close_orphan(o, wait):
     """HUP, poi TERM, poi KILL, ognuno con la sua attesa; si ferma appena il processo muore. Il pid si ricontrolla con
-    procStart prima di ogni segnale (un pid riusato non si tocca). True = chiuso."""
+    procStart prima di ogni segnale (un pid riusato non si tocca). True = chiuso; False anche quando il segno non e' quello
+    fin dall'inizio (22/12/2026, issue 9: rispondeva «chiuso» senza aver fatto niente)."""
     import signal
+    sent = False
     for sig, w in ((signal.SIGHUP, wait), (signal.SIGTERM, wait), (signal.SIGKILL, max(wait, 5))):
-        if not alive(o["pid"]) or proc_start(o["pid"]) != o["proc_start"]:
+        if not alive(o["pid"]):
             return True
+        if proc_start(o["pid"]) != o["proc_start"]:
+            return sent or not alive(o["pid"])
         try:
             os.kill(o["pid"], sig)
+            sent = True
         except OSError:
             return True
         end = time.time() + w

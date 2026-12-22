@@ -315,8 +315,10 @@ def argv(cfg, folder, resume=None, root=None, name=None):
     with os.fdopen(fd, "w") as f:
         f.write(json.dumps(settings(cfg, r, prof), indent=2) + "\n")
     os.replace(tmp, sfile)
+    # 22/12/2026 (issue 9): su un Mac Apple Silicon tmux e gli altri strumenti di Homebrew stanno in /opt/homebrew/bin
+    brew = "/opt/homebrew/bin:" if _load("cm-proc").mac() else ""
     env = {"CLAUDE_CONFIG_DIR": str(prof), "CLAUDE_CODE_TMPDIR": str(prof / "tmp"),
-           "PATH": f"{prof / 'tools' / 'venv' / 'bin'}:/usr/local/bin:/usr/bin:/bin"}
+           "PATH": f"{prof / 'tools' / 'venv' / 'bin'}:{brew}/usr/local/bin:/usr/bin:/bin"}
     args = ["--restricted", "--strict-mcp-config", "--settings", str(sfile), "--tools", TOOLS, "--add-dir", str(r),
             "--permission-mode", "acceptEdits", "--system-prompt-snapshot", "off"]
     if resume:
@@ -345,15 +347,7 @@ class Ops:
             self.kill(row["pid"], signal.SIGTERM)
 
     def alive(self, pid):
-        try:
-            os.kill(int(pid), 0)
-        except (OSError, ValueError, TypeError):
-            return False
-        try:
-            st = Path(f"/proc/{int(pid)}/stat").read_text()
-            return st.rsplit(")", 1)[1].split()[0] != "Z"
-        except (OSError, IndexError):
-            return True
+        return _load("cm-proc").alive(pid)
 
     def kill(self, pid, sig=signal.SIGKILL):
         try:

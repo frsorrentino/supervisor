@@ -2,6 +2,15 @@
 
 ## 0.3.x
 
+- **0.8.269 — 2026-12-22: macOS, eight points of the audit in issue #9.**
+  - **«Close» on an orphan process answered «closed» and left it alive (supervisor-chiudi-orfano-22-12).** The advice carried an epoch, the check before the signal read `ps lstart`: never equal, and «another start» counted as closed. Both now use `lstart`, in English and UTC whoever calls (terminal or cron), and a mark that does not match is a failure.
+  - **A reused pid showed a ghost session (supervisor-pid-riusato-22-12).** Claude Code 2.1.355 writes `procStart` in that same form, so it is compared on macOS too; another form is not, and the live pid is enough as before.
+  - **`doctor` was silent when cron's access to the disk had never been checked (supervisor-doctor-cron-22-12).** With the projects under Desktop, Documents or Downloads it now warns, with the command that runs the check.
+  - **Restricted accounts:** `/opt/homebrew/bin` is in their PATH on macOS (supervisor-ospiti-homebrew-22-12), and the launch no longer needs bash 4 (supervisor-ospiti-mapfile-22-12).
+  - **A Mac as a remote host** reported a quarter of its free RAM on Apple Silicon: the page size is read from `vm_stat`; the load no longer loses its decimals in a language with a decimal comma (supervisor-ram-mac-22-12).
+  - **`share selftest sessioni`** counted processes in `/proc`; it now uses `cm-proc.py` (supervisor-selftest-share-22-12).
+  - **`folder_map` and the visible scope** compare the path as it is on the disk, so other capitals no longer pick another account (supervisor-maiuscole-mac-22-12).
+  - Tests: `audit-mac-verify.py` AM1-AM6 (also on the macOS CI), `proc-verify.py` PR2, PR3, PR6; red before. Written on Linux with fake macOS tools. Report and part of the patch: gaetano-amoruso.
 - **0.8.268 — 2026-12-22: the message catalogue stays out of the sessions' environment; the send-keys guard reads words (issue #9, points 2 and 4); a dead mount no longer blocks a host's status.**
   - **Environment (supervisor-messaggi-ambiente-22-12).** Every script exported the whole message catalogue (`MSG_*`, 2,052 variables, 176 KB); the tmux server born from one passed it to every session, and bash imports it at each start. Measured on Linux, the check before every Bash command took 96 ms with it and 10 ms without. It is no longer exported; a launch also removes what an older supervisor left in the tmux server, by the catalogue's own names, so a `MSG_` variable of yours stays. Sessions already open keep it until they restart. `supervisor restore` still prints where each session comes from.
   - **Guard (supervisor-guardia-innocui-22-12).** `tmux` next to a word that only contains «send» (`notify-send`, `docs/send-report.md`, `./send/`, a session called `send-mail`) was denied. The guard now reads the words of the command. It also denies forms that used to pass: the verb or tmux's path in quotes, after `\;` or a line break, `tmux paste`, and inside `sh -c` or `eval`. On 598 real commands with tmux it decides as before.

@@ -160,23 +160,18 @@ class Sampler(threading.Thread):
 
     def __init__(self, folder):
         super().__init__(daemon=True)
+        self.proc = _load("cm-proc")
         self.folder, self.max, self.stop, self.samples = os.path.realpath(folder), 0, False, 0
 
     def count(self):
-        found = {}
-        for d in os.listdir("/proc"):
-            if not d.isdigit():
+        P, found = self.proc, {}   # 22/12/2026 (issue 9): leggeva /proc, che su macOS non c'e'
+        for pid, line in P.cmdlines().items():
+            if "claude" not in line:
                 continue
-            try:
-                if os.path.realpath(f"/proc/{d}/cwd") != self.folder:
-                    continue
-                argv0 = Path(f"/proc/{d}/cmdline").read_bytes().split(b"\0")[0].decode(errors="replace")
-                if not (argv0.endswith("claude") or "/claude/versions/" in argv0):
-                    continue
-                ppid = int(Path(f"/proc/{d}/stat").read_text().rsplit(")", 1)[1].split()[1])
-                found[int(d)] = ppid
-            except (OSError, ValueError, IndexError):
+            argv0 = (P.argv(pid) or [""])[0]
+            if not (argv0.endswith("claude") or "/claude/versions/" in argv0) or os.path.realpath(P.cwd(pid) or "/") != self.folder:
                 continue
+            found[pid] = P.ppid(pid)
         return sum(1 for p, pp in found.items() if pp not in found)
 
     def run(self):

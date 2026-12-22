@@ -667,7 +667,7 @@ def scope_dirs(cfg, host=None):
     out = []
     for d in raw:
         e = expand(d.strip())
-        for x in (e.rstrip("/") or "/", os.path.realpath(e)):
+        for x in (e.rstrip("/") or "/", os.path.realpath(e), disk_case(e)):
             if x not in out:
                 out.append(x)
     return out
@@ -699,7 +699,7 @@ def _in_dirs(cwd, host, dirs):
             v = any(_under(c, d) for d in dirs)
         else:
             c = str(cwd).rstrip("/") or "/"
-            v = any(_under(c, d) for d in dirs) or any(_under(os.path.realpath(c), d) for d in dirs)
+            v = any(_under(c, d) for d in dirs) or any(_under(r, d) for r in {os.path.realpath(c), disk_case(c)} for d in dirs)
         if len(_CWD_MEMO) > 20000:
             _CWD_MEMO.clear()
         _CWD_MEMO[key] = v
@@ -926,17 +926,46 @@ def expand_all(v):
     return expand(v)
 
 
+def _getpath(fd):
+    """Il percorso di un file aperto con le maiuscole che ha sul disco (macOS, fcntl F_GETPATH = 50)."""
+    import fcntl
+    return os.fsdecode(fcntl.fcntl(fd, 50, bytes(1024)).split(bytes(1))[0])
+
+
+def disk_case(path):
+    """22/12/2026 (issue 9): su macOS `lavoro` e `Lavoro` sono la stessa cartella, ma realpath non corregge le maiuscole.
+    Il percorso come sta sul disco: la parte che esiste da F_GETPATH, il resto com'e' scritto. Altrove, realpath."""
+    real = os.path.realpath(path)
+    if sys.platform != "darwin" and os.environ.get("CM_FAKE_MACOS") != "1":
+        return real
+    head, tail = real, []
+    while head != "/":
+        try:
+            fd = os.open(head, os.O_RDONLY)
+        except OSError:   # non c'e' (ancora), o macOS non la lascia aprire
+            head, last = os.path.split(head)
+            tail.insert(0, last)
+            continue
+        try:
+            return os.path.join(_getpath(fd) or head, *tail)
+        except (OSError, ValueError):
+            return real
+        finally:
+            os.close(fd)
+    return real
+
+
 def longest_entry(entries, path, key):
     """Il valore `key` della voce {path, …} col prefisso piu' lungo che copre `path`, "" se nessuna."""
     raw = os.path.normpath(expand(str(path)))
-    real = os.path.realpath(raw)
+    real, disk = os.path.realpath(raw), disk_case(raw)
     best, best_len = "", -1
     for e in entries or []:
         p = (e.get("path") or "").rstrip("/")
         if not p:
             continue
         p = os.path.normpath(expand(p))
-        for mine, theirs in ((raw, p), (real, os.path.realpath(p))):
+        for mine, theirs in ((raw, p), (real, os.path.realpath(p)), (disk, disk_case(p))):
             if (mine == theirs or mine.startswith(theirs.rstrip("/") + "/")) and len(p) > best_len:
                 best, best_len = e.get(key) or "", len(p)
                 break
@@ -1896,6 +1925,21 @@ PUSH_FAIL_RECENT_S = 900
 STATE_OLD_S = 600
 
 
+TCC_FOLDERS = ("Desktop", "Documents", "Downloads")   # le cartelle che macOS protegge dai processi avviati da cron
+
+
+def tcc_folder(path):
+    """Su macOS, la cartella protetta sotto cui sta `path`, o ''."""
+    if not (sys.platform == "darwin" or os.environ.get("CM_FAKE_MACOS") == "1"):
+        return ""
+    p = os.path.realpath(path)
+    for name in TCC_FOLDERS:
+        base = os.path.realpath(str(home() / name))
+        if p == base or p.startswith(base + os.sep):
+            return name
+    return ""
+
+
 def relay_push_rows(cfg, now=None):
     now = now or time.time()
     rd = expand(cfg["relay"].get("dir") or "~/.cc-supervisor/relay")
@@ -1927,6 +1971,10 @@ def relay_push_rows(cfg, now=None):
         rows.append(("FAIL", "doctor.cron_disk_access_fail", {"root": probe.get("root") or "?", "error": probe.get("error") or "?"}, "doctor.fix_cron_disk_access"))
     elif isinstance(probe, dict) and probe.get("ok") is True:
         rows.append(("PASS", "doctor.cron_disk_access_ok", {"folder": probe.get("folder") or "?"}, None))
+    else:   # 22/12/2026 (issue 9): mai verificato (relay installato prima della prova), o cron non ha risposto: si tace no
+        folder = tcc_folder(expand(cfg["workspace"].get("root") or "~"))
+        if folder:
+            rows.append(("WARN", "doctor.cron_disk_access_unchecked", {"folder": folder}, "doctor.fix_cron_disk_access_unchecked"))
     return rows
 
 
