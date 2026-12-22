@@ -32,7 +32,7 @@ LOGDIR="$CM_STATE_DIR/restore"; mkdir -p "$LOGDIR"
 # le voci viste nell'ultima accensione prima di questa, entro `restore.snapshot_window_min`
 # dall'ultimo segno di vita; quelle viste dopo l'avvio chiuse a mano restano chiuse.
 RIGHE=()   # 11/11: un ciclo e non mapfile, e lo script Python in un file suo (bash 3.2 su macOS)
-while IFS= read -r _riga; do RIGHE+=("$_riga"); done < <(python3 "$CM_SCRIPTS/cm-restore-list.py" "$REG" "$GOOD" "$MSG_RESTORE_SRC_REGISTRY" "$MSG_RESTORE_SRC_SNAPSHOT" "${CM_RESTORE_SNAPSHOT_WINDOW_MIN:-60}" "${CM_UPTIME_FILE:-/proc/uptime}")
+while IFS= read -r _riga; do RIGHE+=("$_riga"); done < <(python3 "$CM_SCRIPTS/cm-restore-list.py" "$REG" "$GOOD" "$(cm_msg restore.src_registry)" "$(cm_msg restore.src_snapshot)" "${CM_RESTORE_SNAPSHOT_WINDOW_MIN:-60}" "${CM_UPTIME_FILE:-/proc/uptime}")
 [ "${#RIGHE[@]}" -gt 0 ] || { cm_msg restore.empty; exit 1; }
 SALVATO=$(python3 -c "import json,sys
 for p in sys.argv[1:]:

@@ -100,7 +100,71 @@ def targets(cmd, cwd):
 # 23/10/2026 18:53 (the maintainer from the phone: «se io scrivo un ok è sempre valido»): quello che compare in un
 # terminale e' la persona, quindi nessuna sessione Claude digita nei pannelli: `tmux send-keys` (alias `send`) e
 # `paste-buffer` (`pasteb`) sono negati sempre, anche a guardia spenta; le sessioni si parlano con `supervisor talk`
-KEYS = re.compile(r"\btmux\b[^|;&\n]*\b(send-keys|send|paste-buffer|pasteb)\b")
+# 22/12/2026 (issue 9, supervisor-guardia-innocui-22-12): prima una regex sul testo, che negava `notify-send`, `send-report.md` e
+# `./send/` accanto alla parola tmux e lasciava passare `tmux "send-keys"`, `"/usr/bin/tmux" send-keys`, il punto e virgola di tmux, l'a
+# capo, `tmux paste` e `bash -c 'tmux send-keys …'`. Ora si leggono le parole: tmux (anche con un percorso) seguito nello
+# stesso comando da una parola che E' il verbo, o una sua abbreviazione che tmux accetta. Fra virgolette conta solo se tmux e'
+# il comando che parte: un messaggio che ne parla passa. Non copre un heredoc dato a una shell, ne' le variabili ($T send-keys)
+WRAPPERS = {"sudo", "env", "timeout", "nice", "ionice", "nohup", "setsid", "exec", "command", "builtin", "time", "xargs", "stdbuf",
+            "doas", "if", "then", "else", "elif", "do", "while", "until", "!", "{"}
+SHELLS = {"sh", "bash", "dash", "zsh", "ksh"}
+
+
+def types_verb(w):
+    """send-keys, send-prefix e paste-buffer, con gli alias e le abbreviazioni di tmux (send, send-k, paste, pasteb)."""
+    return (w in ("send", "pasteb") or (len(w) > 5 and any(v.startswith(w) for v in ("send-keys", "send-prefix")))
+            or (len(w) > 1 and "paste-buffer".startswith(w)))
+
+
+def types_in_pane(cmd, depth=0):
+    """True se il comando digita in un pannello tmux."""
+    keep = []
+
+    def hold(m):
+        keep.append(m.group(0)[1:-1])
+        return f"{NUL}{len(keep) - 1}{NUL}"
+
+    def plain(w):   # la parola come la vede la shell: senza virgolette ne' barre rovesce
+        return re.sub(NUL + "([0-9]+)" + NUL, lambda m: keep[int(m.group(1))], w).replace(chr(92), "")
+
+    def is_tmux(w):
+        return w.rsplit("/", 1)[-1] == "tmux"
+
+    text = QUOTED.sub(hold, cmd.replace(chr(92) + chr(10), " ")).replace(chr(92) + ";", " ")   # il punto e virgola con la barra separa i comandi DENTRO tmux
+    for seg in re.split(r"[;|&\n]", text):
+        words = re.split(r"[\s()`<>]+", seg)
+        at = next((i for i, w in enumerate(words) if is_tmux(w.replace(chr(92), ""))), None)
+        if at is not None and any(types_verb(w) for w in words[at + 1:]):
+            return True
+        for part in re.split(r"[()`]", seg):
+            words, wrapped, i = part.split(), False, 0
+            while i < len(words):   # fino al comando che parte: assegnazioni, parole della shell, sudo/timeout/xargs… con le opzioni
+                w = plain(words[i])
+                if w.rsplit("/", 1)[-1] in WRAPPERS:
+                    wrapped = True
+                elif re.match(r"\w+=", w) or (wrapped and re.match(r"-|[\d.]+[smhd]?$", w)):
+                    pass
+                elif wrapped and i and words[i - 1].startswith("-") and not is_tmux(w) and w.rsplit("/", 1)[-1] not in SHELLS | {"eval"}:
+                    pass   # il valore di un'opzione (sudo -u NOME)
+                else:
+                    break
+                i += 1
+            if i >= len(words):
+                continue
+            head, rest = plain(words[i]), [plain(w) for w in words[i + 1:]]
+            if is_tmux(head) and any(types_verb(w) for w in rest):
+                return True
+            inner = ""
+            if head == "eval":
+                inner = " ".join(rest)
+            elif head.rsplit("/", 1)[-1] in SHELLS:
+                c = next((k for k, w in enumerate(rest) if re.match(r"-[a-z]*c$", w)), None)
+                inner = rest[c + 1] if c is not None and c + 1 < len(rest) else ""
+            if inner and depth < 3 and types_in_pane(inner, depth + 1):
+                return True
+    return False
+
+
 KEYS_REASON = ("tmux send-keys/paste-buffer from a Claude session is blocked (23/10/2026): text typed into a pane counts as the person's. "
                "To reach a session: supervisor talk NAME «…»; to answer its question: supervisor answer; to close it: supervisor close NAME.")
 
@@ -116,9 +180,9 @@ def decide(payload):
     """None = lascia passare; altrimenti il motivo del rifiuto."""
     cmd = str((payload.get("tool_input") or {}).get("command") or "")
     bare = HEREDOC.sub("", cmd)   # un heredoc non e' un comando
-    bare = QUOTED.sub("''", bare)   # ne' il testo fra virgolette (messaggi di commit…)
-    if KEYS.search(bare):   # 19:26: un messaggio di `supervisor talk` che PARLA di send-keys passa; il comando no
+    if types_in_pane(bare):   # 19:26: un messaggio di `supervisor talk` che PARLA di send-keys passa; il comando no
         return KEYS_REASON
+    bare = QUOTED.sub("''", bare)   # ne' il testo fra virgolette (messaggi di commit…)
     if not CLOSED.search(bare):   # il caso comune: nessun caricamento di config
         return None
     cm = _load("cm-config")

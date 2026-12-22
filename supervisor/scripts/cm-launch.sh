@@ -384,6 +384,8 @@ RC="$(cm_get "$ACCOUNT" REMOTE_CONTROL)"; RC="${RC:-$CM_SESSION_REMOTE_CONTROL}"
 [ "$RC" = true ] && ARGS+=(--remote-control "$NOME")
 ARGS+=(-n "$NOME")
 [ -n "$PRIMO" ] && ARGS+=("$PRIMO")   # posizionale, in coda: claude [opzioni] [prompt] parte col turno gia' avviato
+# 22/12/2026 (supervisor-messaggi-ambiente-22-12): prima di creare la sessione, che prende l'ambiente globale com'e' adesso
+cm_tmux_clean_env
 if [ "$AGENT" = codex ]; then   # S09: Codex CLI nudo, senza gli argomenti di Claude Code (-n, remote control, profili)
   cm_tmux new-session -d -s "$NOME" -c "$CARTELLA" env "${CM_ENV_UNSET[@]}" CM_LAUNCHED=1 CM_AGENT=codex "$CODEX"
 else

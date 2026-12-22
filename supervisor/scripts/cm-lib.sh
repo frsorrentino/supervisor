@@ -32,7 +32,7 @@ cm_setsid() { if command -v setsid >/dev/null 2>&1; then setsid "$@"; else "$@";
 _cm_cfg="${CC_SUPERVISOR_CONFIG:-${TEAM_SUPERVISOR_CONFIG:-${CLAUDE_MASTER_CONFIG:-${CM_HOME:-$HOME}/.config/cc-supervisor/config.json}}}"
 _cm_key="$_cm_cfg|$(date -r "$_cm_cfg" +%s 2>/dev/null)|${CM_HOME:-}|$HOME"
 if [ "${CM_CONFIG_LOADED:-}" != "$_cm_key" ]; then
-  eval "$(python3 "$CM_SCRIPTS/cm-config.py" --sh --messages)"
+  eval "$(python3 "$CM_SCRIPTS/cm-config.py" --sh)"
   export CM_CONFIG_LOADED="$_cm_key"
 fi
 unset _cm_cfg _cm_key
@@ -47,6 +47,16 @@ CM_CHILD_ENV="CLAUDECODE CLAUDE_CODE_BRIDGE_SESSION_ID CLAUDE_CODE_CHILD_NOTES_D
 CM_ENV_UNSET=()
 for _cm_v in $CM_CHILD_ENV; do CM_ENV_UNSET+=(-u "$_cm_v"); done
 unset _cm_v
+
+# 22/12/2026 (issue 9, supervisor-messaggi-ambiente-22-12): fino alla 0.8.267 il catalogo dei messaggi era esportato intero
+# (MSG_*, 2.052 variabili, 176 KB): il server tmux nato da qui lo passava a ogni sessione, e bash le importa a ogni avvio
+# (cm-fast.sh pre, a ogni comando Bash: 96 ms con, 10 senza). Non si esporta piu' (un testo si chiede a cm_msg); chi lo
+# eredita da una sessione di prima lo toglie qui, e cm_tmux_clean_env lo toglie dal server. Solo i nomi del catalogo
+cm_msg_vars() { sed -n 's/^ *"\([a-z0-9_.]*\)" *:.*/\1/p' "$CM_SCRIPTS/../messages/en.json" | tr 'a-z.' 'A-Z_' | sed 's/^/MSG_/'; }
+if [ -n "${MSG_RESTORE_SRC_REGISTRY+x}" ]; then
+  # shellcheck disable=SC2046
+  unset $(cm_msg_vars)
+fi
 
 cm_tmux() {
   # shellcheck disable=SC2086
@@ -63,10 +73,12 @@ cm_attached() {
 cm_tmux_clean_env() {  # toglie le variabili di CM_CHILD_ENV dall'ambiente globale del server tmux (24/11/2026)
   # Il server le prende da chi lo avvia (la master, dal suo Bash) e le passa a ogni sessione aperta a mano nel tmux;
   # una volta tolte, le sessioni gia' aperte restano come sono
-  local v
-  for v in $(cm_tmux show-environment -g 2>/dev/null | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p'); do
-    case " $CM_CHILD_ENV " in *" $v "*) cm_tmux set-environment -g -u "$v" 2>/dev/null ;; esac
-  done
+  # 22/12/2026: e i messaggi (MSG_*) che un supervisor di prima ci ha lasciato, migliaia: un comando solo per tutte
+  local now drop
+  now="$(cm_tmux show-environment -g 2>/dev/null | sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\)=.*/\1/p')"
+  drop="$(printf '%s\n' $CM_CHILD_ENV; case "$now" in *MSG_RESTORE_SRC_REGISTRY*) cm_msg_vars ;; esac)"
+  drop="$(awk 'NR == FNR {d[$0]; next} $0 in d {print "set-environment -g -u " $0}' <(printf '%s\n' "$drop") <(printf '%s\n' "$now"))"
+  [ -n "$drop" ] && printf '%s\n' "$drop" | cm_tmux source-file - 2>/dev/null
   return 0
 }
 

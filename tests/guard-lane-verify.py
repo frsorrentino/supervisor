@@ -166,6 +166,22 @@ ok12 = {c: hook(c) for c in ("grep -n send-keys supervisor/scripts/cm-talk.py", 
 T.check("G12 (23/10) tmux send-keys, send, paste-buffer toward any pane → deny with the reason, guard off: typed text counts as the person's",
         all(v.startswith("deny:") and "send-keys" in v for v in k12.values()), str(k12))
 T.check("G12 reading about send-keys, a talk or a commit message that mentions them (quoted text, 19:26), a tmux command that does not type → allow", all(v == "allow" for v in ok12.values()), str(ok12))
+# G13 (22/12, issue 9): si leggono le parole. Prima `notify-send`, `send-report.md` e `./send/` accanto a tmux erano negati, e
+# passavano il verbo o il percorso fra virgolette, `\\;`, l'a capo, `paste` e `bash -c`
+k13 = {c: hook(c) for c in (
+    "/usr/bin/tmux send-keys -t a x", "/opt/homebrew/bin/tmux send -t a x", "tmux -S /tmp/s -f /dev/null send -t a x", "tmux -L 'my sock' send-keys -t a x",
+    "TMUX= tmux send-keys -t a x", "sudo -u someone tmux send-keys -t a x", "x=$(tmux send-keys -t a x)", "echo a | xargs tmux send-keys -t a",
+    "if true; then tmux send-keys -t a x; fi", "tmux 'send-keys' -t a x", 'tmux send-"keys" -t a x', '"/usr/bin/tmux" send-keys -t a x',
+    'timeout 5 "tmux" "send-keys" -t a x', "tmux select-window -t a \\; send-keys x", "tmux \\\n  send-keys -t a x", "tmux send-k -t a x", "tmux send-prefix -t a",
+    "tmux paste -t a", "bash -c 'tmux send-keys -t a x'", 'sh -c "/usr/bin/tmux send -t a x"', 'eval "tmux send-keys -t a x"')}
+ok13 = {c: hook(c) for c in (
+    "grep -rn tmux docs/send-report.md", "cat ~/.tmux.conf ./send/readme.txt", "for c in tmux jq notify-send; do command -v $c; done",
+    "tmux new-session -d -s send-mail", "tmux capture-pane -t send-mail -p", "ls tmux/send/", "tmux show-buffer", 'grep -n "tmux" f -e "send"',
+    "tmux ls && notify-send ok", 'supervisor talk master "bash -c, tmux send-keys: bloccati"')}
+T.check("G13 (issue 9) tmux with a path, options, wrappers, quotes, \\; or a line break, an abbreviation, inside sh -c or eval → deny",
+        all(v.startswith("deny:") and "send-keys" in v for v in k13.values()), str({c: v for c, v in k13.items() if v == "allow"}))
+T.check("G13 a word that only contains «send» next to tmux (notify-send, send-report.md, ./send/, a session called send-mail), quoted text → allow",
+        all(v == "allow" for v in ok13.values()), str({c: v for c, v in ok13.items() if v != "allow"}))
 # G10 (30/10, Claude Code 2.1.314): un comando del Monitor passa dagli hook. Provato dal vivo con un comando innocuo: un
 # hook con matcher Bash riceve tool_name «Bash» e il comando (quindi la guardia lo fermava gia'), con matcher Monitor
 # riceve tool_name «Monitor» e lo stesso comando; `if: Monitor(…)` scatta solo sotto il matcher Monitor. Seconda rete

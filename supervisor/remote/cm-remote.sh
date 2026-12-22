@@ -49,13 +49,27 @@ ram_kb() {  # totale libera (kB)
   fi
 }
 gb() { awkn -v k="${1:-0}" 'BEGIN{printf "%.1f", k/1048576}'; }
-free_gb() {  # spazio libero sulla cartella (o sul primo antenato che esiste)
+# 22/12/2026 (supervisor-df-appeso-22-12): df interroga TUTTI i mount anche per una cartella sola, e uno morto (sshfs di un
+# telefono spento) lo blocca per sempre: status non rispondeva e ogni minuto restava un df appeso. Su Linux si chiede solo il
+# filesystem della cartella (stat -f), con un limite che uccide davvero (-k: un'attesa FUSE ignora il TERM), e il punto di
+# mount si legge da /proc senza toccare gli altri. Su macOS stat -f e' un'altra cosa: li' resta df
+space_kb() {  # «totale libero mount» (kB) del filesystem della cartella, o del primo antenato che esiste; vuoto se non risponde
   d="$1"; while [ ! -d "$d" ] && [ "$d" != / ]; do d="$(dirname "$d")"; done
-  df -Pk "$d" 2>/dev/null | awkn 'NR==2{printf "%.1f", $4/1048576}'
+  if [ -r /proc/self/mountinfo ]; then
+    if have timeout; then s=$(timeout -k 1 5 stat -f -c '%b %a %S' "$d" 2>/dev/null) || return 0
+    else s=$(stat -f -c '%b %a %S' "$d" 2>/dev/null) || return 0; fi
+    m=$(cd "$d" 2>/dev/null && pwd -P | awk 'NR==FNR{d=$0; next} {m=$5; gsub(/\\040/, " ", m)
+        if (m == "/" || d == m || index(d, m "/") == 1) if (length(m) >= length(b)) b=m} END{print b}' - /proc/self/mountinfo)
+    printf '%s %s\n' "$s" "$m" | awkn 'NF>=3{k=$3/1024; t=$1*k; a=$2*k; sub(/^[^ ]+ [^ ]+ [^ ]+ ?/, ""); printf "%.0f %.0f %s\n", t, a, $0}'
+  else
+    df -Pk "$d" 2>/dev/null | awkn 'NR==2{t=$2; a=$4; sub(/^.*% +/, ""); print t, a, $0}'
+  fi
+}
+free_gb() {  # spazio libero sulla cartella, in GB
+  space_kb "$1" | awkn '{printf "%.1f", $2/1048576}'
 }
 disk_of() {  # 1.75: {path, free_b, total_b} of the filesystem holding the folder (or its first existing ancestor)
-  d="$1"; while [ ! -d "$d" ] && [ "$d" != / ]; do d="$(dirname "$d")"; done
-  df -Pk "$d" 2>/dev/null | awkn 'NR==2{p=$6; gsub(/["\\]/, "", p); printf "{\"path\":\"%s\",\"free_b\":%.0f,\"total_b\":%.0f}", p, $4*1024, $2*1024}' | grep . || printf null
+  space_kb "$1" | awkn '{t=$1; a=$2; sub(/^[^ ]+ [^ ]+ ?/, ""); gsub(/["\\]/, ""); printf "{\"path\":\"%s\",\"free_b\":%.0f,\"total_b\":%.0f}", $0, a*1024, t*1024}' | grep . || printf null
 }
 load_pct() {
   [ -n "${CM_FAKE_LOAD_PCT:-}" ] && { printf '%s' "$CM_FAKE_LOAD_PCT"; return; }   # solo prove

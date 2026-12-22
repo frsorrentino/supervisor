@@ -129,6 +129,32 @@ with T.PrivateTmux() as tm:
     T.check("LA2 after the launch the tmux server's global environment has no child variable left; CLAUDE_CODE_DISABLE_CFC_PROMPT stays",
             not left and re.search(r"^CLAUDE_CODE_DISABLE_CFC_PROMPT=1$", glob1, re.M) is not None, f"left: {left}\n{glob1[:800]}")
 
+    # LA10 (22/12, issue 9): il catalogo dei messaggi non entra nell'ambiente; quello lasciato da un supervisor di prima se ne va
+    names = ["MSG_" + k.upper().replace(".", "_") for k in json.loads((T.PLUGIN / "messages" / "en.json").read_text())]
+    before = [k for k in names if re.search(rf"^{k}=", glob1, re.M)]
+    old_shell = dict(master_shell, MSG_MINE="tengo", **{k: "vecchio" for k in names})
+    tm("set-environment", "-g", "MSG_MINE", "tengo")
+    for k in names[:5] + ["MSG_RESTORE_SRC_REGISTRY"]:
+        tm("set-environment", "-g", k, "vecchio")
+    (home / "ws" / "personali" / "gamma").mkdir(parents=True, exist_ok=True)
+    r = launch(home / "ws" / "personali" / "gamma", env=old_shell)
+    T.wait_until(lambda: bool(logline("gamma")), 15)
+    glob2, genv = tm("show-environment", "-g").stdout, pane_env("gamma")
+    bad = [k for k in names if re.search(rf"^{k}=", glob2, re.M) or f"\n{k}=" in "\n" + genv]
+    T.check("LA10 no message of the catalogue in the tmux server or in a launched session, also when an older supervisor left them there; a MSG_ variable of the person's stays",
+            r.returncode == 0 and bool(genv) and not before and not bad and "MSG_MINE=tengo" in glob2, f"rc {r.returncode} {r.stderr[-300:]} before {len(before)} bad {bad[:5]}")
+    # un server che nasce dal lancio di una sessione di prima
+    sock2 = str(tmp / "nuovo.sock")
+    e2 = dict(old_shell, CM_TMUX_ARGS=f"-S {sock2}")
+    (home / "ws" / "personali" / "delta").mkdir(parents=True, exist_ok=True)
+    r = launch(home / "ws" / "personali" / "delta", env=e2)
+    g3 = subprocess.run(["tmux", "-S", sock2, "show-environment", "-g"], capture_output=True, text=True).stdout
+    p3 = subprocess.run(["tmux", "-S", sock2, "list-panes", "-t", "=delta", "-F", "#{pane_pid}"], capture_output=True, text=True).stdout.strip()
+    e3 = T.proc_env(p3) if p3 else ""
+    subprocess.run(["tmux", "-S", sock2, "kill-server"], capture_output=True)
+    T.check("LA10 a tmux server born from the launch of an older session: no message in it nor in the session",
+            r.returncode == 0 and bool(e3) and "HOME=" in g3 and not [k for k in names if f"\n{k}=" in "\n" + g3 + "\n" + e3], f"rc {r.returncode} {r.stderr[-300:]}")
+
     beta = home / "ws" / "personali" / "beta"
     r = launch(beta, "--bg")
     got = envpart(logline("beta"))
