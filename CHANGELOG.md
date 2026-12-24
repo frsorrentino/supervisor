@@ -2,6 +2,9 @@
 
 ## 0.3.x
 
+- **0.8.272 — 2026-12-24: the notes of claude-observe are only about supervisor's own errors (claude-observe-solo-suoi-24-12).**
+  - A failed line that named supervisor but ended with another command (`supervisor sessions | grep …`, `supervisor …; npm test`) left a note about that other command. It leaves none now. A failure of supervisor in the middle of such a line is not noted either: the exit code does not tell the two apart.
+  - Tests: OB5 and OB11 of claude-observe.
 - **0.8.271 — 2026-12-24: the ok on a card says what the person saw, and `/effort` from the phone works in a long conversation; contract 1.182 (supervisor-schede-ok-24-12).**
   - A yes on a card without options reached the session and the master with «choice: …», the answer given hours earlier to another card of the same task. The message now carries the choice of the answer it reports, or none.
   - A task declared with `wait-ok --also` did not get the ok given from the «Waiting for you» card: that card carried only bare ids, so the app could not show them, and the ok stayed on the parent without a word. `also` in `attese` and `attesa` is now `[{task, short, title}]`, for the app to show and send back; until it does, the go to the session names the tasks the ok does not cover.
