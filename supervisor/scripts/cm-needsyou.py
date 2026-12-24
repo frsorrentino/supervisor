@@ -3,6 +3,8 @@
 
   supervisor needs-you "<cosa serve>" [--until "<comando>"] [--expires 2h]
                                           questa sessione e' ferma per te: login, un codice, un tasto, un file
+  supervisor needs-you "<cosa>" --now [--expires 2m]
+                                          scade in un minuto o due (impronta, passkey, codice, tasto): suona sempre
   supervisor needs-you "<cosa>" --task ID  la richiesta va sulla sessione del compito (24/10, contratto 1.84)
   supervisor needs-you "<cosa>" --session NOME [--from CHI]
                                           da fuori da una sessione: la richiesta va sulla sessione NOME (13/11)
@@ -18,6 +20,10 @@ davvero e scompaiano quando non ci sono piu'»): con `--until "<comando>"` il re
 massimo una volta al minuto, 10 s di tempo, nella cartella di chi ha chiesto) e quando esce 0 toglie la voce e avvisa
 la sessione in casella; con `--expires 2h` (s, m, h, d; senza: 24 h) la voce scade da sola, con un avviso alla
 sessione. Dall'app il tasto «Fatto» (op attention_done) la chiude e avvisa la sessione.
+
+Urgente (22/12/2026, contratto 1.180: alle 17:31 una richiesta di impronta e' durata due minuti e la persona, al PC nella
+chat giusta, non l'ha vista): con `--now` la voce porta `urgent`, in sessions, in attention, nell'evento e nella sua
+sveglia, e l'evento non e' mai quieto, neanche con la persona al PC (at_pc).
 
 Legata a un compito (24/10/2026, contratto 1.84: la master chiede il codice di accoppiamento per un compito di
 win:ads-widget, ed e' win:ads-widget che deve passare in «Aspettano te»): con `--task ID` la voce va sulla sessione del
@@ -135,11 +141,11 @@ def pop_option(argv, opt):
     return argv[i + 1].strip(), argv[:i] + argv[i + 2:], None
 
 
-def for_session(name, reason, until=None, expires_s=None, from_=None):
+def for_session(name, reason, until=None, expires_s=None, from_=None, urgent=False):
     """La richiesta di chi non e' una sessione, sulla sessione `name`; se non e' viva, nella sua casella."""
     row = session_row(name)
     if row:
-        return mark(row, reason, until=until, expires_s=expires_s, cwd=os.getcwd(), from_=from_)
+        return mark(row, reason, until=until, expires_s=expires_s, cwd=os.getcwd(), from_=from_, urgent=urgent)
     try:
         _load("cm-inbox").put(name, M("needs_you.to_master", name=from_ or "supervisor", reason=reason), from_ or "supervisor", sender_kind="system")   # 1.179
     except Exception as e:   # noqa: BLE001
@@ -178,6 +184,19 @@ def starting(name, question, cwd=None):
     return 0
 
 
+def wake_relay():
+    """Chiede al demone del relay una push subito (push-req), se il relay e' acceso."""
+    R = CFG.get("relay") or {}
+    if not R.get("enabled"):
+        return
+    try:
+        rd = Path(cm.expand(R.get("dir") or "~/.cc-supervisor/relay")) / "push-req"
+        rd.mkdir(parents=True, exist_ok=True)
+        (rd / "hook").touch()
+    except OSError:
+        pass
+
+
 def main(argv):
     if argv[:1] == ["--starting"]:
         if len(argv) < 3 or not argv[1].strip():
@@ -185,7 +204,8 @@ def main(argv):
             return 2
         cwd_, rest, _ = pop_option(argv[2:], "--cwd")
         return starting(argv[1].strip(), " ".join(rest), cwd_)
-    session, argv, err = pop_option(list(argv), "--session")
+    urgent = "--now" in argv
+    session, argv, err = pop_option([a for a in argv if a != "--now"], "--session")
     from_, argv, err2 = pop_option(argv, "--from")
     words, until, expires, task, err3 = parse_args(argv)
     err = err or err2 or err3
@@ -198,13 +218,16 @@ def main(argv):
         if not reason or reason == "--clear":
             print(M("needs_you.usage"), file=sys.stderr)
             return 2
-        return for_session(session, reason, until=until, expires_s=expires, from_=from_)
+        return for_session(session, reason, until=until, expires_s=expires, from_=from_, urgent=urgent)
     row = own_row()
     if not row:
         print(M("needs_you.no_session"), file=sys.stderr)
         return 3
     if words and words[0] == "--clear":
-        (Path(cm.expand(CFG["state_dir"])) / "needs-you" / f"{row['session_id']}.json").unlink(missing_ok=True)
+        f = Path(cm.expand(CFG["state_dir"])) / "needs-you" / f"{row['session_id']}.json"
+        if f.exists():
+            f.unlink(missing_ok=True)
+            wake_relay()   # 22/12: chiusa, la richiesta restava sull'app fino al battito dopo (42 s, visto da supervisor-app)
         print(M("needs_you.cleared"))
         return 0
     reason = " ".join(" ".join(words).split())[:200]
@@ -219,18 +242,19 @@ def main(argv):
         target = session_row(sess) if sess else None
         asker = row.get("tmux") or row.get("name")
         if target and (target.get("tmux") or target.get("name")) != asker:
-            return mark(target, reason, until=until, expires_s=expires, cwd=os.getcwd(), task=task, from_=asker)
-        return mark(row, reason, until=until, expires_s=expires, cwd=os.getcwd(), task=task)
-    return mark(row, reason, until=until, expires_s=expires, cwd=os.getcwd())
+            return mark(target, reason, until=until, expires_s=expires, cwd=os.getcwd(), task=task, from_=asker, urgent=urgent)
+        return mark(row, reason, until=until, expires_s=expires, cwd=os.getcwd(), task=task, urgent=urgent)
+    return mark(row, reason, until=until, expires_s=expires, cwd=os.getcwd(), urgent=urgent)
 
 
-def mark(row, reason, until=None, expires_s=None, cwd=None, task=None, from_=None, source=None, quiet=False):
+def mark(row, reason, until=None, expires_s=None, cwd=None, task=None, from_=None, source=None, quiet=False, urgent=False):
     """La sessione della riga e' ferma per la persona: il file, la casella della master e la push. Anche da fuori
     (21/10/2026: cm-resume-quota.py, per una sessione senza finestra ferma sull'avviso di ripresa). 23/10: `until`
     (il comando che dice «fatto», lo prova il relay), `expires_s` (senza: un giorno), `cwd` (dove provarlo). 24/10:
     `task` (il compito a cui e' legata) e `from_` (la sessione che l'ha chiesta, quando non e' questa). 16/11
     (supervisor-blocco-permanente-16-11): `source` «block» per un blocco letto dalla trascrizione (il login): il prompt
-    dopo non la toglie, la toglie un turno riuscito; `quiet` niente righe sullo stdout (da un hook o dal sondatore)."""
+    dopo non la toglie, la toglie un turno riuscito; `quiet` niente righe sullo stdout (da un hook o dal sondatore). 22/12:
+    `urgent` (--now) una cosa che scade in un minuto o due."""
     d = Path(cm.expand(CFG["state_dir"])) / "needs-you"
     f = d / f"{row['session_id']}.json"
     d.mkdir(parents=True, exist_ok=True)
@@ -249,6 +273,8 @@ def mark(row, reason, until=None, expires_s=None, cwd=None, task=None, from_=Non
         rec["task"] = str(task)[:120]
     if from_:
         rec["from"] = str(from_)[:120]
+    if urgent:
+        rec["urgent"] = True
     if source:
         rec["source"] = str(source)[:40]
     f.write_text(json.dumps(rec, ensure_ascii=False))

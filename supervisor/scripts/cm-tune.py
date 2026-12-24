@@ -289,7 +289,7 @@ def prompt_ready(name):
     if BUSY.search(plain) or BUSY.search(screen(name)):   # plain e' su una riga: lo spinner si cerca riga per riga
         return False, "busy"
     tail = below_prompt(screen(name))
-    if "Enter to select" in tail or "to use this session only" in tail or "to adjust" in tail:
+    if re.search(r"(?i)enter to select|to use this session only|to adjust|esc to cancel", tail):   # 22/12: minuscolo dalla 2.1.355
         return False, "dialog"
     if name in REMOTE:
         return (True, "") if any(l.lstrip().startswith(GLYPHS) for l in screen(name).splitlines()) else (False, "no_prompt")
@@ -628,7 +628,7 @@ def _set_permissions(name, wanted):
         return 2
     scr = screen(name)
     tail = below_prompt(scr)
-    if "Enter to select" in tail or "to use this session only" in tail or "to adjust" in tail or "Enter to confirm" in tail or "Esc to cancel" in tail:
+    if re.search(r"(?i)enter to select|to use this session only|to adjust|enter to confirm|esc to cancel", tail):
         print(M("tune.perm_dialog", name=name))
         return 3
     start = footer_mode(scr)

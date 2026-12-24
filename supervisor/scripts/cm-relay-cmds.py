@@ -3077,6 +3077,8 @@ def execute(cmd):
                 checkpoint(row.get("cwd"))
             rc, out = run_cm("answer", tm, *pick)
             if rc != 0:
+                if (info.get("question") or {}).get("unreadable"):   # 1.181: aspetta davvero, ma il dialogo non si riconosce
+                    return False, M("relay.dialog_unreadable", name=session)
                 return False, fail_line(out, "answer failed")
             mark_answered(session, row)
             clear_waiting((row or {}).get("session_id"))

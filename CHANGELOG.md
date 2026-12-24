@@ -2,6 +2,13 @@
 
 ## 0.3.x
 
+- **0.8.270 — 2026-12-22: permission dialogs and questions of Claude Code 2.1.355 are answered again, and an urgent request for the person is never silent; contracts 1.180 and 1.181 (supervisor-permesso-footer-22-12, supervisor-needs-you-urgente-22-12).**
+  - Claude Code 2.1.355 rewrote the footer of its dialogs («tab to amend · ctrl+x r to report unwanted prompt · esc to cancel», before «Esc to cancel · Tab to amend») and the one of its questions («Ask · Header», «enter to select», «Type something else»). No dialog was recognized: no buttons on the phone, and every answer came back as «no question to answer». Both formats are now read, in any order and case, and a text that only quotes those words is not taken for a dialog; the `/model` picker is no longer one either.
+  - The countdown of a permission that Claude Code blocks by itself is read: `expires_at` and `urgent` on the question, its attention item and its event, which is never quiet. The reason of the prompt («Dangerous rm operation on …») is in the body.
+  - A session that waits on a dialog supervisor cannot read says so (`unreadable`), instead of showing no buttons; its screen is saved in `<state_dir>/dialogo-non-riconosciuto.txt` and the ledger has a `dialog-unreadable` row.
+  - Tests: `dialogo-vero-verify.py` drives the installed Claude Code with a fake local API, answers its real dialogs and checks what it receives; `dialoghi-2355-verify.py` DR1-DR6 on the real screens.
+  - `supervisor needs-you "…" --now`, for what is gone in a minute or two (a fingerprint, a passkey, a code). The request carries `urgent` in the session, in `attention`, in its event and in the wake-up, and the event is never quiet, not even with the person at the PC: that is how a fingerprint request open for two minutes went unseen on 22/12. `needs-you --clear` now takes the request off the app at once, instead of at the next heartbeat (42 s). The rule every session gets at startup names it.
+  - Tests: `urgente-verify.py` UR1-UR5; fixture `needs-you-urgent-sample.json`.
 - **0.8.269 — 2026-12-22: macOS, eight points of the audit in issue #9.**
   - **«Close» on an orphan process answered «closed» and left it alive (supervisor-chiudi-orfano-22-12).** The advice carried an epoch, the check before the signal read `ps lstart`: never equal, and «another start» counted as closed. Both now use `lstart`, in English and UTC whoever calls (terminal or cron), and a mark that does not match is a failure.
   - **A reused pid showed a ghost session (supervisor-pid-riusato-22-12).** Claude Code 2.1.355 writes `procStart` in that same form, so it is compared on macOS too; another form is not, and the live pid is enough as before.

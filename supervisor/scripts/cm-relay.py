@@ -810,7 +810,7 @@ def question_of(name, tool):
         m = re.match(r"^\s*(?:❯)?\s*(\d+)\.\s+(.*\S)\s*$", l)
         f = re.match(r"^\s*\+\s+(.*\S)\s*$", l)   # 26/11: le voci fisse in coda (answer --show)
         if f:
-            kind = {"type something": "type", "chat about this": "chat"}.get(f.group(1).lower().rstrip("."))
+            kind = {"type something": "type", "type something else": "type", "chat about this": "chat"}.get(f.group(1).lower().rstrip("."))
             if kind:
                 foot.append(kind)
             continue
@@ -833,7 +833,9 @@ ALLOW_ALL_RE = re.compile(r"don.?t ask again|non chiedere|sempre|always", re.I)
 
 def permission_body(name, tool, inp):
     """02/11: {what, body} di un dialogo di permesso. La riga dice cosa si approva, prima la descrizione e poi il comando:
-    dal payload dell'hook, che ha il comando intero, altrimenti dallo schermo. Il corpo viene dallo schermo."""
+    dal payload dell'hook, che ha il comando intero, altrimenti dallo schermo. Il corpo viene dallo schermo.
+    22/12 (1.181): anche `readable`, se sullo schermo c'è un dialogo riconosciuto, ed `expires_in`, i secondi del conto alla
+    rovescia; mancano tutti e due quando lo schermo non si è potuto leggere."""
     if tool == "AskUserQuestion" or tool == "ExitPlanMode":
         return {}
     try:
@@ -846,7 +848,37 @@ def permission_body(name, tool, inp):
     cmd = cmd or str(scr.get("command") or "").strip()
     what = ": ".join(x for x in (desc, cmd) if x)
     lines = [str(x) for x in scr.get("lines") or []] or [x for x in (desc, cmd) if x]
-    return {"what": what, "body": "\n".join(lines)} if what else {}
+    if scr.get("cut"):   # un comando più alto dello schermo: dallo schermo si legge solo la coda, l'inizio lo ha il payload
+        lines = [x for x in (desc, cmd, scr.get("reason")) if x]
+    extra = {k: scr[k] for k in ("readable", "expires_in") if k in scr}
+    return {**({"what": what, "body": "\n".join(lines)} if what else {}), **extra}
+
+
+UNREADABLE_AFTER_S = 6   # il dialogo si disegna un attimo dopo l'hook: prima non si dice che non si riconosce
+
+
+def permission_state(name, q, prev, now):
+    """1.181 (22/12/2026, supervisor-permesso-footer-22-12). Il conto alla rovescia diventa `expires_at`, tenuto fermo fra una lettura e
+    l'altra (±3 s), così lo stato non cambia ogni volta. Un permesso che aspetta con un dialogo che non si riconosce porta
+    `unreadable`: l'app lo dice, invece di restare senza tasti. La prima volta lo schermo si salva (0600) e va nel ledger."""
+    left, readable = q.pop("expires_in", None), q.pop("readable", None)
+    same = prev if prev and prev.get("asked_at") == q["asked_at"] else {}
+    if left is not None:
+        at, old = int(now + left), same.get("expires_at")
+        q["expires_at"] = old if old and abs(old - at) <= 3 else at
+    if readable is False and not q["options"] and now - q["asked_at"] >= UNREADABLE_AFTER_S:
+        q["unreadable"] = True
+        q["text"] = M("relay.dialog_unreadable", name=name)
+        if not same.get("unreadable"):
+            try:
+                p = Path(cm.expand(CFG["state_dir"])) / "dialogo-non-riconosciuto.txt"
+                scr = subprocess.run(_load("cm-sessions").TMUX + ["capture-pane", "-p", "-t", name], capture_output=True, text=True, timeout=10).stdout
+                with open(os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+                    f.write(scr)
+                ledger_write("dialog-unreadable", name=name, tool=q.get("tool") or "", file=str(p))
+            except (OSError, subprocess.SubprocessError):
+                pass
+            log(f"dialog unreadable: {name} ({q.get('tool')})")
 
 
 def followed():
@@ -1462,6 +1494,8 @@ def collect_sources(now=None):
                 # non li hanno (#4: «non ha la voce Chat about this» ×3, «no don't ask again option» ×2). allow_all:
                 # un'opzione «don't ask again» c'e'; foot: le voci fisse in coda («type», «chat»), solo se lette dallo
                 # schermo (senza, l'app fa come prima)
+                if r.get("host") in (None, "", "local"):
+                    permission_state(tm, questions[tm], (last_sessions().get(S.short_name(r.get("name") or tm, prefixes())) or {}).get("question"), now)
                 questions[tm]["allow_all"] = any(ALLOW_ALL_RE.search(str(o)) for o in opts)
                 if _FOOT.get(tm) is not None:
                     questions[tm]["foot"] = list(_FOOT[tm])
@@ -2306,6 +2340,7 @@ def _push(dry_run=False, now=None, m=None):
                 # 1.62: «quiet» anche nella sveglia, cosi' l'app sa senza leggere l'evento che non deve suonare
                 # 1.148: con l'etag e il published_at dello stato appena pubblicato, chi lo ha gia' non lo riscarica
                 fcm_send({"kind": e["kind"], "session": e["session"], "ts": e["ts"], "key": e["key"], **({"quiet": "1"} if e.get("quiet") else {}),
+                          **({"urgent": "1"} if e.get("urgent") else {}),   # 1.180
                           **fcm_pub(pub)})
             except (urllib.error.URLError, OSError, ValueError) as ex:
                 woken = False

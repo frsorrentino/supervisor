@@ -54,11 +54,61 @@ OPTION = re.compile(r"^\s*(❯|>)?\s*(\d+)\.\s+(.*\S)\s*$")
 # la casella davanti all'intestazione: «☐» qui, «[ ]» (o «[✓]») nella console di Windows (09/10, dal vivo su win)
 HEADER_BOX = re.compile(r"^\s*\[[ x✓✔]\]\s+(?=\S)")
 FOOTER = "Enter to select"
-FOOTER_PERMISSION = "Esc to cancel"   # «Esc to cancel · Tab to amend»: il dialogo di permesso (Bash, Agent, …)
+# 22/12/2026 (supervisor-permesso-footer-22-12): Claude Code 2.1.355 scrive il piè di pagina in minuscolo e in un altro ordine («tab to
+# amend · ctrl+x r to report unwanted prompt · esc to cancel»; prima «Esc to cancel · Tab to amend»). Si riconosce dalla forma: una riga
+# di soli suggerimenti «tasto to azione» separati da «·», uno dei quali è «esc to cancel», in qualunque ordine
+CANCEL_HINT = "esc to cancel"
+HINT = re.compile(r"^\S.{0,24}? to \S.{0,40}$")
+MORE_LINES = re.compile(r"^\s*[↑↓]\s*\d+ more lines?\s*$")
+# l'intestazione delle domande nella 2.1.355: «Ask · Colore», con più domande «Ask  Colore   Taglia   Submit»; prima «☐ Colore»
+ASK_HEADER = re.compile(r"^\s*Ask(?: · |\s{2,})(\S.*?)\s*$")
+# il conto alla rovescia di un permesso senza nessuno davanti: «⚠ Claude Code will automatically block this request in 0:13, to avoid
+# holding up an unattended session», anche su più righe
+COUNTDOWN = re.compile(r"automatically block this request in (?:(?:(\d+):)?(\d+):(\d\d)|(?:(\d+)\s*m(?:in)?\s*)?(\d+)\s*s)\b")
 # le voci fisse in coda al dialogo di AskUserQuestion: non sono opzioni (via master 12/09, screenshot dell'utente)
-FOOT_OPTIONS = ("type something.", "chat about this")
+FOOT_OPTIONS = ("type something.", "type something else", "chat about this")   # «else» dalla 2.1.355
 # ...ma si possono scegliere per nome: `answer NOME --text "..."` (senza numero) e `answer NOME --chat` (15/09, dal polso)
-FOOT_KIND = {"type": "type something", "chat": "chat about this"}
+FOOT_KIND = {"type": ("type something", "type something else"), "chat": ("chat about this",)}
+
+
+def foot_label(label):
+    """L'etichetta di una voce per il confronto con le voci fisse: minuscola, senza punto e senza la casella «[ ]»."""
+    return re.sub(r"^\[[ x✓✔]\]\s+", "", label.strip().lower()).rstrip(".")
+
+
+def permission_footer(lines):
+    """L'indice della riga di piè di pagina di un dialogo di permesso, o None. Un testo qualsiasi che cita quelle parole non basta:
+    la riga (o due, a capo su un pannello stretto) è fatta solo di suggerimenti, sopra c'è il cursore «❯» su una voce numerata, e
+    sotto non c'è la casella del prompt, che con un dialogo aperto non si disegna."""
+    cur = [i for i, l in enumerate(lines) if (m := OPTION.match(l)) and m.group(1)]
+    if not cur:
+        return None
+    for i in range(len(lines) - 1, cur[-1], -1):
+        for row in (lines[i], lines[i] + " " + (lines[i + 1].strip() if i + 1 < len(lines) else "")):
+            hints = [x.strip().lower() for x in row.split("·")]
+            if any(x.endswith(("to save", "this session only")) for x in hints):
+                return None   # il selettore di /model o di /effort: Invio lì salva il default
+            if CANCEL_HINT in hints and all(HINT.match(x) for x in hints):
+                below = lines[i + 1:]
+                return None if any(re.match(r"^\s*[❯>](\s|$)", x) for x in below) else i
+    return None
+
+
+def without_countdown(text):
+    """(testo senza le righe del conto alla rovescia, secondi che restano o None)."""
+    lines = text.splitlines()
+    for i, l in enumerate(lines):
+        if not l.strip().startswith("⚠"):
+            continue
+        for n in range(1, 5):
+            m = COUNTDOWN.search(" ".join(x.strip() for x in lines[i:i + n]))
+            if not m:
+                continue
+            while n < 6 and i + n < len(lines) and "session" not in lines[i + n - 1] and lines[i + n].strip() and not OPTION.match(lines[i + n]):
+                n += 1
+            h, mi, s, mi2, s2 = (int(x or 0) for x in m.groups())
+            return "\n".join(lines[:i] + lines[i + n:]), h * 3600 + (mi + mi2) * 60 + s + s2
+    return text, None
 
 
 def items(text):
@@ -136,9 +186,12 @@ def parse(text):
     """(header, domanda, [(n, label, corrente, descrizione)], footer presente). Le opzioni sono le righe
     «n. label»; la descrizione sotto (indentata, senza numero) si raccoglie (12/09: sul polso e' il testo che
     i tasti non possono mostrare)."""
-    lines = text.splitlines()
-    if not any(FOOTER in l for l in lines) and not (any(FOOTER_PERMISSION in l for l in lines)
-                                                    and any((m := OPTION.match(l)) and m.group(1) for l in lines)):
+    lines = without_countdown(text)[0].splitlines()
+    ask = next((i for i, l in enumerate(lines) if FOOTER.lower() in l.lower()), None)
+    if ask is None:   # 2.1.355: a scelta multipla il piè è «↑/↓ to navigate · space to toggle · esc to cancel»
+        ask = next((i for i, l in enumerate(lines) if "space to toggle" in l.lower() and CANCEL_HINT in l.lower()), None)
+    foot = ask if ask is not None else permission_footer(lines)
+    if foot is None:
         # 09/12/2026 (supervisor-dialogo-conferma-09-12): il dialogo a conferma, opzioni senza numero e «Enter to confirm»
         d = sessions.confirm_dialog(text)
         return ("", d[0], [(n, lab, cur, "") for n, lab, cur in d[1]], True) if d else None
@@ -146,16 +199,22 @@ def parse(text):
     for i, l in enumerate(lines):
         m = OPTION.match(l)
         if m:
-            if m.group(3).strip().lower().rstrip(".") in [f.rstrip(".") for f in FOOT_OPTIONS]:
+            if foot_label(m.group(3)) in [f.rstrip(".") for f in FOOT_OPTIONS]:
                 break   # da qui in poi solo pie' di pagina
             options.append((int(m.group(2)), m.group(3).strip(), bool(m.group(1)), ""))
             continue
-        if options and l.strip() and l.startswith("  ") and FOOTER not in l and FOOTER_PERMISSION not in l and not l.strip().startswith("─"):
+        if options and i < foot and l.strip() and l.startswith("  ") and not l.strip().startswith("─") and not MORE_LINES.match(l):
             n, lab, cur, desc = options[-1]
+            if ask is None:   # un permesso non ha spiegazioni sotto le voci: è l'etichetta che va a capo
+                options[-1] = (n, lab + " " + l.strip(), cur, desc)
+                continue
             options[-1] = (n, lab, cur, (desc + " " + l.strip()).strip())
             continue
-        if "☐" in l or "☑" in l or HEADER_BOX.match(l):
+        new = ASK_HEADER.match(l) if ask is not None and i and lines[i - 1].strip().startswith("─") else None
+        if new or "☐" in l or "☑" in l or HEADER_BOX.match(l):
             header = HEADER_BOX.sub("", l.replace("☐", "").replace("☑", "")).strip()
+            if new:
+                header = " · ".join(x for x in re.split(r"\s{2,}", new.group(1)) if x != "Submit")
             # la domanda puo' stare su piu' righe (con «│» davanti): si uniscono fino alla riga vuota o alla
             # prima opzione (12/09: la seconda riga della domanda della master andava persa)
             qlines = []
@@ -176,7 +235,8 @@ def parse(text):
         qlines = []
         for x in reversed(lines[:first]):
             xs = x.strip().lstrip("│").strip()
-            if not xs or xs[0] in "─╌":   # 02/11, dal vivo: anche il tratteggio del riquadro del comando chiude la domanda
+            # 02/11, dal vivo: anche il tratteggio del riquadro del comando chiude la domanda; 22/12: e una riga «│», il motivo del permesso
+            if not xs or xs[0] in "─╌" or (qlines and x.strip().startswith("│")):
                 break
             qlines.insert(0, xs)
         question = " ".join(qlines)
@@ -187,6 +247,12 @@ DIALOG_TITLE = re.compile(r"^(Bash command|Tool use|(Edit|Create|Read|Write) fil
 BODY_LINES = 15
 
 
+def unwrap(rows):
+    """Le righe di un comando di nuovo su una riga: quelle piene erano spezzate a metà parola, le altre a uno spazio o a capo."""
+    wide = max((len(x) for x in rows), default=0)
+    return "".join(x + ("" if len(x) == wide or k == len(rows) - 1 else " ") for k, x in enumerate(rows))
+
+
 def dialog_body(text):
     """02/11/2026 (il maintainer: «questa notifica non da alcuna informazione»): cosa si approva, dallo schermo di un dialogo di
     permesso. {command, description, lines}, o None con un dialogo «☐» o senza corpo. Sopra la domanda, dal vero con Claude
@@ -195,11 +261,15 @@ def dialog_body(text):
     d = parse(text)
     if not d or d[0]:
         return None
-    lines = text.splitlines()
+    lines = without_countdown(text)[0].splitlines()
     first = next((i for i, l in enumerate(lines) if OPTION.match(l)), 0)
     i = first - 1
+    reason = []   # 22/12: fra il riquadro e la domanda, il motivo del permesso («│ Dangerous rm operation on …»)
     while i >= 0 and lines[i].strip() and lines[i].strip()[0] not in "─╌":   # la domanda
+        if lines[i].strip().startswith("│"):
+            reason.insert(0, lines[i].strip().lstrip("│").strip())
         i -= 1
+    reason = " ".join(reason)
     raw = []
     while i >= 0 and len(raw) < BODY_LINES:
         s = lines[i].strip()
@@ -207,12 +277,23 @@ def dialog_body(text):
             break
         raw.insert(0, s)
         i -= 1
+    edges = [k for k, x in enumerate(raw) if x.startswith("╌")]
+    has_box = bool(edges)
+    if has_box:   # con una riga vuota prima della domanda il motivo sta sotto il riquadro
+        reason = " ".join([x.lstrip("│").strip() for x in raw[edges[-1] + 1:] if x.startswith("│")] + [reason]).strip()
+        raw = raw[:edges[-1] + 1]
     boxed = [x.lstrip("│").strip() for x in raw if x.startswith("│")]
-    has_box = any(x.startswith("╌") for x in raw)
+    # la cima del comando è fuori dallo schermo: quello che si legge è solo la sua coda
+    cut = len(edges) == 1
+    if len(edges) > 1 and not boxed:   # 2.1.355: il comando nel riquadro non ha più «│» davanti
+        boxed = raw[edges[0] + 1:edges[-1]]
+        raw = raw[:edges[0]]
+    elif cut and not boxed:
+        boxed, raw = raw[:edges[0]], []
     plain = [x for x in raw if x and not x.startswith(("╌", "│", "Tip:"))]
     if has_box:
-        command, description = "".join(boxed), plain[0] if plain else ""
-        body = [description, command]
+        command, description = unwrap(boxed), "" if cut else plain[0] if plain else ""
+        body = [description, command, reason]
     else:
         keep = [x for x in raw if x and not x.startswith(("╌", "Tip:"))]
         para = []
@@ -227,7 +308,7 @@ def dialog_body(text):
     body = [x for x in body if x]
     if not command and not description:
         return None
-    return {"command": command, "description": description, "lines": body}
+    return {"command": command, "description": description, "lines": body, **({"cut": True} if cut else {}), **({"reason": reason} if reason else {})}
 
 
 def show(name):
@@ -244,7 +325,7 @@ def show(name):
     # mette nello stato e l'app non offre quelle che mancano
     numbers = {o[0] for o in options}
     for n, label, _cur in items(scr):
-        if n not in numbers and label.lower().rstrip(".") in FOOT_KIND.values():
+        if n not in numbers and any(foot_label(label) in v for v in FOOT_KIND.values()):
             print(f"    + {label}")
     return 0
 
@@ -260,9 +341,9 @@ def choose(name, n, text, foot=""):
     _, question, options, _ = d
     if foot:
         want = FOOT_KIND[foot]
-        n = next((x[0] for x in items(scr) if x[1].lower().rstrip(".") == want), 0)
+        n = next((x[0] for x in items(scr) if foot_label(x[1]) in want), 0)
         if not n:
-            print(M("answer.no_foot", label=want.capitalize()))
+            print(M("answer.no_foot", label=want[0].capitalize()))
             return 2
     else:
         numbers = [o[0] for o in options]
@@ -469,7 +550,10 @@ def main(argv):
     if isinstance(t, Remote):
         TERMS[name] = t
     if argv[1] == "--body":   # 02/11: il corpo di un dialogo di permesso, per il relay
-        print(json.dumps(dialog_body(screen(name)) or {}, ensure_ascii=False))
+        # 22/12: `readable` dice se sullo schermo c'è un dialogo riconosciuto; `expires_in` i secondi del conto alla rovescia
+        scr = screen(name)
+        left = without_countdown(scr)[1] if parse(scr) else None
+        print(json.dumps({**(dialog_body(scr) or {}), "readable": bool(parse(scr)), **({"expires_in": left} if left is not None else {})}, ensure_ascii=False))
         return 0
     if argv[1] == "--show":
         return show(name)

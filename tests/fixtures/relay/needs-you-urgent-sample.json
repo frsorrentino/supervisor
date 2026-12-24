@@ -1,0 +1,38 @@
+{
+ "_": "Contract 1.180: a request made with `needs-you --now`. `urgent` is absent on every other request; the event has no `quiet`, although the session is at_pc.",
+ "session_needs_you": {
+  "reason": "Fingerprint for the sign-in on the PC",
+  "at": 1789210700,
+  "expires_at": 1789210820,
+  "urgent": true
+ },
+ "attention": {
+  "kind": "needs_you",
+  "session": "atlas-shop",
+  "ref": "atlas-shop",
+  "title": "Fingerprint for the sign-in on the PC",
+  "since": 1789210700,
+  "closes": "prompt",
+  "expires_at": 1789210820,
+  "urgent": true,
+  "wid": "wd6d58ed5ef"
+ },
+ "event": {
+  "key": "1789210701_002",
+  "kind": "needs_you",
+  "session": "atlas-shop",
+  "account": "personal",
+  "ts": 1789210701,
+  "title": "✋ atlas-shop",
+  "body": "Fingerprint for the sign-in on the PC",
+  "ref": "atlas-shop",
+  "urgent": true
+ },
+ "fcm": {
+  "kind": "needs_you",
+  "session": "atlas-shop",
+  "ts": "1789210701",
+  "key": "1789210701_002",
+  "urgent": "1"
+ }
+}

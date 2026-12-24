@@ -1,0 +1,12 @@
+ │  -filter_complex hstack=4 v.png
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ Dangerous rm operation on 'ocr/*': Claude Code can't follow the directory
+ │ changes in this command, so it can't tell what that would remove
+ ⚠ Claude Code will automatically block this request in 0:13, to avoid holding
+ up an unattended session
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+ ↑ 11 more lines
+ tab to amend · ctrl+x r to report unwanted prompt · esc to cancel
+─────────────────────────────────────────────────────────────────── demo ─

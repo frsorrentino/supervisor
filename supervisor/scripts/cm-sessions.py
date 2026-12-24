@@ -392,7 +392,7 @@ def tmux_attached():
 
 
 WAIT_LIST = re.compile(r"^[[:space:]]*[0-9]+\.[[:space:]]".replace("[[:space:]]", r"\s"), re.M)
-WAIT_HINT = re.compile(r"to select|to navigate|Tab to amend")
+WAIT_HINT = re.compile(r"(?i)to select|to navigate|tab to amend")
 
 
 # Modalita' a bassa priorita' (`/low-priority`, Claude Code 2.1.282): stato solo in memoria della sessione, niente
@@ -427,7 +427,7 @@ def confirm_dialog(text):
     righe sopra il pie' di pagina con il cursore «❯» su una di loro, alla stessa colonna dell'etichetta; una riga rientrata di
     piu' e' la spiegazione dell'opzione sopra, non un'opzione. Un dialogo numerato resta di cm-answer (OPTION)."""
     lines = str(text or "").rstrip("\n").splitlines()
-    foot = next((i for i in range(len(lines) - 1, -1, -1) if CONFIRM_FOOT in lines[i]), None)
+    foot = next((i for i in range(len(lines) - 1, -1, -1) if CONFIRM_FOOT.lower() in lines[i].lower()), None)
     if foot is None:
         return None
     j = foot - 1

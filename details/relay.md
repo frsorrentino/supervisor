@@ -1785,3 +1785,20 @@ Contract 1.179 (16/12/2026, asked by supervisor-app for the app's «Handoff» vi
 - **`/state.sessions[].handoffs_n`**: how many exchanges the session had in the window (the ones the op lists); absent = 0.
 - Fixture: `handoffs-sample.json` (master → session with a file and its outcome, session → master by send without outcome).
 - Test: `tests/handoffs-verify.py` (HF1-HF8), `tests/relay-verify.py` R18 and R94c, `tests/fav-verify.py` F8, `tests/guest-relay-verify.py` G-R5.
+
+Contract 1.180 (22/12/2026, asked by the master for supervisor-app's task app-richiesta-in-vista-22-12, after the maintainer missed a fingerprint request that lasted two minutes, at the PC and in the right chat). Additive, `v` stays 1. A request for the person can be urgent.
+
+- **`supervisor needs-you "<what>" --now`**: for what is gone in a minute or two (a fingerprint, a passkey, a code, a key). It goes with every other option (`--until`, `--expires 2m`, `--task`, `--session`).
+- **`/state.sessions[].needs_you.urgent: true`** and **`/state.attention[].urgent: true`** on the item of kind `needs_you`; absent = not urgent.
+- **Event `needs_you`**: `urgent: true`, and never `quiet`, also when the session is `at_pc`. Its FCM data message carries `urgent: "1"` and no `quiet`. The other events of that session stay quiet as before.
+- Fixture: `needs-you-urgent-sample.json` (`session_needs_you`, `attention`, `event`, `fcm`).
+- Test: `tests/urgente-verify.py` (UR1-UR5).
+
+Contract 1.181 (22/12/2026, asked by the master after the maintainer could not answer a permission from the web app). Additive, `v` stays 1. A permission that expires by itself, and a dialog that cannot be read.
+
+- **`/state.sessions[].question.expires_at`** (epoch) and **`urgent: true`**: Claude Code shows «will automatically block this request in m:ss» and blocks it at that time. Read from the screen and kept still between two readings. Absent = no countdown. Same two fields on the `/state.attention[]` item of kind `question`.
+- **Event `question`**: `urgent: true` and never `quiet` with a countdown, `urgent: "1"` in its FCM data. If the countdown appears after the question was announced, the event is sent once more with the same `ref`.
+- **`question.unreadable: true`** (also on the attention item): the session waits, but supervisor does not recognize the dialog on its screen, so `options` is empty and the op `answer` returns ok false with the same sentence as `question.text`. The app should show that text and no answer buttons. Never in the first 6 seconds, while the dialog is still being drawn.
+- `question.foot` has `type` also for «Type something else» (Claude Code 2.1.355), which no longer offers «Chat about this».
+- `question.body` includes the reason of the prompt; when the command is taller than the screen, its beginning comes from the hook.
+- Test: `tests/dialoghi-2355-verify.py` (DR1-DR6), `tests/dialogo-vero-verify.py` (DV1-DV5, the installed Claude Code).

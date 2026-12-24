@@ -1,0 +1,36 @@
+
+
+❯ ciao
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Cose
+
+  Quali?
+  ❯ 1. [ ] A
+           a
+    2. [ ] B
+           b
+    3. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel

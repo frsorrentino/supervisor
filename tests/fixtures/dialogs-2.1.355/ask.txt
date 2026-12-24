@@ -1,0 +1,36 @@
+
+
+❯ ciao
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+  Ask · Colore
+
+  Quale colore?
+  ❯ 1. Rosso
+       caldo
+    2. Blu
+       freddo
+    3. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel

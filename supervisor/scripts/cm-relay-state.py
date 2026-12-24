@@ -634,6 +634,10 @@ def build_session(row, src):
         if kind == "permission" and q.get("what"):   # 1.101: cosa si approva, sempre dalla maschera
             question["what"] = redact_preview(one_line(q["what"]))[:WHAT_MAX]
             question["body"] = redact_preview(str(q.get("body") or ""))[:BODY_MAX]
+        if q.get("expires_at"):   # 1.181: Claude Code blocca da solo la richiesta a quell'ora
+            question["expires_at"], question["urgent"] = int(q["expires_at"]), True
+        if q.get("unreadable"):   # 1.181: il dialogo aspetta ma non si riconosce, da qui non si può rispondere
+            question["unreadable"] = True
     rt = (src.get("runtime") or {}).get(tmux) or {}
     out = {
         "id": row.get("session_id") or tmux,
@@ -729,6 +733,9 @@ def build_session(row, src):
     if (src.get("needs_you") or {}).get(tmux) and st != "gone":
         nyu = src["needs_you"][tmux]
         out["needs_you"] = {"reason": one_line(nyu.get("reason") or "")[:200], "at": int(nyu.get("at") or 0)}
+        # 1.180 (22/12/2026): `needs-you --now`, una cosa che scade in un minuto o due; assente = no
+        if nyu.get("urgent"):
+            out["needs_you"]["urgent"] = True
         # 1.80 (23/10): come si chiude da sola — `until` (il relay prova un comando) e `expires_at`; assenti = solo il prompt dopo
         if nyu.get("until"):
             out["needs_you"]["until"] = True
@@ -1036,11 +1043,13 @@ def build_state(src, now, fit=True):
     # 1.80 (23/10): ogni voce dice come si chiude (`closes`: answer, prompt, check, expires) e, se scade, quando
     # (`expires_at`); «Fatto» dall'app (op attention_done) chiude needs_you, turn_blocking, turn_failed, quota_limit, task_red
     att = [{"kind": "question", "session": s["name"], "ref": s["question"]["id"],
-            "title": s["question"].get("what") or s["question"].get("preview") or s["question"]["text"][:200], "since": s["question"]["asked_at"], "closes": "answer"}
+            "title": s["question"].get("what") or s["question"].get("preview") or s["question"]["text"][:200], "since": s["question"]["asked_at"], "closes": "answer",
+            **{k: s["question"][k] for k in ("urgent", "expires_at", "unreadable") if s["question"].get(k)}}
            for s in sessions if s.get("question")]
     att += [dict({"kind": "needs_you", "session": s["name"], "ref": s["name"], "title": redact_preview(s["needs_you"]["reason"]), "since": s["needs_you"]["at"],
                   "closes": "check" if s["needs_you"].get("until") else "prompt"},
-                 **({"expires_at": s["needs_you"]["expires_at"]} if s["needs_you"].get("expires_at") else {}))
+                 **({"expires_at": s["needs_you"]["expires_at"]} if s["needs_you"].get("expires_at") else {}),
+                 **({"urgent": True} if s["needs_you"].get("urgent") else {}))
             for s in sessions if s.get("needs_you")]
     att += [{"kind": "turn_blocking", "session": s["name"], "ref": s["name"], "title": redact_preview(s["turn_blocking"]["text"]), "since": s["turn_blocking"]["at"], "closes": "prompt"}
             for s in sessions if s.get("turn_blocking") and not s.get("needs_you")]
@@ -1369,8 +1378,12 @@ def events_between(prev, cur, now, seq=1, warn_pct=95):
         if p is None and s["state"] != "gone":
             add("launched", s, f"▶ {name}", s.get("project") or "")
         pq, q = (p or {}).get("question"), s.get("question")
-        if q and (not pq or pq.get("id") != q["id"]):
+        # 1.181: la stessa domanda si annuncia di nuovo se il conto alla rovescia compare dopo
+        if q and (not pq or pq.get("id") != q["id"] or (q.get("urgent") and not pq.get("urgent"))):
             add("question", s, name, q.get("what") or q["text"], q["id"])
+            if q.get("urgent"):
+                out[-1].pop("quiet", None)
+                out[-1]["urgent"] = True
         if pq and not q:
             add("answered", s, name, "", pq.get("id"))
         po, o = (p or {}).get("outcome"), s.get("outcome")
@@ -1379,6 +1392,9 @@ def events_between(prev, cur, now, seq=1, warn_pct=95):
         # 1.68: «ferma per te» e la fine turno bloccante, un evento quando compaiono o cambiano
         if s.get("needs_you") and (p is None or (p.get("needs_you") or {}).get("at") != s["needs_you"]["at"]):
             add("needs_you", s, f"✋ {name}", s["needs_you"]["reason"], name)
+            if s["needs_you"].get("urgent"):   # 1.180: mai quieta, neanche con la persona al PC
+                out[-1].pop("quiet", None)
+                out[-1]["urgent"] = True
         elif s.get("turn_blocking") and p is not None and (p.get("turn_blocking") or {}) != s["turn_blocking"]:
             add("turn_blocking", s, f"✋ {name}", s["turn_blocking"]["text"], name)
         if s["state"] == "gone" and p is not None and p["state"] != "gone":
