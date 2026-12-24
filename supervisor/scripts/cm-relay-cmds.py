@@ -2100,7 +2100,7 @@ def approve_task(cmd, arg):
         return False, fail_line(str(e), "task approve failed")
     finally:
         con.close()
-    wake_after_approve(tid, text)
+    wake_after_approve(tid, text, [] if isinstance(seen, list) else also)
     return True, M("relay.cmd_approved_choice", task=tid, choice=choice) if choice else M("relay.cmd_approved", task=tid)
 
 
@@ -2164,18 +2164,21 @@ def standby_op(cmd, arg):
     return True, M("relay.cmd_standby_on" if on else "relay.cmd_standby_off", task=tid)
 
 
-def wake_after_approve(tid, text):
+def wake_after_approve(tid, text, uncovered=()):
     """P4 (22/10/2026): «Approva» risveglia. 21/10 alle 20:38 l'ok c'era e nessuno se n'e' accorto per 46 minuti: la
     sessione aspettava la master, la master si fidava della riga «Ti aspettano». Ora la sessione responsabile (dal
     registro: tasks.session o where.session) riceve subito il via con `talk` (staccato: il bus non aspetta; chiusa →
     resta nella casella), la master lo sa se non e' lei, e il «ferma per te» della sessione (needs-you/<sid>.json) si
-    spegne, cosi' «Ti aspettano» cade alla push seguente."""
+    spegne, cosi' «Ti aspettano» cade alla push seguente. `uncovered` (1.182): i compiti di --also a cui l'ok non e' passato,
+    perche' l'app non ha detto di averne mostrato l'elenco: la sessione lo legge nel via, non dalla guardia che ferma il push."""
     info = _json_cmd("task", "show", tid, "--json", expect="{") or {}
     task = (info.get("contract") or {}).get("task") or {}
     sess = str(info.get("session") or (task.get("where") or {}).get("session") or "")
     master = str((CFG.get("workspace") or {}).get("root_session_name") or "master")
     what = next((a.get("what") for a in reversed(info.get("approvals") or []) if isinstance(a, dict) and a.get("what") and a.get("what") != "confirmed"), "") or text
-    choice = next((a.get("choice") for a in reversed(info.get("approvals") or []) if isinstance(a, dict) and a.get("by_") and a.get("choice")), None)
+    # 24/12/2026 (supervisor-schede-ok-24-12): la scelta dell'ultima risposta, non l'ultima scelta del compito: il 23/12 un si' senza
+    # opzioni e' partito con «scelta: …» della scheda di tre ore prima
+    choice = next((a for a in reversed(info.get("approvals") or []) if isinstance(a, dict) and a.get("by_") and a.get("what") != "confirmed"), {}).get("choice")
     if choice:   # 1.81: la scelta della persona arriva alla sessione nel messaggio di ok
         what = f"{S.one_line(str(what))[:170]}; " + M("relay.approve_choice", choice=S.one_line(str(choice))[:24])
     kw = {"person": M("tasks.person"), "task": tid, "when": time.strftime("%H:%M"), "what": S.one_line(str(what))[:200]}
@@ -2205,6 +2208,8 @@ def wake_after_approve(tid, text):
     wake = ""
     if sess:
         wake = M("relay.approve_wake", **kw)
+        if uncovered:
+            wake += " " + M("relay.approve_uncovered", tasks=", ".join(uncovered))
         if ":" in sess or _load("cm-rsession").resolve(sess):   # 05/11: su win `task show` non c'e': la carta va col via
             wake += "\n\n" + M("tasks.card_remote", task=tid, title=S.one_line(str(task.get("title") or ""))[:200],
                                  expected=S.one_line(str((task.get("outcome") or {}).get("expected") or "-"))[:300],

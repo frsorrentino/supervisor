@@ -207,7 +207,7 @@ DEC = {"key": "a1b2c3d4e5f6", "title": "Pubblico la 1.4 sul Play Store?", "cause
 FIXREG = [
     {"id": RL.S.wid_approval("app-x", 1794849000), "type": "carta", "kind": "ok", "session": "alfa", "task": "app-x", "text": "Pubblico la 1.4 sul Play Store?", "options": None,
      "at": 1794849000, "answer": {"op": "approve", "arg": "app-x"}, "decision": DEC, "plan_start": "La 1.4 porta la riga nuova in home.", "asks": "ok", "where": "here",
-     "precedent": None, "also": None, "_short": "pubblica 1.4", "card": {"what": "Pubblico la 1.4 sul Play Store?", "where": "Play Store", "undo": "si", "undo_how": "ritiro la release"},
+     "precedent": None, "also": [{"task": "app-x2", "short": "note di rilascio", "title": "Note di rilascio della 1.4 in italiano e in inglese"}], "_short": "pubblica 1.4", "card": {"what": "Pubblico la 1.4 sul Play Store?", "where": "Play Store", "undo": "si", "undo_how": "ritiro la release"},
      "files": None, "_advice": {"text": "le prove sono verdi", "approve": True}, "_card": None, "silence_ok": False},
     {"id": W("prova", "app-y", 1301), "type": "carta", "kind": "prova", "session": "alfa", "task": "app-y", "_short": "riga in home", "files": None,
      "text": "home: apri la home; impostazioni: cambia tema", "options": None, "at": 1794849100, "answer": {"op": "prova", "arg": "1301,1302"},

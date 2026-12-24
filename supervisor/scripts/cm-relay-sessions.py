@@ -40,6 +40,8 @@ def suggestion_act(cmd, arg):
         return True, M("relay.cmd_suggestion_gone")
     if code == "bad_choice":
         return False, M("relay.cmd_suggestion_bad_choice", choice=str(choice or ""))
+    if code == "needs_choice":
+        return False, M("relay.cmd_suggestion_needs_choice", options=", ".join(map(str, hit.get("options") or [])))
     row = {"id": hit["id"], "key": hit.get("key"), "kind": hit.get("kind"), "source": hit.get("source") or "master", "action": code, "by": cmd.get("by")}
     if code == "chosen":
         row["choice"] = choice

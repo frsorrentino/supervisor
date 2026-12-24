@@ -87,7 +87,13 @@
         "asks": "ok",
         "where": "here",
         "precedent": null,
-        "also": null,
+        "also": [
+          {
+            "task": "app-x2",
+            "short": "note di rilascio",
+            "title": "Note di rilascio della 1.4 in italiano e in inglese"
+          }
+        ],
         "card": {
           "what": "Pubblico la 1.4 sul Play Store?",
           "where": "Play Store",

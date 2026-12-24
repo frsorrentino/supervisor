@@ -1802,3 +1802,12 @@ Contract 1.181 (22/12/2026, asked by the master after the maintainer could not a
 - `question.foot` has `type` also for «Type something else» (Claude Code 2.1.355), which no longer offers «Chat about this».
 - `question.body` includes the reason of the prompt; when the command is taller than the screen, its beginning comes from the hook.
 - Test: `tests/dialoghi-2355-verify.py` (DR1-DR6), `tests/dialogo-vero-verify.py` (DV1-DV5, the installed Claude Code).
+
+Contract 1.182 (24/12/2026, asked by the master after an ok on a card with `--also` did not reach the declared task, agreed with supervisor-app). Additive, `v` stays 1, except the shape of `also` in `attese` and `attesa`, which no app read until now.
+
+- **`attese`/`attesa`: `also`** is `[{task, short, title}]` (it was the bare ids), null when the card declares none. The app shows the list, and only then sends `also: [id…]` with op `approve`, with or without `choice`. `actions[].cmd` does not carry it: an app that sends the button as it is, without having shown the list, still approves the parent only. `/state.approvals[].also` stays `[{task, short}]`.
+- **An ok without the list** on a card that has one: the go to the session names the tasks it does not cover («questo ok NON vale per …»), so the session asks for theirs at once instead of finding out from the guard.
+- **The go to the session and the line to the master** carry a choice only if the answer they report has one. A yes on a card without options used to carry the choice of an earlier card of the same task.
+- **op `suggestion`, `action: accept`** on an item of kind `choice` returns ok false with its options, and the item stays: use `choose`. It used to send the prompt with `{choice}` still in it.
+- Fixture: `attese-rd-sample.json`, regenerated: its ok card has `also`.
+- Test: `tests/schede-ok-verify.py` (SK1-SK7), `tests/riallineamento-dati-verify.py` RD6.

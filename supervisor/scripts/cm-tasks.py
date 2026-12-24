@@ -871,6 +871,15 @@ def request_also(con, tid):
     return (json.loads(a["also"]), a["at"]) if a and a["also"] else ([], None)
 
 
+def also_view(con, ids, mask):
+    """1.182 (24/12/2026): i compiti di --also come li mostra la carta, [{task, short, title}]: un id non dice che cosa si approva."""
+    out = []
+    for x in ids:
+        r = con.execute("SELECT * FROM tasks WHERE id=?", (x,)).fetchone()
+        out.append({"task": x, "short": short_of(_contract_task(r)) if r else None, "title": mask(r["title"] or "") if r else None})
+    return out
+
+
 def also_approve(con, parent, ids, by, text):
     """L'ok della carta ai compiti che dichiarava: cita il padre. Niente catena (un figlio non passa l'ok ai suoi), niente
     scelta al posto della persona, e un compito chiuso o gia' approvato resta com'e'."""
@@ -2733,7 +2742,7 @@ def decisions(con, now_=None, snoozed=False):
             items.append((("o", tid), None, dict(base, kind="ok", asks="choice" if a and a["options"] else "ok", what=a["what"] if a else None, where_to=a["where_"] if a else None,
                                                  options=json.loads(a["options"]) if a and a["options"] else None, since=int(a["at"]) if a else int(r["updated_at"]),
                                                  where="here", untested=a["untested"] if a else None, undo=a["undo"] if a else None, undo_how=a["undo_how"] if a else None,
-                                                 precedent=precedent_of(con, tid), also=json.loads(a["also"]) if a and a["also"] else None, needs_you=None,
+                                                 precedent=precedent_of(con, tid), also=also_view(con, json.loads(a["also"]), mask) if a and a["also"] else None, needs_you=None,
                                                  files=files_of(a["files"]) if a else None, advice=advice_of(a["advice"]) if a else None,
                                                  silence_until=int(a["silence_until"]) if a and a["silence_until"] else None,
                                                  silence_ok=silence_ok(t, approval=a) if a else False)))

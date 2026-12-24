@@ -71,6 +71,7 @@ WAIT_S = float(T.get("timeout_s") or 8)
 COMPACT_WAIT_S = float(T.get("compact_timeout_s") or 300)
 COMPACTING = "Compacting conversation"   # lo spinner del riassunto (Claude Code 2.1.301), anche prima di un cambio di modello
 SWITCH_WAIT_S = float(T.get("switch_timeout_s") or 30)   # dopo «1» nel dialogo «Switch model?»: hook e ridisegno
+EFFORT_ASK = "Change effort level?"   # 24/12/2026, 2.1.353-357: lo stesso dialogo dopo «s» in /effort
 SWITCH_ASK, SWITCH_YES = "Switch model?", "Yes, switch to"   # 2.1.309-310: il dialogo dopo «s» in una conversazione in cache
 ORDER =["low", "medium", "high", "xhigh", "max", "ultracode"]   # le posizioni del cursore, da sinistra
 # Claude Code 2.1.283 (dal vivo il 26/09/2026): la lista di /model scorre — sette voci a schermo su undici, «↑ n.» sulla
@@ -237,18 +238,6 @@ def below_prompt(scr):
     lines = str(scr or "").splitlines()
     last = max((i for i, l in enumerate(lines) if l.lstrip().startswith(GLYPHS)), default=-1)
     return flat("\n".join(lines[last + 1:] if last >= 0 else lines)) if last >= 0 else flat(scr)
-
-
-def wait_new(name, pattern, before, timeout=None):
-    """L'ultima corrispondenza di `pattern` quando ce n'e' una in piu' di `before`: una conferma rimasta a schermo da
-    un cambio precedente non deve passare per quella di questo cambio."""
-    end = time.time() + (timeout or WAIT_S)
-    while time.time() < end:
-        found = re.findall(pattern, flat(screen(name)))
-        if len(found) > before:
-            return found[-1]
-        time.sleep(0.25)
-    return None
 
 
 def wait_for(name, pred, timeout=None):
@@ -435,13 +424,13 @@ def cancel(name, marker=None):
         time.sleep(0.25)
 
 
-def switch_dialog(scr):
-    """True se in fondo allo schermo c'e' il dialogo «Switch model?» (2.1.309-310): il riquadro sotto l'ultimo bordo
+def switch_dialog(scr, ask=SWITCH_ASK):
+    """True se in fondo allo schermo c'e' il dialogo «Switch model?» (2.1.309-310; `ask` EFFORT_ASK per l'effort): il riquadro sotto l'ultimo bordo
     «▔▔▔». Solo li': la conversazione sopra puo' contenere le stesse parole."""
     lines = str(scr or "").splitlines()
     top = max((i for i, l in enumerate(lines) if "▔▔▔▔" in l), default=-1)
     block = flat("\n".join(lines[top + 1:])) if top >= 0 else flat("\n".join(lines[-12:]))
-    return SWITCH_ASK in block and SWITCH_YES in block
+    return ask in block and SWITCH_YES in block
 
 
 def picker_open(scr):
@@ -574,6 +563,24 @@ def effort_session_key(scr):
     return "s"
 
 
+def wait_effort(name, pattern, before):
+    """La conferma di /effort: l'ultima corrispondenza di `pattern` quando ce n'e' una in piu' di `before` (una rimasta a schermo da un
+    cambio precedente non vale per questo). 24/12/2026 (supervisor-schede-ok-24-12): in una conversazione grande e in cache Claude
+    Code chiede prima «Change effort level?»; nessuno rispondeva, e dopo 10 s l'Esc annullava il cambio («conferma non arrivata»,
+    22/12 dalla web app). La persona l'effort l'ha gia' scelto: si preme «1» una volta, mai Invio, come per «Switch model?»."""
+    end, pressed = time.time() + WAIT_S, False
+    while time.time() < end:
+        scr = screen(name)
+        found = re.findall(pattern, flat(scr))
+        if len(found) > before:
+            return found[-1]
+        if not pressed and switch_dialog(scr, EFFORT_ASK):
+            keys(name, "1", pause=0.3)
+            pressed, end = True, time.time() + max(WAIT_S, SWITCH_WAIT_S)
+        time.sleep(0.25)
+    return None
+
+
 def _set_effort(name, level):
     if level not in efforts():
         print(M("tune.bad_effort", effort=level, choices=", ".join(efforts())))
@@ -595,10 +602,13 @@ def _set_effort(name, level):
     pat = r"Set effort level to (\w+) \(this session only\)"
     before = len(re.findall(pat, flat(screen(name))))
     keys(name, effort_session_key(scr), pause=0.3)
-    got = wait_new(name, pat, before)
+    got = wait_effort(name, pat, before)
     if not got:
+        what = excerpt(screen(name))   # cosa mostrava la sessione prima di chiudere, come per il modello
         cancel(name, EFFORT_MARK)
         print(M("tune.no_confirm", name=name))
+        if what:
+            print(M("tune.screen_was", screen=what))
         return 4
     if got.lower() != level:
         print(M("tune.effort_other", name=name, got=got, effort=level))

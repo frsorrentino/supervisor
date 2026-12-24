@@ -10,6 +10,8 @@ DV2 permesso su un pannello di 44 colonne (piè di pagina a capo o tagliato): op
 DV3 domanda: intestazione, testo, opzioni con spiegazione, «+ Type something else»; «2» → Claude riceve quella etichetta
 DV4 domanda con --text → Claude riceve il testo
 DV5 il selettore di /model non è una domanda: answer non preme niente
+DV6 /effort in una conversazione grande e in cache: Claude Code chiede «Change effort level?» (24/12/2026, supervisor-schede-ok-24-12:
+    il 22/12 dalla web app «conferma non arrivata»); cm-tune risponde sì e l'effort cambia, solo per questa sessione
 """
 import json
 import os
@@ -37,12 +39,12 @@ cfg.write_text(json.dumps({"language": "it", "state_dir": str(tmp / "s"), "accou
 procs = []
 
 
-def start(tm, name, tool, cols=100, prompt="ciao"):
+def start(tm, name, tool, cols=100, prompt="ciao", extra=(), cached=None):
     d = tmp / name
     (d / "home/.claude").mkdir(parents=True)
     (d / "work").mkdir()
     port = d / "port"
-    procs.append(subprocess.Popen([sys.executable, str(T.ROOT / "tests/lib/fake_api.py"), str(port), json.dumps(tool), str(d / "results")]))
+    procs.append(subprocess.Popen([sys.executable, str(T.ROOT / "tests/lib/fake_api.py"), str(port), json.dumps(tool), str(d / "results"), *([str(cached)] if cached else [])]))
     end = time.time() + 10
     while time.time() < end and not (port.exists() and port.read_text()):
         time.sleep(0.1)
@@ -53,13 +55,19 @@ def start(tm, name, tool, cols=100, prompt="ciao"):
     subprocess.run(["tmux", "-L", tm.socket, "new-session", "-d", "-s", name, "-x", str(cols), "-y", "40", "-c", str(d / "work"), "env", "-i",
                     f"PATH={os.environ['PATH']}", "TERM=xterm-256color", "LANG=C.UTF-8", f"HOME={d / 'home'}", f"CLAUDE_CONFIG_DIR={d / 'home/.claude'}",
                     f"ANTHROPIC_BASE_URL=http://127.0.0.1:{port.read_text()}", f"ANTHROPIC_API_KEY={KEY}", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1",
-                    "DISABLE_AUTOUPDATER=1", CLAUDE, "--permission-mode", "default", prompt], check=True)
+                    "DISABLE_AUTOUPDATER=1", CLAUDE, "--permission-mode", "default", *extra, prompt], check=True)
 
 
 def answer(tm, *a):
     env = {**os.environ, "CC_SUPERVISOR_CONFIG": str(cfg), "CM_TMUX_ARGS": f"-L {tm.socket}", "HOME": str(tmp)}
     env.pop("TMUX", None)
     return subprocess.run([sys.executable, str(T.SCRIPTS / "cm-answer.py"), *a], capture_output=True, text=True, env=env, timeout=60)
+
+
+def tune(tm, *a):
+    env = {**os.environ, "CC_SUPERVISOR_CONFIG": str(cfg), "CM_TMUX_ARGS": f"-L {tm.socket}", "HOME": str(tmp)}
+    env.pop("TMUX", None)
+    return subprocess.run([sys.executable, str(T.SCRIPTS / "cm-tune.py"), *a], capture_output=True, text=True, env=env, timeout=90)
 
 
 def screen(tm, name):
@@ -102,6 +110,7 @@ try:
         start(tm, "domanda", ASK)
         start(tm, "testo", ASK)
         start(tm, "modello", bash, prompt="/model")
+        start(tm, "effort", {"name": "Bash", "input": {"command": "pwd", "description": "Cartella"}}, extra=("--model", "claude-opus-4-8", "--effort", "high"), cached=432000)
         r = show(tm, "permesso")
         b = json.loads(answer(tm, "permesso", "--body").stdout or "{}")
         T.check(f"DV1 {version}: the Bash permission dialog is read, first option Yes, last No, command and description in the body",
@@ -128,6 +137,12 @@ try:
         before = screen(tm, "modello")
         a = answer(tm, "modello", "2")
         T.check("DV5 the /model picker is not a question: refused, nothing pressed", "Select model" in before and a.returncode == 1 and screen(tm, "modello") == before, a.stdout + before)
+        wait(lambda: "done" in screen(tm, "effort") or "● ok" in screen(tm, "effort"))
+        time.sleep(1)
+        a = tune(tm, "effort", "effort", "max")
+        scr = screen(tm, "effort")
+        T.check("DV6 /effort on a large cached conversation: the «Change effort level?» dialog is answered, the effort changes for this session only",
+                a.returncode == 0 and "Set effort level to max (this session only)" in scr and "Change effort level?" not in scr, a.stdout + a.stderr + scr)
 finally:
     for p in procs:
         p.kill()

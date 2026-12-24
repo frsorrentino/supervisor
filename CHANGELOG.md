@@ -2,6 +2,12 @@
 
 ## 0.3.x
 
+- **0.8.271 — 2026-12-24: the ok on a card says what the person saw, and `/effort` from the phone works in a long conversation; contract 1.182 (supervisor-schede-ok-24-12).**
+  - A yes on a card without options reached the session and the master with «choice: …», the answer given hours earlier to another card of the same task. The message now carries the choice of the answer it reports, or none.
+  - A task declared with `wait-ok --also` did not get the ok given from the «Waiting for you» card: that card carried only bare ids, so the app could not show them, and the ok stayed on the parent without a word. `also` in `attese` and `attesa` is now `[{task, short, title}]`, for the app to show and send back; until it does, the go to the session names the tasks the ok does not cover.
+  - `effort` from the phone or the web app failed with «confirmation not received» in a large conversation still in cache: Claude Code asks «Change effort level?» first, as it does for the model, and supervisor did not answer. It now does, and when a confirmation is missing it says what was on the screen.
+  - The op `suggestion` refuses `accept` on a choice: it used to send the prompt to the master with `{choice}` still in it.
+  - Tests: `schede-ok-verify.py` SK1-SK7; `dialogo-vero-verify.py` DV6, on the installed Claude Code; fixture `attese-rd-sample.json` regenerated.
 - **0.8.270 — 2026-12-22: permission dialogs and questions of Claude Code 2.1.355 are answered again, and an urgent request for the person is never silent; contracts 1.180 and 1.181 (supervisor-permesso-footer-22-12, supervisor-needs-you-urgente-22-12).**
   - Claude Code 2.1.355 rewrote the footer of its dialogs («tab to amend · ctrl+x r to report unwanted prompt · esc to cancel», before «Esc to cancel · Tab to amend») and the one of its questions («Ask · Header», «enter to select», «Type something else»). No dialog was recognized: no buttons on the phone, and every answer came back as «no question to answer». Both formats are now read, in any order and case, and a text that only quotes those words is not taken for a dialog; the `/model` picker is no longer one either.
   - The countdown of a permission that Claude Code blocks by itself is read: `expires_at` and `urgent` on the question, its attention item and its event, which is never quiet. The reason of the prompt («Dangerous rm operation on …») is in the body.

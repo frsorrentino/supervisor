@@ -249,7 +249,7 @@ def for_state(now=None):
 
 def act(sid, action, now=None, choice=None):
     """L'op suggestion: (codice, voce). codice: accepted | hidden | never | chosen | discussed | gone | bad_action |
-    bad_choice. accept e choose tolgono la voce (chi chiama manda il prompt), later la nasconde, never la toglie e mette
+    bad_choice | needs_choice (1.182: accept su una scelta, la voce resta). accept e choose tolgono la voce (chi chiama manda il prompt), later la nasconde, never la toglie e mette
     la sua key fra quelle da saltare, discuss la lascia dov'e'. gone (1.87): l'id non c'e' piu' — per l'app e' fatto."""
     if action not in ACTIONS:
         return "bad_action", None
@@ -261,7 +261,10 @@ def act(sid, action, now=None, choice=None):
     code = ACTIONS[action]
     if hit and action == "choose" and choice not in (hit.get("options") or []):
         code = "bad_choice"
-    if not hit or code in ("bad_choice", "discussed"):
+    # 24/12/2026 (contratto 1.182): accept su una scelta mandava alla master il prompt con «{choice}» ancora dentro
+    if hit and action == "accept" and hit.get("kind") == "choice" and hit.get("options"):
+        code = "needs_choice"
+    if not hit or code in ("bad_choice", "needs_choice", "discussed"):
         if swept:
             save(d, now)
             ledger_write(rows)
