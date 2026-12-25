@@ -393,7 +393,7 @@ else
   # 24/11/2026 (supervisor-lancio-trascrizione-24-11): senza CLAUDE_CODE_CHILD_SESSION. Una sessione lanciata dal Bash di una sessione Claude
   # (la master) lo eredita, anche dall'ambiente globale del server tmux, e Claude Code (2.1.331) la tratta da figlia: la
   # trascrizione resta spenta, salvo che `tmux show-environment -g` (250 ms al massimo) lo veda nell'ambiente globale. Col
-  # PC carico la prova scade, e il 24/11 alle 12:43 derattizzazione e' partita senza trascrizione. La sessione nuova non e'
+  # PC carico la prova scade, e il 24/11 alle 12:43 una sessione e' partita senza trascrizione. La sessione nuova non e'
   # figlia di nessuno: il segno si toglie, qui e nel --bg
   # 24/11/2026 (supervisor-lancio-ambiente-24-11): con lui tutte le variabili figlie di Claude Code (CM_ENV_UNSET, cm-lib.sh)
   cm_tmux new-session -d -s "$NOME" -c "$CARTELLA" env "${CM_ENV_UNSET[@]}" ${ENVARGS[@]+"${ENVARGS[@]}"} "$CLAUDE" ${ARGS[@]+"${ARGS[@]}"}

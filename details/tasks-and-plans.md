@@ -264,7 +264,7 @@ from its own facts, never from the text and with no model:
 
 - **alta**: an ok with «undo: no» (it cannot be taken back), an outcome `deploy`
   (it writes to production), or a folder under `tasks.high_stakes_dirs`
-  (by default `personali/rino`, `clienti`, `enti`, relative to the projects' root);
+  (by default `clienti` and `enti`, relative to the projects' root);
 - **bassa**: a task of type `chore`, `verify` or `test`;
 - **media**: everything else.
 

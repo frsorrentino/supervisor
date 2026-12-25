@@ -2778,8 +2778,8 @@
     {
       "id": "6f1c2d3e-1362-4000-8000-000000001362",
       "ok": true,
-      "text": "{\"id\": \"9f2c1a7b3e4d5c62\", \"path\": \"/home/demo/ws/energy-manager/Determina.pages\", \"at\": 1789910020, \"kind\": \"none\", \"why\": \"type\"}",
-      "etag": "d474beef1ac65d8a",
+      "text": "{\"id\": \"9f2c1a7b3e4d5c62\", \"path\": \"/home/demo/ws/progetto-mulino/Determina.pages\", \"at\": 1789910020, \"kind\": \"none\", \"why\": \"type\"}",
+      "etag": "c40a6152b7cfadbf",
       "at": 1789910021
     },
     {

@@ -144,7 +144,7 @@ def f3():
 check("F3 outside the workspace (elsewhere, with «..», through a link) or a missing folder → exit 2, config unchanged; "
       "remove of a non-favourite → exit 3", f3)
 
-grp = ws / "personali" / "antonietta"
+grp = ws / "personali" / "gruppo-esempio"
 for n in ("a", "b", "c", ".nascosta", "_archivio"):
     (grp / n).mkdir(parents=True, exist_ok=True)
 (grp / "sciolto.txt").write_text("x")

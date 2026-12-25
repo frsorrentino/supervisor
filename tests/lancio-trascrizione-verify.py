@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Una sessione lanciata da una sessione Claude salva la sua trascrizione (24/11/2026, supervisor-lancio-trascrizione-24-11).
 
-Il 24/11 alle 12:43 derattizzazione, lanciata con supervisor launch dal Bash della master, diceva «Transcript saving is
+Il 24/11 alle 12:43 una sessione lanciata con supervisor launch dal Bash della master diceva «Transcript saving is
 off — inherited CLAUDE_CODE_CHILD_SESSION marker». Claude Code (2.1.331) mette CLAUDE_CODE_CHILD_SESSION=1 nella shell
 delle sue sessioni; una sessione interattiva che lo eredita non salva la trascrizione, salvo che sia in tmux e
 `tmux show-environment -g` (250 ms al massimo) lo trovi nell'ambiente globale («ambient»). Le altre tre sessioni

@@ -446,7 +446,7 @@ def _live_tmux():
 
 def tmux_session(name):
     """Il nome tmux di una sessione scritta col nome breve. `supervisor sessions` mostra il nome senza il prefisso
-    dell'account («internationalyoungclub-com» per «pix-internationalyoungclub-com»): il 02/11 una sessione l'ha
+    dell'account («bottega-esempio-it» per «pix-bottega-esempio-it»): il 02/11 una sessione l'ha
     copiato nel contratto, e talk, casella e ok la cercavano con un nome che non c'e' (talk: «is not running»). Si
     corregge solo se il nome non e' una sessione viva e una sola viva e' prefisso+nome; altrimenti resta com'e'."""
     if not name:
@@ -3877,7 +3877,7 @@ def main(argv):
 # ------------------------------------------------------------------ importanza (05/11/2026, supervisor-importanza-compito-05-11)
 IMPORTANCE = ("alta", "media", "bassa")
 IMPORTANCE_LOW_TYPES = ("chore", "verify", "test", "tests", "test-fix")
-HIGH_STAKES_DEFAULT = ("personali/rino", "clienti", "enti")
+HIGH_STAKES_DEFAULT = ("clienti", "enti")
 # i verbi che non cambiano il registro: dopo di loro il file dell'importanza non si riscrive
 IMPORTANCE_READ_ONLY = ("show", "list", "impegni", "importance", "closed", "board", "check", "confirmed", "pagella", "unproven",
                         "login-check", "prove", "decisioni", "stall-check", "silenzi", "silences", "help", "-h", "--help")
@@ -3892,7 +3892,7 @@ def importance_path():
 
 def high_stakes_dirs():
     """Le cartelle ad alta posta (tasks.high_stakes_dirs, relative alla radice dei progetti o assolute): un compito li' e'
-    alto. Senza config: personali/rino, clienti, enti."""
+    alto. Senza config: clienti, enti."""
     cm_, cfg = _cfg()
     lst = (cfg.get("tasks") or {}).get("high_stakes_dirs")
     lst = list(HIGH_STAKES_DEFAULT) if lst is None else [str(x) for x in lst if str(x).strip()]

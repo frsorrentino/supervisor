@@ -507,7 +507,7 @@ relay_src = T.relay_src()
 T.check("R2 (23/09) _push diffs full states and keeps the full one in last-state.json",
         "full = S.build_state(src, now, fit=False)" in relay_src and 'last.get("full") or last.get("state")' in relay_src
         and '"full": full' in relay_src, "")
-# 06/10 (regola del maintainer delle 10:57; rino sparita dall'app): oltre il tetto, con molte sessioni vive, nessuna
+# 06/10 (regola del maintainer delle 10:57; una sessione viva sparita dall'app): oltre il tetto, con molte sessioni vive, nessuna
 # viva esce mai — via le finite, i campi facoltativi e i progetti, e se non basta lo stato resta sopra il tetto
 many = copy.deepcopy(crowd)
 for i in range(3, 14):

@@ -80,13 +80,13 @@
   ],
   "projects": [
    {
-    "path": "/home/user/workspaces/personali/pratiche/accordo-bonario-02",
-    "name": "accordo-bonario-02",
+    "path": "/home/user/workspaces/personali/pratiche/recinzione-parco-02",
+    "name": "recinzione-parco-02",
     "last_used": 1797070000
    },
    {
-    "path": "/home/user/workspaces/personali/pratiche/perizia-variante",
-    "name": "perizia-variante",
+    "path": "/home/user/workspaces/personali/pratiche/collaudo-fontana",
+    "name": "collaudo-fontana",
     "last_used": 1796900000
    }
   ],
@@ -159,7 +159,7 @@
  },
  "maintainer_session": {
   "_note": "a row of the maintainer's /state.sessions for a session of a shared folder: guest = the share's name, only in his state",
-  "name": "accordo-bonario-02",
+  "name": "recinzione-parco-02",
   "account": "ospiti",
   "state": "awaiting",
   "guest": "Ospite"
@@ -168,7 +168,7 @@
   {
    "id": "c1",
    "op": "prompt",
-   "session": "accordo-bonario-02",
+   "session": "recinzione-parco-02",
    "arg": "Sì, usa quello e aggiorna gli importi",
    "by": "phone",
    "device": "phone",
@@ -206,13 +206,13 @@
   {
    "id": "c2",
    "ok": true,
-   "text": "[{\"id\": \"9a1f0c2e-0000-4000-8000-000000000009\", \"cwd\": \"/home/user/workspaces/personali/pratiche/perizia-variante\", \"folder\": \"perizia-variante\", \"at\": 1796900000, \"title\": \"Perizia di variante: relazione del RUP\"}]",
+   "text": "[{\"id\": \"9a1f0c2e-0000-4000-8000-000000000009\", \"cwd\": \"/home/user/workspaces/personali/pratiche/collaudo-fontana\", \"folder\": \"collaudo-fontana\", \"at\": 1796900000, \"title\": \"Collaudo della fontana: relazione finale\"}]",
    "at": 1797070811
   },
   {
    "id": "c3",
    "ok": true,
-   "text": "Conversazione riaperta in perizia-variante.",
+   "text": "Conversazione riaperta in collaudo-fontana.",
    "at": 1797070830
   },
   {

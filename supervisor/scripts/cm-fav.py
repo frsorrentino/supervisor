@@ -21,7 +21,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# un gruppo pubblica al piu' tante sottocartelle (antonietta ne ha 49): lo stato e' gia' sopra state_max_kb e
+# un gruppo pubblica al piu' tante sottocartelle (un gruppo vero ne ha 49): lo stato e' gia' sopra state_max_kb e
 # fit_state non taglia favorites (un taglio li' scatterebbe sempre, come per feedback)
 FAV_CHILDREN_MAX = 60
 

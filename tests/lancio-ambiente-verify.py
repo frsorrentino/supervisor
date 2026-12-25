@@ -3,7 +3,7 @@
 supervisor-lancio-ambiente-24-11).
 
 Sul Chromebook `tmux show-environment -g` aveva 16 variabili CLAUDE* della master 27560c52 del 20/11, e la 0.8.209 ne
-toglieva solo CLAUDE_CODE_CHILD_SESSION: derattizzazione, lanciata alle 14:35, aveva le altre 15 nel suo ambiente, con
+toglieva solo CLAUDE_CODE_CHILD_SESSION: una sessione lanciata alle 14:35 aveva le altre 15 nel suo ambiente, con
 CLAUDE_CODE_SESSION_ID della master. Con CLAUDE_CODE_EFFORT_LEVEL=max e CLAUDE_EFFORT=max ogni sessione lanciata girava a
 «Opus 5.5 max», mentre i settings vogliono high (scelta del maintainer del 12/11: max solo per la master), anche sulla quota
 condivisa coi colleghi. La master stessa tornava a max dopo un riavvio solo per quella variabile. Ora il lancio toglie tutte

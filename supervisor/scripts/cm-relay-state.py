@@ -1316,8 +1316,8 @@ def fit_state(state, max_kb=8):
         items.pop()
     if fits():
         return state
-    # 06/10/2026 (regola del maintainer delle 10:57: nessuna sessione tolta senza consenso; rino e un'altra sessione
-    # viva sparivano dall'elenco dell'app dopo i campi 1.37-1.39): una sessione VIVA non esce mai dallo stato. Prima
+    # 06/10/2026 (regola del maintainer delle 10:57: nessuna sessione tolta senza consenso; due sessioni
+    # vive sparivano dall'elenco dell'app dopo i campi 1.37-1.39): una sessione VIVA non esce mai dallo stato. Prima
     # tutte le finite, poi i campi facoltativi delle sessioni e i progetti (l'elenco intero c'e' con l'op projects; l'ultima voce del
     # recap resta, regola 1.7); se non basta lo stato resta sopra il tetto, intero.
     for s in [x for x in state["sessions"] if x.get("state") == "gone"]:
