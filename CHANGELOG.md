@@ -2,6 +2,9 @@
 
 ## 0.3.x
 
+- **0.8.273 — 2026-12-25: every Italian session writes the descriptions of its commands in the first person (supervisor-prima-persona-25-12).**
+  - The rule («Leggo», never «Legge») lived only in the memories of the sessions that had been told; the others wrote in the third person, and the app shows those descriptions as steps of the chat. It is now rule 14 of the text every session gets at start (`kernel_it.md`), for commands, agents and waits. Other rules lost a few words, not their meaning: the cap stays at 3,900 characters. The English text does not change.
+  - Tests: `hooks-restart-verify.py` H3 (red before).
 - **0.8.272 — 2026-12-24: the notes of claude-observe are only about supervisor's own errors (claude-observe-solo-suoi-24-12).**
   - A failed line that named supervisor but ended with another command (`supervisor sessions | grep …`, `supervisor …; npm test`) left a note about that other command. It leaves none now. A failure of supervisor in the middle of such a line is not noted either: the exit code does not tell the two apart.
   - Tests: OB5 and OB11 of claude-observe.

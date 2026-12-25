@@ -122,8 +122,15 @@ k = r.stdout
 # 01/11: 3700, la regola 9 con «Tipo:» e le sei definizioni (il maintainer: esiti raggruppati per categoria)
 # 17/11: 3900, le regole 10 e 12 del riallineamento (supervisor-riall-4-plugin-16-11, l'id della voce nei Prossimi, niente consiglio ripetuto). 16/11: 3715, la regola 12 con --consiglio (il maintainer: ogni carta di decisione col consiglio)
 T.check("H3 kernel printed at startup, bounded", "SUPERVISOR" in k and len(k) <= 3900 and len(k.strip().splitlines()) <= 15, f"{len(k)} chars, {len(k.splitlines())} lines")
+# 25/12: la persona l'aveva chiesto due volte; la regola stava solo nelle memorie di alcune sessioni, le altre scrivevano «Legge»
+def first_person(text):
+    r14 = next((x for x in text.splitlines() if x.startswith("14. ")), "")
+    return all(x in r14 for x in ("`description`", "comandi, agenti e attese", "in italiano", "prima persona singolare", "«Leggo»", "mai «Legge»"))
+
+
+T.check("H3 the kernel asks for the descriptions of commands, agents and waits in the first person", first_person(k), k[-400:])
 r = hook("SessionStart", {"session_id": "sid2", "source": "compact"})
-T.check("H3 kernel re-emitted after compact", "SUPERVISOR" in r.stdout, r.stdout[:100])
+T.check("H3 kernel re-emitted after compact", "SUPERVISOR" in r.stdout and first_person(r.stdout), r.stdout[:100])
 # H4: la sessione nasce con le ultime righe del recap del progetto
 proj = home / "ws" / "personali" / "alfa"
 (proj / "docs").mkdir(parents=True, exist_ok=True)
