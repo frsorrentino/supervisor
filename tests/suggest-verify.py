@@ -7,6 +7,7 @@ toccano."""
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -345,6 +346,48 @@ SGM.fill(NOW + 180, state=st14(False), commitments=[])
 SGM.fill(NOW + 240, state=st14(), commitments=[])
 T.check("S14 suggest_superseded: once its condition goes and comes back, an accepted item is asked again",
         K14 in by_key(), str(sorted(by_key())))
+
+# ------------------------------------------------------------------ S20 supervisor-suggerimento-conversazione-25-12
+# Dal vero, 24/12 17:46: accettata, la voce nominava la conversazione chiusa dall'app il 21/12, mentre la cartella ne aveva
+# due piu' recenti (riaperta e chiusa dal PC: il dato della chiusura resta quello). Vale la piu' recente della cartella,
+# anche se nasce dopo l'ultimo giro di fill
+_conf = tmp / "acc20"
+_conv = _conf / "projects" / re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(_site))
+_conv.mkdir(parents=True)
+
+
+def conv20(sid, ago, reply=True):
+    f = _conv / f"{sid}.jsonl"
+    f.write_text('{"type":"user","message":{"role":"user","content":"<command-name>/clear</command-name>"}}\n'
+                 + ('{"type":"assistant","message":{"role":"assistant","content":[]}}\n' if reply else ""))
+    os.utime(f, (NOW - ago, NOW - ago))
+
+
+_cfg0 = (tmp / "config.json").read_text()
+(tmp / "config.json").write_text(json.dumps(dict(json.loads(_cfg0), accounts={"casa": {"config_dir": str(_conf), "folders": [str(tmp)]}}, default_account="casa")))
+SGM._CFG.clear()
+reset()
+SGM.fill(NOW, state=st14(), commitments=[])
+p20 = by_key()[K14]["prompt"]
+T.check("S20 no conversation of the folder is known: the one saved at closing stays", "aefcd4c6" in p20, p20[:200])
+conv20("aefcd4c6", 3 * 86400); conv20("11111111-mid", 2 * 86400); conv20("22222222-new", 3 * H)
+SGM.fill(NOW + 60, state=st14(), commitments=[])
+x20 = by_key()[K14]
+T.check("S20 a folder used again after the closing: the item names its latest conversation, not the one saved at closing; same item",
+        "22222222-new" in x20["prompt"] and "aefcd4c6" not in x20["prompt"] and x20["key"] == K14, x20["prompt"][:200])
+conv20("44444444-clear", 30, reply=False)   # quella vuota che /clear apre alla chiusura: 13 cartelle vere su 64
+SGM.fill(NOW + 90, state=st14(), commitments=[])
+T.check("S20 the empty conversation left by /clear at closing is not the latest: the last one with a reply is",
+        "22222222-new" in by_key()[K14]["prompt"], by_key()[K14]["prompt"][:200])
+conv20("33333333-last", 60)
+STATE.write_text(json.dumps(st14()))
+code20, hit20 = SGM.act(x20["id"], "accept", now=NOW + 120)
+T.check("S20 a conversation born after the last fill: Accept sends the prompt with that one",
+        code20 == "accepted" and "33333333-last" in hit20["prompt"] and "22222222-new" not in hit20["prompt"], hit20["prompt"][:200])
+(tmp / "config.json").write_text(_cfg0)
+SGM._CFG.clear()
+STATE.unlink()
+
 os.environ["CM_OBSERVE_DIR"] = str(OBS)
 notes("alfa", [("new", D, 40, "No tab with id 5")] + [("new", D // 2, 1, f"altro {i}") for i in range(11)])
 reset()

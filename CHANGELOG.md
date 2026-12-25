@@ -2,6 +2,9 @@
 
 ## 0.3.x
 
+- **0.8.274 — 2026-12-25: the «files outside git» suggestion reopens the folder's latest conversation (supervisor-suggerimento-conversazione-25-12).**
+  - The item named the conversation saved when the session was closed from the app. If the folder was then opened and closed again from the PC, accepting it sent the master to a conversation days old. It now names the folder's latest one with a reply (not the empty one `/clear` leaves at closing), looked up at every hourly round and again on Accept.
+  - Tests: `suggest-verify.py` S20 (red before).
 - **0.8.273 — 2026-12-25: every Italian session writes the descriptions of its commands in the first person (supervisor-prima-persona-25-12).**
   - The rule («Leggo», never «Legge») lived only in the memories of the sessions that had been told; the others wrote in the third person, and the app shows those descriptions as steps of the chat. It is now rule 14 of the text every session gets at start (`kernel_it.md`), for commands, agents and waits. Other rules lost a few words, not their meaning: the cap stays at 3,900 characters. The English text does not change.
   - Tests: `hooks-restart-verify.py` H3 (red before).

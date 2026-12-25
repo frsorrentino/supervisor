@@ -853,16 +853,26 @@ def mark_duplicates(rows):
     return rows
 
 
-def latest_conversation(cwd, account=None):
-    """Il session_id dell'ultima conversazione della cartella (quella che `claude --continue` riprende), o ""."""
+def has_reply(f):
+    """True se la conversazione ha almeno una risposta di Claude: quella che /clear apre alla chiusura non ne ha."""
+    try:
+        with open(f, "rb") as h:
+            return any(b'"type":"assistant"' in ln for ln in h)
+    except OSError:
+        return False
+
+
+def latest_conversation(cwd, account=None, replied=False):
+    """Il session_id dell'ultima conversazione della cartella (quella che `claude --continue` riprende), o "". replied
+    (25/12): l'ultima con almeno una risposta."""
     acc = account or cm.account_for(CFG, cwd)[0]
     conf = (CFG["accounts"].get(acc) or {}).get("config_dir") or "~/.claude"
     d = Path(cm.expand(conf)) / "projects" / re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(cwd))
     try:
-        best = max(d.glob("*.jsonl"), key=lambda f: f.stat().st_mtime, default=None)
+        found = sorted(d.glob("*.jsonl"), key=lambda f: f.stat().st_mtime, reverse=True)
     except OSError:
-        best = None
-    return best.stem if best else ""
+        found = []
+    return next((f.stem for f in found if not replied or has_reply(f)), "")
 
 
 def holder(cwd, resume="", cont=False, account=None):

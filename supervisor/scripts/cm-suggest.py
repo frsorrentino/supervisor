@@ -23,7 +23,8 @@ Un add della master con una key che c'e' gia' sostituisce la voce: id nuovo, di 
 la aggiorna: stesso id, stesso at, e una voce in «Non ora» resta nascosta fino a `reshow`. `fill` scrive solo voci sue
 (source script: followup, unsaved, waiting), al massimo 8, e le toglie quando la condizione sparisce (resolved); non
 tocca mai quelle della master, salta le key in «Mai» e i tipi spenti. Legge lo stato intero del relay
-(<relay.dir>/local/state.json) e il registro dei compiti; niente git, niente trascrizioni, niente rete.
+(<relay.dir>/local/state.json) e il registro dei compiti; git e le trascrizioni
+solo per i file non committati, niente rete.
 
 Il relay pubblica state.suggestions [{id, kind, key, text, at, expires_at, rank, source, options?}] (1.88: senza prompt),
 per rank e poi dalla piu' recente, al massimo 12. L'op suggestion {arg: id, action}: accept manda il prompt alla master e
@@ -269,6 +270,8 @@ def act(sid, action, now=None, choice=None):
             save(d, now)
             ledger_write(rows)
         return ("gone", None) if not hit else (code, hit)
+    if action == "accept" and hit.get("kind") == "unsaved" and source_of(hit) == "script":
+        renew_unsaved(hit, now)
     if action == "later":
         hit["hidden"] = now
     else:
@@ -404,21 +407,66 @@ def one_line(template, cut, **kw):
         val = val.rsplit(" ", 1)[0].rstrip(",;:.")
 
 
-def dirty_now(project):
-    """29/10: i file fuori da git adesso nella cartella del progetto (assoluta o relativa alla radice), o None se non si
-    sa (cartella che non c'e', non un repo, git che non risponde): allora vale il conto alla chiusura."""
+def folder_of(project):
+    """La cartella del progetto (assoluta o relativa alla radice), o None se non c'e'."""
     if not project:
         return None
     p = Path(_expand(str(project)))
     if not p.is_absolute():
         p = _expand((_cfg()[1].get("workspace") or {}).get("root") or "~") / p
-    if not p.is_dir():
+    return p if p.is_dir() else None
+
+
+def dirty_now(project):
+    """29/10: i file fuori da git adesso nella cartella del progetto, o None se non si sa (cartella che non c'e', non un
+    repo, git che non risponde): allora vale il conto alla chiusura."""
+    p = folder_of(project)
+    if p is None:
         return None
     try:
         r = subprocess.run(["git", "-C", str(p), "status", "--porcelain"], capture_output=True, text=True, timeout=10)
     except (OSError, subprocess.SubprocessError):
         return None
     return len([l for l in r.stdout.splitlines() if l.strip()]) if r.returncode == 0 else None
+
+
+def latest_conv(s):
+    """25/12 (supervisor-suggerimento-conversazione-25-12): l'ultima conversazione con una risposta della cartella di
+    una sessione chiusa, o "" se non si sa. L'id in `closed` e' quello della chiusura dall'app: se poi la cartella si riapre e si chiude dal PC
+    resta quello, e il 24/12 una voce accettata nominava una conversazione di tre giorni prima."""
+    p = folder_of(s.get("project"))
+    if p is None:
+        return ""
+    acc = s.get("account")
+    try:
+        return _load("cm-sessions").latest_conversation(str(p), acc if acc in (_cfg()[1].get("accounts") or {}) else None, replied=True)
+    except Exception:   # noqa: BLE001 — vale l'id della chiusura
+        return ""
+
+
+def unsaved_item(s, now):
+    """La voce «file non committati» di una sessione chiusa, come le vuole `wanted`, o None."""
+    cl = s.get("closed") or {}
+    n = int(cl.get("dirty_n") or 0) if s.get("state") == "gone" else 0
+    if n > 0:
+        live_n = dirty_now(s.get("project"))   # 29/10: il conto di adesso; 0 = gia' sistemati, la voce non serve
+        n = n if live_n is None else live_n
+    if n <= 0:
+        return None
+    name = str(s.get("name") or "")
+    sid = cl.get("session_id") or int(cl.get("at") or 0)   # la key resta quella della chiusura: «Mai» e accepted_live reggono
+    return ("unsaved", f"unsaved:{name}:{sid}", one_line("suggest.unsaved_text_one" if n == 1 else "suggest.unsaved_text", "project",
+                                                         project=label(s.get("project"), name), n=n),
+            M("suggest.unsaved_prompt", session=name, n=n, session_id=latest_conv(s) or cl.get("session_id") or "?"), now - int(cl.get("at") or now))
+
+
+def renew_unsaved(hit, now):
+    """Il prompt di una voce unsaved com'e' adesso: una conversazione puo' nascere dopo l'ultimo giro di fill (ogni ora)."""
+    for s in (read_state() or {}).get("sessions") or []:
+        if str(hit.get("key") or "").startswith(f"unsaved:{s.get('name')}:"):
+            w = unsaved_item(s, now)
+            if w and w[1] == hit["key"]:
+                hit["prompt"] = w[3][:PROMPT_MAX]
 
 
 def wanted(state, commitments, now):
@@ -439,16 +487,9 @@ def wanted(state, commitments, now):
             step = next((x for x in steps if x.get("blocking")), steps[0])["text"].strip()
             out.append(("followup", followup_key(name, step), one_line("suggest.followup_text", "step", project=project, step=step),
                         M("suggest.followup_prompt", session=name, step=step), idle))
-        cl = s.get("closed") or {}
-        n = int(cl.get("dirty_n") or 0) if s.get("state") == "gone" else 0
-        if n > 0:
-            live_n = dirty_now(s.get("project"))   # 29/10: il conto di adesso; 0 = gia' sistemati, la voce non serve
-            n = n if live_n is None else live_n
-        if n > 0:
-            sid = cl.get("session_id") or int(cl.get("at") or 0)
-            tpl = "suggest.unsaved_text_one" if n == 1 else "suggest.unsaved_text"
-            out.append(("unsaved", f"unsaved:{name}:{sid}", one_line(tpl, "project", project=project, n=n),
-                        M("suggest.unsaved_prompt", session=name, n=n, session_id=cl.get("session_id") or "?"), now - int(cl.get("at") or now)))
+        w = unsaved_item(s, now)
+        if w:
+            out.append(w)
     for c in commitments or []:
         pz = c.get("paused") or {}
         if pz.get("waits") == "external" and pz.get("recheck") and int(pz["recheck"]) <= now:
