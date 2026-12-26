@@ -641,11 +641,20 @@ def _mark_answered(items, answered):
     return n
 
 
+def _source_of(path):
+    """Il percorso sull'host d'origine di una copia fatta per una scheda (cm-choice._fetch), o None."""
+    try:
+        return json.loads((Path(path).parent / "sources.json").read_text(encoding="utf-8")).get(os.path.realpath(path))
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
 def seen_paths(paths, at=None):
     """26/12/2026 (supervisor-scelta-con-immagini-26-12): la persona ha risposto alle `at` a una richiesta che mostrava questi
     file. I percorsi restano nell'indice (`answered`) per ANSWERED_KEEP_S: una consegna di prima della risposta puo' entrarci
     dopo, alla scansione seguente. Torna quante consegne sono diventate viste."""
     at = int(at or time.time())
+    paths = list(paths) + [v for src in map(_source_of, paths) if src for v in {src, src.replace("/", "\\"), src.replace("\\", "/")}]
     with _locked():
         d = _read()
         answered = {p: t for p, t in (d.get("answered") or {}).items() if at - t < ANSWERED_KEEP_S}

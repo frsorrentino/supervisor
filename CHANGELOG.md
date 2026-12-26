@@ -2,6 +2,9 @@
 
 ## 0.3.x
 
+- **0.8.278 — 2026-12-26: a session on another host opens the choice card too (supervisor-scelta-win-26-12).**
+  - `supervisor scelta` is a command of this PC, so a session on Windows could not open a choice with images. It now writes a block in its answer («Scelta per l'utente: …», one line per option, «Consigliata: …»; «Choice for the user:» and «Recommended:» in English): the round of the hosts reads it within a couple of minutes, copies the files here and opens the same card. A block that does not work comes back to the session with the reason. The messages the app sends to those sessions say how.
+  - Tests: `scelta-win-verify.py` SW1-SW6.
 - **0.8.277 — 2026-12-26: a result not seen yet stays in the app's list, however old (supervisor-results-non-visti-26-12).**
   - Past 60 KB the list dropped the oldest works, seen or not: an unseen one beyond the ten in the summary was counted and could not be opened. The works already seen now leave first.
   - Tests: `results-verify.py` VW5, VW6 (red before).

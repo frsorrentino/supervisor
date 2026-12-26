@@ -1000,7 +1000,7 @@
   "relay.prompt_prefix_watch": "From the user via the watch. Answer in your own window as to a user message: do NOT SendMessage supervisor or the master. To hand a task to the master, run supervisor talk master \"…\": the master does not read this window. End your answer with one line «Watch: <the bare outcome, 60 characters at most>»: it is the only line the watch shows.",
   "relay.prompt_prefix_web": "From the user via the web app. Answer in your own window as to a user message: do NOT SendMessage supervisor or the master. To hand a task to the master, run supervisor talk master \"…\": the master does not read this window. End your answer with one line «Watch: <the bare outcome, 60 characters at most>»: it is the line the watch shows.",
   "relay.prompt_handoff": " To hand a task to the master, run supervisor talk master \"…\": the master does not read this window.",
-  "relay.prompt_handoff_remote": " The master does not read this window: to hand it a task, write in your answer a block that starts with the line «For the master:» and holds the whole task; it reaches the master within a couple of minutes of the end of the turn. The person's ok or choice for a task: a line «Person's ok: <task id> «<their exact words>»» (with a choice: «Person's ok: <id> choice «X» «<words>»»), and the registry picks it up.",
+  "relay.prompt_handoff_remote": " The master does not read this window: to hand it a task, write in your answer a block that starts with the line «For the master:» and holds the whole task; it reaches the master within a couple of minutes of the end of the turn. The person's ok or choice for a task: a line «Person's ok: <task id> «<their exact words>»» (with a choice: «Person's ok: <id> choice «X» «<words>»»), and the registry picks it up. A choice among options, with images too: a block that starts with the line «Choice for the user: <question>», then a line per option «- A | pros and cons | <path of the image>» and the line «Recommended: A | why»; it opens the card in the app.",
   "relay.prompt_handoff_remote_legacy": " The master cannot be reached from here and does not read this window: write a task for it in full in your answer, and tell the user.",
   "bot.usage": "usage: supervisor bot status",
   "bot.no_token": "supervisor bot: no TELEGRAM_BOT_TOKEN in {path} (configure Claude Code's telegram plugin first).",
@@ -2073,9 +2073,17 @@
   "choice.words_close": "I close it without choosing. Question: {question}",
   "choice.note_done": "A line of supervisor, not the user's words: the choice is already recorded and the card is closed, no task ok needed.",
   "choice.note_redo": "A line of supervisor, not the user's words: prepare a new round and open it in the same card with supervisor choice \"<question>\" --card {task} …",
-  "choice.note_closed": "A line of supervisor, not the user's words: the card is closed without a choice. If it is still needed, open it again with supervisor choice.",
+  "choice.note_closed": "A line of supervisor, not the user's words: the card is closed without a choice. If it is still needed, ask again.",
   "choice.redo_tell": "The proposals for «{question}» are discarded: none, redo. Reason: {reason}. Prepare a new round and open it in the same card with supervisor choice \"<question>\" --card {task} …",
   "choice.closed_tell": "The choice «{question}» is closed without an answer{reason}. If it is still needed, open it again with supervisor choice.",
   "choice.master_inbox": "{person} answered {session}, which is closed: {words}. The answer is in its inbox: open it.",
-  "choice.master_failed": "{person} answered {session}: {words}. The answer did not leave ({why}): give it by hand."
+  "choice.master_failed": "{person} answered {session}: {words}. The answer did not leave ({why}): give it by hand.",
+  "choice.host_file": "the file {path} {why}",
+  "choice.host_missing": "is missing or unreadable",
+  "choice.host_big": "is over 20 MB",
+  "choice.host_shape": "it takes at least two lines «- label | pros and cons | file path» and the line «Recommended: label | why»",
+  "choice.host_refused": "supervisor: the card for «{question}» did not open: {why}. Fix it and write the «Choice for the user:» block again in your answer.",
+  "choice.note_redo_remote": "A line of supervisor, not the user's words: prepare a new round and write the «Choice for the user:» block again in your answer: it joins the same card.",
+  "choice.redo_tell_remote": "The proposals for «{question}» are discarded: none, redo. Reason: {reason}. Prepare a new round and write the «Choice for the user:» block again in your answer: it joins the same card.",
+  "relay.prompt_handoff_remote_ok": " The master does not read this window: to hand it a task, write in your answer a block that starts with the line «For the master:» and holds the whole task; it reaches the master within a couple of minutes of the end of the turn. The person's ok or choice for a task: a line «Person's ok: <task id> «<their exact words>»» (with a choice: «Person's ok: <id> choice «X» «<words>»»), and the registry picks it up."
 }

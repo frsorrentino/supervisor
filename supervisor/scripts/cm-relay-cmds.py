@@ -2064,7 +2064,7 @@ def approval_redo(cmd, arg):
     finally:
         con.close()
     if quick and res["closed"]:
-        quick_answer(cmd, row, M("choice.words_redo", question=row["title"], reason=reason), M("choice.note_redo", task=tid))
+        quick_answer(cmd, row, M("choice.words_redo", question=row["title"], reason=reason), M("choice.note_redo_remote" if tk.is_remote_session(row["session"]) else "choice.note_redo", task=tid))
     push_async()
     return True, json.dumps(dict(res, text=M("relay.cmd_redone" if res["closed"] else "relay.cmd_close_not_waiting", task=tid, state=res["state"])), ensure_ascii=False)
 

@@ -992,7 +992,7 @@ def _prompt_prefixes():
                 if m.get(key):
                     # 10/10: la frase sul passaggio alla master — quella per le sessioni remote, e senza (prima del 10/10)
                     h = m.get("relay.prompt_handoff") or ""
-                    alt = [m.get("relay.prompt_handoff_remote") or "", m.get("relay.prompt_handoff_remote_legacy") or "", ""]   # «…legacy»: la frase remota delle 20:30 del 10/10
+                    alt = [m.get("relay.prompt_handoff_remote") or "", m.get("relay.prompt_handoff_remote_ok") or "", m.get("relay.prompt_handoff_remote_legacy") or "", ""]   # «…legacy»: la frase remota delle 20:30 del 10/10
                     forms = [m[key]] + ([m[key].replace(h, a) for a in alt] if h and h in m[key] else [])
                     for form in forms:
                         _PREFIXES.append((form, origin))

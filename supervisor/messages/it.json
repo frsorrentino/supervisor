@@ -1000,7 +1000,7 @@
   "relay.prompt_prefix_watch": "Dall'utente via orologio. Rispondi nella tua finestra come a un messaggio dell'utente: NON usare SendMessage verso supervisor o la master. Per passare un compito alla master usa supervisor talk master «…»: la master non legge questa finestra. Chiudi la risposta con una riga «Watch: <esito nudo, al massimo 60 caratteri>»: è l'unica riga che l'orologio mostra.",
   "relay.prompt_prefix_web": "Dall'utente via web app. Rispondi nella tua finestra come a un messaggio dell'utente: NON usare SendMessage verso supervisor o la master. Per passare un compito alla master usa supervisor talk master «…»: la master non legge questa finestra. Chiudi la risposta con una riga «Watch: <esito nudo, al massimo 60 caratteri>»: è la riga che l'orologio mostra.",
   "relay.prompt_handoff": " Per passare un compito alla master usa supervisor talk master «…»: la master non legge questa finestra.",
-  "relay.prompt_handoff_remote": " La master non legge questa finestra: per passarle un compito scrivi nella risposta un blocco che comincia con la riga «Per la master:» e contiene il compito per intero; le arriva entro un paio di minuti dalla fine del turno. Un ok o una scelta della persona per un compito: una riga «Ok della persona: <id del compito> «<le sue parole esatte>»» (con una scelta: «Ok della persona: <id> scelta «X» «<parole>»»), e il registro lo prende da sé.",
+  "relay.prompt_handoff_remote": " La master non legge questa finestra: per passarle un compito scrivi nella risposta un blocco che comincia con la riga «Per la master:» e contiene il compito per intero; le arriva entro un paio di minuti dalla fine del turno. Un ok o una scelta della persona per un compito: una riga «Ok della persona: <id del compito> «<le sue parole esatte>»» (con una scelta: «Ok della persona: <id> scelta «X» «<parole>»»), e il registro lo prende da sé. Una scelta fra più opzioni, anche con immagini: un blocco che comincia con la riga «Scelta per l'utente: <domanda>», poi una riga per opzione «- A | pro e contro | <percorso dell'immagine>» e la riga «Consigliata: A | perché»; apre la scheda nell'app.",
   "relay.prompt_handoff_remote_legacy": " Da qui la master non è raggiungibile e non legge questa finestra: un compito per lei scrivilo per intero nella risposta, avvisando l'utente.",
   "bot.usage": "uso: supervisor bot status",
   "bot.no_token": "supervisor bot: nessun TELEGRAM_BOT_TOKEN in {path} (configura prima il plugin telegram di Claude Code).",
@@ -2073,9 +2073,17 @@
   "choice.words_close": "Chiudo senza scegliere. Domanda: {question}",
   "choice.note_done": "Riga di supervisor, non parole dell'utente: la scelta è già registrata e la scheda è chiusa, non serve task ok.",
   "choice.note_redo": "Riga di supervisor, non parole dell'utente: prepara un giro nuovo e aprilo nella stessa scheda con supervisor scelta \"<domanda>\" --di {task} …",
-  "choice.note_closed": "Riga di supervisor, non parole dell'utente: la scheda è chiusa senza una scelta. Se serve ancora, riaprila con supervisor scelta.",
+  "choice.note_closed": "Riga di supervisor, non parole dell'utente: la scheda è chiusa senza una scelta. Se serve ancora, chiedila di nuovo.",
   "choice.redo_tell": "Le proposte per «{question}» sono scartate: nessuna, rifare. Motivo: {reason}. Prepara un giro nuovo e aprilo nella stessa scheda con supervisor scelta \"<domanda>\" --di {task} …",
   "choice.closed_tell": "La scelta «{question}» è chiusa senza una risposta{reason}. Se serve ancora, riaprila con supervisor scelta.",
   "choice.master_inbox": "{person} ha risposto a {session}, che è chiusa: {words}. La risposta è nella sua casella, va aperta.",
-  "choice.master_failed": "{person} ha risposto a {session}: {words}. La risposta non è partita ({why}): va data a mano."
+  "choice.master_failed": "{person} ha risposto a {session}: {words}. La risposta non è partita ({why}): va data a mano.",
+  "choice.host_file": "il file {path} {why}",
+  "choice.host_missing": "non c'è o non si legge",
+  "choice.host_big": "supera i 20 MB",
+  "choice.host_shape": "servono almeno due righe «- etichetta | pro e contro | percorso del file» e la riga «Consigliata: etichetta | perché»",
+  "choice.host_refused": "supervisor: la scheda per «{question}» non si è aperta: {why}. Correggi e riscrivi il blocco «Scelta per l'utente:» nella risposta.",
+  "choice.note_redo_remote": "Riga di supervisor, non parole dell'utente: prepara un giro nuovo e scrivi di nuovo nella risposta il blocco «Scelta per l'utente:»: entra nella stessa scheda.",
+  "choice.redo_tell_remote": "Le proposte per «{question}» sono scartate: nessuna, rifare. Motivo: {reason}. Prepara un giro nuovo e scrivi di nuovo nella risposta il blocco «Scelta per l'utente:»: entra nella stessa scheda.",
+  "relay.prompt_handoff_remote_ok": " La master non legge questa finestra: per passarle un compito scrivi nella risposta un blocco che comincia con la riga «Per la master:» e contiene il compito per intero; le arriva entro un paio di minuti dalla fine del turno. Un ok o una scelta della persona per un compito: una riga «Ok della persona: <id del compito> «<le sue parole esatte>»» (con una scelta: «Ok della persona: <id> scelta «X» «<parole>»»), e il registro lo prende da sé."
 }

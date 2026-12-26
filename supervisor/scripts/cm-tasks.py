@@ -979,7 +979,7 @@ def withdraw(con, tid, by, reason="", kind="closed", tell=True, person=False):
         if person:
             request_seen(row, files, asked)
         if tell and quick:
-            _talk(row["session"], M("choice.redo_tell", question=row["title"], reason=reason, task=tid))
+            _talk(row["session"], M("choice.redo_tell_remote" if is_remote_session(row["session"]) else "choice.redo_tell", question=row["title"], reason=reason, task=tid))
         elif tell:
             _tell(row, M("tasks.redo_tell", task=tid, by=by, when=time.strftime("%H:%M"), reason=reason))
         return {"task": tid, "closed": True, "state": back}

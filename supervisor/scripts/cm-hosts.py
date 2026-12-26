@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import types
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -1073,6 +1074,13 @@ def forward_to_master(host, sessions):
         shown = ename[len(host) + 1:] if ename.startswith(host + "-") and (state_dir() / "rsessions" / f"{ename}.json").is_file() else ename
         if not ok_from_host(host, ename, shown, p, off0, since, sent):   # 19/11: gli ok della persona, prima dei blocchi
             continue
+        base = ename[len(host) + 1:] if ename.startswith(host + "-") else shown   # «win-supervisor» → «win:supervisor»
+        if sid not in cm.private_sessions(CFG)["ids"]:   # 26/12/2026 (supervisor-scelta-win-26-12): le scelte per la persona
+            try:
+                if not _load("cm-choice").from_host(types.SimpleNamespace(fetch_file=fetch_file, _talk=_talk, _epoch=_epoch, ad=ad), host, f"{host}:{base}", str(e.get("cwd") or ""), p, off0, since, sent):
+                    continue
+            except Exception as err:   # noqa: BLE001 — una scelta in meno, mai il giro
+                print(f"scelta {host}:{base}: {err}", file=sys.stderr)
         for key, text in blocks:
             if key in sent:
                 continue
@@ -1084,7 +1092,6 @@ def forward_to_master(host, sessions):
         try:   # 20/11 (supervisor-turno-sospeso-19-11): il turno chiuso aspettando un via che non serve, anche su win
             last, uid = _sospeso().last_text(p, off0)
             if last and uid:
-                base = ename[len(host) + 1:] if ename.startswith(host + "-") else shown   # «win-supervisor» → «win:supervisor»
                 _sospeso().check(f"{host}:{base}", last, sid=sid, key=f"{host}:{uid}", also=(ename, shown))
         except Exception:   # noqa: BLE001 — un avviso in piu': mai far cadere il giro
             pass

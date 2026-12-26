@@ -18,13 +18,25 @@ La scheda e' quella di `task wait-ok` (kind choice in `attese`), nella stessa fo
 Sotto c'e' un compito minimo del registro (type scelta-rapida) che nasce e finisce con lei: la risposta lo chiude, non passa
 mai per «approvato» (una scelta fra due icone non apre un push) e non conta fra i lavori fatti. La risposta dall'app arriva
 alla sessione come un messaggio della persona; quella scritta in chat si registra con `task ok`, come per ogni scheda.
+Da una sessione su un altro host (win), dove questa CLI non c'e' (26/12/2026, supervisor-scelta-win-26-12): la sessione scrive
+nella risposta un blocco, il giro degli host lo legge entro un paio di minuti, copia qui i file e apre la stessa scheda:
+
+  Scelta per l'utente: <domanda>
+  - A | pro e contro | D:\\cartella\\a.png
+  - B | pro e contro | D:\\cartella\\b.png
+  Consigliata: B | perche', in una riga
+  File: D:\\cartella\\tutte.png          (facoltativa: le immagini di tutte le opzioni insieme)
+
 Chi ha un compito nel registro usa `task wait-ok ID … --option`: la scelta resta legata al lavoro.
 """
 import contextlib
+import hashlib
 import importlib.util
 import io
+import json
 import os
 import re
+import shutil
 import sys
 import time
 from pathlib import Path
@@ -120,6 +132,137 @@ def withdraw(con, name, tid=None):
         con.commit()
     print(M("choice.withdrawn", task=rows[0]["id"]))
     return 0
+
+
+# ------------------------------------------------------------------ da una sessione su un altro host
+BLOCK_MARK = re.compile(r"^\W{0,4}(?:Scelta per l['’]utente|Choice for the user)\W{0,4}:\W{0,3}\s*(?P<q>[^\s<].*)$", re.I)
+BLOCK_OPT = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s+(?P<o>.+)$")
+BLOCK_REC = re.compile(r"^\W{0,4}(?:Consigliata|Recommended)\W{0,4}:\W{0,3}\s*(?P<pick>[^|]+?)\s*\|\s*(?P<why>.+)$", re.I)
+BLOCK_FILES = re.compile(r"^\W{0,4}(?:File|Files)\W{0,4}:\W{0,3}\s*(?P<f>.+)$", re.I)
+HOST_FILE_MAX = 20 * 1024 * 1024
+
+
+def _paths(raw):
+    return [p for p in (x.strip().strip("`\"'") for x in str(raw or "").split(",")) if p]
+
+
+def blocks(text):
+    """I blocchi «Scelta per l'utente:» di un testo, fuori dai recinti di codice (li' e' un esempio):
+    [(riga, {question, options: [(etichetta, riga, [file])], pick, why, files})]. Un blocco finisce alla prima riga che non
+    e' sua; le righe vuote non lo chiudono."""
+    out, cur, fence = [], None, False
+    for j, line in enumerate(str(text or "").splitlines()):
+        if line.lstrip().startswith("```"):
+            fence, cur = not fence, None
+            continue
+        if fence or not line.strip():
+            continue
+        m = BLOCK_MARK.match(line)
+        if m:
+            cur = {"question": " ".join(m["q"].strip("*_ ").split()), "options": [], "pick": None, "why": None, "files": []}
+            out.append((j, cur))
+            continue
+        if cur is None:
+            continue
+        rec, fl, opt = BLOCK_REC.match(line), BLOCK_FILES.match(line), BLOCK_OPT.match(line)
+        if rec:
+            cur["pick"], cur["why"] = rec["pick"].strip("*_ «»"), rec["why"].strip()
+        elif fl:
+            cur["files"] += _paths(fl["f"])
+        elif opt:
+            p = [x.strip() for x in opt["o"].split("|", 2)] + ["", ""]
+            cur["options"].append((p[0].strip("*_` "), p[1], _paths(p[2])))
+        else:
+            cur = None
+    return out
+
+
+def _cards_dir():
+    cm_, cfg = TK._cfg()
+    return Path(cm_.expand(cfg["state_dir"])) / "hosts" / "cards"
+
+
+def _fetch(H, host, cwd, key, paths):
+    """{percorso di la': copia di qui}. Le copie restano quanto la scheda in archivio, con sources.json che dice da dove
+    vengono: la consegna in Risultati ha il percorso di la' (cm-results.seen_paths). Un file che manca: SystemExit."""
+    base = _cards_dir()
+    for old in base.iterdir() if base.is_dir() else []:
+        if time.time() - old.stat().st_mtime > TK.ARCHIVE_DAYS * 86400:
+            shutil.rmtree(old, ignore_errors=True)
+    d, got = base / hashlib.sha1(key.encode()).hexdigest()[:12], {}
+    sources = {}
+    for p in dict.fromkeys(paths):
+        full = p if re.match(r"^([A-Za-z]:[\\/]|[\\/~])", p) else f"{cwd}\\{p}" if "\\" in cwd else f"{cwd}/{p}"
+        copy, size = H.fetch_file(host, full, HOST_FILE_MAX)
+        if copy is None:
+            raise SystemExit(M("choice.host_file", path=p, why=M("choice.host_big" if size > 0 else "choice.host_missing")))
+        d.mkdir(parents=True, exist_ok=True)
+        got[p] = str(d / f"{len(got) + 1}-{str(Path(copy).name).split('-', 1)[-1]}")
+        shutil.copyfile(copy, got[p])
+        os.chmod(got[p], 0o600)
+        sources[os.path.realpath(got[p])] = full
+    if sources:
+        (d / "sources.json").write_text(json.dumps(sources, ensure_ascii=False), encoding="utf-8")
+    return got
+
+
+def _local_project(cwd):
+    """La cartella di qui con lo stesso nome di quella di la', altrimenti la radice: serve solo a dire di che progetto e'."""
+    cm_, cfg = TK._cfg()
+    root, name = Path(cm_.expand(cfg["workspace"]["root"])), re.split(r"[\\/]", str(cwd or "").rstrip("\\/"))[-1]
+    hits = [p for p in [root / name, *sorted(root.glob(f"*/{name}"))] if name and p.is_dir()] if re.fullmatch(r"[\w. -]+", name) else []
+    return str(hits[0] if hits else root)
+
+
+def open_block(H, host, name, cwd, key, b):
+    """Apre la scheda di un blocco. Dopo «Nessuna, rifare» il blocco nuovo della sessione e' il giro nuovo della stessa scheda."""
+    if len(b["options"]) < 2 or not b["why"]:
+        raise SystemExit(M("choice.host_shape"))
+    if len(b["question"]) > WHAT_MAX:
+        raise SystemExit(M("choice.too_long", max=WHAT_MAX, n=len(b["question"])))
+    got = _fetch(H, host, cwd, key, [p for o in b["options"] for p in o[2]] + b["files"])
+    passed = [x for label, line, fs in b["options"] for x in ("--option", f"{label}|{line}|{','.join(got[p] for p in fs)}")]
+    passed += ["--files", ",".join(got[p] for p in b["files"])] if b["files"] else []
+    con = TK.connect()
+    try:
+        redo = next((r["id"] for r in mine(con, name) if r["state"] == "assigned"), None)
+        return ask(con, name, _local_project(cwd), b["question"], [*passed, "--consigliata", b["pick"], "--consiglio", b["why"]], redo)[0]
+    finally:
+        con.close()
+
+
+def from_host(H, host, name, cwd, path, offset, since, sent):
+    """I blocchi scritti dalla sessione `name` («win:x») dopo `since`, dal byte `offset` della copia della sua trascrizione, ognuno
+    una volta (`sent`). Un blocco sbagliato torna alla sessione col motivo. False se l'host non risponde: si riprova."""
+    with open(path, "rb") as f:
+        f.seek(offset)
+        buf = f.read()
+    opened = False
+    for raw in buf[:buf.rfind(b"\n") + 1].splitlines():
+        try:
+            d = json.loads(raw)
+        except ValueError:
+            continue
+        content = (d.get("message") or {}).get("content")
+        if d.get("type") != "assistant" or d.get("isSidechain") or H._epoch(d.get("timestamp")) < since or not isinstance(content, list):
+            continue
+        for i, part in enumerate(content):
+            for j, b in blocks(part.get("text")) if isinstance(part, dict) and part.get("type") == "text" else []:
+                key = f"scelta:{d.get('uuid') or ''}:{i}:{j}"
+                if key in sent:
+                    continue
+                try:
+                    open_block(H, host, name, cwd, key, b)
+                    opened = True
+                except SystemExit as e:
+                    if H._talk(name, M("choice.host_refused", question=b["question"][:120], why=str(e.code))) not in (0, 5):
+                        return False
+                except H.ad.HostError:
+                    return False
+                sent.append(key)
+    if opened:
+        _load("cm-needsyou").wake_relay()
+    return True
 
 
 def main(argv):

@@ -1820,3 +1820,13 @@ A choice from a session with no task (26/12/2026, asked by the master after the 
 - Test: `tests/scelta-immagini-verify.py` (SI1-SI9).
 
 Op `results` past 60 KB (26/12/2026, asked by supervisor-app): the works already seen leave first, from the oldest, and the unseen ones only if that is not enough. An unseen work beyond the ten of `/state.results` was counted in `n_unseen` and could not be reached. No field is new. Test: `tests/results-verify.py` VW5, VW6.
+
+A choice from a session on another host (26/12/2026, supervisor-scelta-win-26-12), where the CLI is missing. The session writes this in its answer, outside a code fence, with absolute paths of its host (2 to 4 options; the text and the file of an option, and the `File:` line, are optional):
+
+    Scelta per l'utente: Quale icona?
+    - A | tonda | D:\lavoro\a.png
+    - B | quadrata | D:\lavoro\b.png
+    Consigliata: B | si distingue dalle altre
+    File: D:\lavoro\tutte.png
+
+In English: `Choice for the user:`, `Recommended:`, `Files:`. The round of the hosts opens the same `choice` item within a couple of minutes, with copies of the files kept here as long as the card; after «None, redo» the next block of the session is the new round of the same card. The answer marks as seen the delivery with the paths of that host. A block with a missing file or a wrong shape goes back to the session with the reason. A private session's block is ignored. Test: `tests/scelta-win-verify.py`.
