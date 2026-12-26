@@ -247,6 +247,34 @@ mp4.write_bytes(b"\0" * 2000)   # la sessione ha riscritto lo stesso file per la
 fg = next(x for x in RS.view()["groups"] if x["title"] == "Film")
 T.check("results VW3 replaced: the file on disk is no longer the delivered one", all(i["replaced"] is True for i in fg["items"])
         and next(x for x in RS.view()["groups"] if x["title"] == "Griglia art. 18")["items"][0]["replaced"] is False, "")
+# 26/12/2026 (supervisor-results-non-visti-26-12, chiesto da supervisor-app): un non visto vecchio usciva dal taglio e, oltre i
+# dieci di /state, non si raggiungeva da nessuna parte, mentre n_unseen lo contava
+_read, IDX = RS._read, RS._read()
+
+
+def many(n_seen, n_unseen):
+    """n_unseen lavori non visti, tutti piu' vecchi degli n_seen gia' visti."""
+    base = next(iter(IDX["items"].values()))
+    return {"items": {f"m{k}": dict(base, id=f"m{k}", key=f"k{k}", title=f"M{k}", version=1, notes=[], files=[], at=1000 + k,
+                                    seen_at=None if k < n_unseen else 5000) for k in range(n_seen + n_unseen)}}
+
+
+def cut(n_seen, n_unseen, size):
+    RS._read = lambda: many(n_seen, n_unseen)
+    try:
+        v = RS.view(max_bytes=size)
+    finally:
+        RS._read = _read
+    return v, [int(g["title"][1:]) for g in v["groups"]], len(json.dumps(v, ensure_ascii=False).encode())
+
+
+v5, k5, b5 = cut(60, 15, 15000)
+T.check("results VW5 over the page the works already seen leave first, from the oldest: every unseen one stays, older as it is; still newest first",
+        v5["more"] is True and v5["n_unseen"] == 15 and set(range(15)) <= set(k5) and 15 < len(k5) < 75 and b5 <= 15000
+        and k5 == sorted(k5, reverse=True) and [k for k in k5 if k >= 15] == list(range(74, 74 - (len(k5) - 15), -1)), str((k5, b5)))
+v6, k6, b6 = cut(5, 60, 15000)
+T.check("results VW6 the unseen ones alone over the page: no seen work left, the oldest unseen leave",
+        v6["more"] is True and v6["n_unseen"] == 60 and k6 and k6 == list(range(59, 59 - len(k6), -1)) and b6 <= 15000, str((k6, b6)))
 small = RS.view(max_bytes=1500)
 T.check("results VW4 over the page the oldest works leave first, more = true", small["more"] is True and small["groups"]
         and small["groups"][0]["at"] == RS.view()["groups"][0]["at"] and len(json.dumps(small).encode()) <= 1500, str(len(small["groups"])))

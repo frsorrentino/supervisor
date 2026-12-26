@@ -567,7 +567,8 @@ def _replaced(x):
 def view(max_bytes=60000):
     """op results: {groups, n_unseen, more}. groups[]: {title, project, session, kind, at, versions, unseen, items}, il
     lavoro toccato per ultimo per primo; items[] dalla versione piu' nuova: i campi di /state piu' caption, files, notes,
-    replaced. Oltre max_bytes escono i lavori piu' vecchi (more = true)."""
+    replaced. Oltre max_bytes escono i lavori gia' visti dal piu' vecchio, poi, se non basta, i non visti (more = true): un
+    non visto oltre i dieci di /state si raggiunge solo da qui."""
     items = _read().get("items") or {}
     out = []
     for v in _groups(items).values():
@@ -581,7 +582,7 @@ def view(max_bytes=60000):
     n_unseen = sum(1 for g in out if g["unseen"])
     more = False
     while out and len(json.dumps({"groups": out, "n_unseen": n_unseen, "more": True}, ensure_ascii=False).encode()) > max_bytes:
-        out.pop()
+        out.pop(next((i for i in range(len(out) - 1, -1, -1) if not out[i]["unseen"]), -1))
         more = True
     return {"groups": out, "n_unseen": n_unseen, "more": more}
 

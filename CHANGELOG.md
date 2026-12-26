@@ -2,6 +2,9 @@
 
 ## 0.3.x
 
+- **0.8.277 — 2026-12-26: a result not seen yet stays in the app's list, however old (supervisor-results-non-visti-26-12).**
+  - Past 60 KB the list dropped the oldest works, seen or not: an unseen one beyond the ten in the summary was counted and could not be opened. The works already seen now leave first.
+  - Tests: `results-verify.py` VW5, VW6 (red before).
 - **0.8.276 — 2026-12-26: a session with no task can ask for a choice with images, and answering it marks those images as seen (supervisor-scelta-con-immagini-26-12).**
   - An image sent with «choose A or B» showed up twice in the app, in «For you» and in «Results», both with the only button «Seen»: the card with the options needed a task in the registry, and that session had none. `supervisor scelta "<question>" --option "A|one line|a.png" … --consigliata N --consiglio T` (`supervisor choice` in English) now opens that same card from any session. The answer comes back to the session as the person's own message.
   - Answering a request (ok, choice, test), from any screen or in the chat, marks as seen the deliveries that carry the same images. «Seen» on a result still does not close the request.

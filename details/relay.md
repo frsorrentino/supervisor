@@ -1818,3 +1818,5 @@ A choice from a session with no task (26/12/2026, asked by the master after the 
 - **The answer** (`approve`, `approval_redo`, `approval_close` on such an item) reaches the session as a message of the person, with the prefix of the device; the master is told only when the session did not get it.
 - **`results`: an answer marks its images as seen.** When the person answers a request (ok, choice, test, pause; from the phone, the watch, the web app or the chat), the deliveries whose files were all in that request leave `/state.results`, with their earlier versions. With no declared file, the ones of the message that asked count, as in op `attesa`. A delivery with a file the request did not show stays. A standing ok marks nothing. `result_seen` never closes a request.
 - Test: `tests/scelta-immagini-verify.py` (SI1-SI9).
+
+Op `results` past 60 KB (26/12/2026, asked by supervisor-app): the works already seen leave first, from the oldest, and the unseen ones only if that is not enough. An unseen work beyond the ten of `/state.results` was counted in `n_unseen` and could not be reached. No field is new. Test: `tests/results-verify.py` VW5, VW6.
