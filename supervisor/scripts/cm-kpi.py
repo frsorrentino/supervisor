@@ -91,7 +91,7 @@ def kpi_tasks(now, con, commitments):
             mx[tid] = int(((json.loads(contract or "{}").get("task") or {}).get("attempts_max")) or 3)
         except (ValueError, TypeError, AttributeError):
             mx[tid] = 3
-    closed = con.execute("SELECT COUNT(*) FROM tasks WHERE state = 'done' AND updated_at >= ?", (day_start(now),)).fetchone()[0]
+    closed = con.execute("SELECT COUNT(*) FROM tasks WHERE state = 'done' AND updated_at >= ? AND contract NOT LIKE '%\"type\": \"scelta-rapida\"%'", (day_start(now),)).fetchone()[0]
     rows = [c for c in commitments if c.get("state") in OPEN or c.get("approved") is False]
     waiting = [c for c in rows if (c.get("waits") or {}).get("on") == "person" or c.get("approved") is False]
     tasks = [{"task": c["task"], "short": c.get("short") or c.get("title") or c["task"], "state": c.get("state"),

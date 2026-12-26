@@ -588,7 +588,8 @@ def _anchor_re(a):
     """La chiamata che ha aperto l'attesa, nel testo della voce «tool» (il comando, i primi 200 caratteri)."""
     t = re.escape(str(a.get("task") or ""))
     if a["kind"] in ("ok", "choice"):
-        return re.compile(rf"\btask\s+wait-ok\s+{t}\b")
+        quick = r"|\bsupervisor\s+(?:scelta|choice)\s+(?!--(?:ritira|withdraw))" if t.startswith("scelta") else ""
+        return re.compile(rf"\btask\s+wait-ok\s+{t}\b{quick}")
     if a["kind"] == "pausa":
         return re.compile(rf"\btask\s+pause\s+{t}\b")
     if a["kind"] == "prova":

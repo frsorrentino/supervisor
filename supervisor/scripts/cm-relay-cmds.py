@@ -2027,11 +2027,16 @@ def approval_close(cmd, arg):
     try:
         if not con.execute("SELECT 1 FROM tasks WHERE id=?", (tid,)).fetchone():
             return False, M("relay.cmd_close_unknown", task=tid)
-        res = tk.withdraw(con, tid, by, f"{reason} ({from_device(cmd)})" if reason else from_device(cmd))
+        row = tk.get_task(con, tid)
+        quick = tk.is_quick(row)
+        res = tk.withdraw(con, tid, by, f"{reason} ({from_device(cmd)})" if reason else from_device(cmd), tell=not quick, person=True)
     except SystemExit as e:
         return False, fail_line(str(e), "task withdraw failed")
     finally:
         con.close()
+    if quick and res["closed"]:
+        quick_answer(cmd, row, M("choice.words_close", question=row["title"]) + (f" {reason}" if reason else ""), M("choice.note_closed"))
+    push_async()   # la voce esce da Per te e le sue immagini da Risultati nella stessa push
     return True, json.dumps(dict(res, text=M("relay.cmd_closed" if res["closed"] else "relay.cmd_close_not_waiting", task=tid, state=res["state"])), ensure_ascii=False)
 
 
@@ -2051,13 +2056,40 @@ def approval_redo(cmd, arg):
     try:
         if not con.execute("SELECT 1 FROM tasks WHERE id=?", (tid,)).fetchone():
             return False, M("relay.cmd_close_unknown", task=tid)
-        res = tk.withdraw(con, tid, by, f"{reason} ({from_device(cmd)})", kind="redo")
+        row = tk.get_task(con, tid)
+        quick = tk.is_quick(row)
+        res = tk.withdraw(con, tid, by, f"{reason} ({from_device(cmd)})", kind="redo", tell=not quick, person=True)
     except SystemExit as e:
         return False, fail_line(str(e), "task redo failed")
     finally:
         con.close()
+    if quick and res["closed"]:
+        quick_answer(cmd, row, M("choice.words_redo", question=row["title"], reason=reason), M("choice.note_redo", task=tid))
     push_async()
     return True, json.dumps(dict(res, text=M("relay.cmd_redone" if res["closed"] else "relay.cmd_close_not_waiting", task=tid, state=res["state"])), ensure_ascii=False)
+
+
+def quick_answer(cmd, row, words, note):
+    """26/12/2026 (supervisor-scelta-con-immagini-26-12): la risposta a una scelta di `supervisor scelta` arriva alla sessione come
+    un messaggio della persona (prefisso del dispositivo, origine «relay»), con in fondo la riga di supervisor che chat e
+    registro tolgono (core._origin_of). La master lo sa solo se la sessione non l'ha ricevuto. In un thread: il bus non aspetta."""
+    tk, sess = _load("cm-tasks"), row["session"]
+    master = str((CFG.get("workspace") or {}).get("root_session_name") or "master")
+    text = f"{prefix_for(cmd, sess)} {words}\n\n{tk.CARDS_TAG}\n{note}\n{tk.CARDS_END}"
+
+    def run():
+        try:
+            rc, out = relay_talk(sess, text, "--no-wait", "--inbox-cwd", str(row["project"]))
+        except (OSError, subprocess.SubprocessError) as e:
+            rc, out = 1, str(e)
+        outcome = wake_outcome(rc, out)
+        log(f"scelta {row['id']}: risposta a {sess} → {outcome}")
+        if outcome != "delivered" and sess != master:
+            run_cm("talk", master, M("choice.master_" + outcome, person=M("tasks.person"), session=sess, words=words, why=S.one_line(fail_line(out, "?"))[:120]), "--no-wait")
+    clear_needs_you(sess)
+    th = threading.Thread(target=run, daemon=True, name="quick-answer")
+    th.start()
+    return th
 
 
 def approve_task(cmd, arg):
@@ -2095,11 +2127,16 @@ def approve_task(cmd, arg):
     tk = _load("cm-tasks")
     con = tk.connect()
     try:
+        row = tk.get_task(con, tid)
         tk.approve(con, tid, str(cmd.get("by") or "app"), f"{text} ({where})", choice=choice or None, inherit=isinstance(seen, list))
     except SystemExit as e:
         return False, fail_line(str(e), "task approve failed")
     finally:
         con.close()
+    push_async()   # la voce esce da Per te e le sue immagini da Risultati nella stessa push
+    if tk.is_quick(row):
+        quick_answer(cmd, row, M("choice.words", choice=choice, question=row["title"]) + (f" {text}" if text.lower() != "ok" else ""), M("choice.note_done"))
+        return True, M("relay.cmd_approved_choice", task=tid, choice=choice)
     wake_after_approve(tid, text, [] if isinstance(seen, list) else also)
     return True, M("relay.cmd_approved_choice", task=tid, choice=choice) if choice else M("relay.cmd_approved", task=tid)
 

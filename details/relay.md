@@ -1811,3 +1811,10 @@ Contract 1.182 (24/12/2026, asked by the master after an ok on a card with `--al
 - **op `suggestion`, `action: accept`** on an item of kind `choice` returns ok false with its options, and the item stays: use `choose`. It used to send the prompt with `{choice}` still in it.
 - Fixture: `attese-rd-sample.json`, regenerated: its ok card has `also`.
 - Test: `tests/schede-ok-verify.py` (SK1-SK7), `tests/riallineamento-dati-verify.py` RD6.
+
+A choice from a session with no task (26/12/2026, asked by the master after the maintainer found the same images in «For you» and in «Results», each with its own «Seen», and no button to choose). The contract stays 1.182: no field is new.
+
+- **`supervisor scelta "<question>" --option … --consigliata N --consiglio T`** opens an item of `attese` with `kind: choice`, in the shape it already has (`options[].files`, `files`, `advice`, `actions`). Its `task` is a small task of the registry (`scelta-<session>-…`, type `scelta-rapida`) that lives as long as the card: `approve` with `choice` closes it, `approval_close` cancels it, `approval_redo` leaves it to the session's next round, in the same card. It never becomes `approved`, so it does not open a push, and it is not counted among the tasks closed.
+- **The answer** (`approve`, `approval_redo`, `approval_close` on such an item) reaches the session as a message of the person, with the prefix of the device; the master is told only when the session did not get it.
+- **`results`: an answer marks its images as seen.** When the person answers a request (ok, choice, test, pause; from the phone, the watch, the web app or the chat), the deliveries whose files were all in that request leave `/state.results`, with their earlier versions. With no declared file, the ones of the message that asked count, as in op `attesa`. A delivery with a file the request did not show stays. A standing ok marks nothing. `result_seen` never closes a request.
+- Test: `tests/scelta-immagini-verify.py` (SI1-SI9).

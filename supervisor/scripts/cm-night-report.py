@@ -679,7 +679,7 @@ def parts_of(proj, start, now, con):
         if p:
             return "plan", str(f), p
     if con is not None:
-        rows = [r for r in con.execute("SELECT title, state, project FROM tasks ORDER BY created_at, id") if real(r["project"]) == proj and r["state"] in TASK_STATE]
+        rows = [r for r in con.execute("SELECT title, state, project FROM tasks WHERE contract NOT LIKE '%\"type\": \"scelta-rapida\"%' ORDER BY created_at, id") if real(r["project"]) == proj and r["state"] in TASK_STATE]
         if rows:
             return "registry", None, [{"title": one_line(r["title"], 160), "state": TASK_STATE[r["state"]]} for r in rows]
     return None, None, []

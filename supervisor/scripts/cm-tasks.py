@@ -425,6 +425,37 @@ def get_task(con, tid):
     return r
 
 
+# 26/12/2026 (supervisor-scelta-con-immagini-26-12): il compito minimo sotto una scelta di `supervisor scelta`. Nasce e
+# finisce con la scheda, non e' lavoro: fuori dai chiusi, dai conti e dall'importanza della cartella
+QUICK_TYPE = "scelta-rapida"
+NOT_QUICK_SQL = f"contract NOT LIKE '%\"type\": \"{QUICK_TYPE}\"%'"
+
+
+def is_quick(row):
+    return json.loads(row["contract"])["task"].get("type") == QUICK_TYPE
+
+
+def request_files(con, tid):
+    """I file della scheda aperta del compito, di tutti i suoi giri: la persona li ha davanti tutti."""
+    return [f for g in (card_of(con, tid) or {}).get("rounds") or [] for f in g["files"] or []]
+
+
+def request_seen(row, files, kind):
+    """La persona ha risposto a una richiesta: le consegne con le stesse immagini risultano viste (26/12/2026, le stesse
+    immagini in Per te e in Risultati, ognuna col suo «Visto»). Senza file dichiarati l'app mostra quelli del messaggio
+    che ha posto la domanda: li cerca un processo a parte, solo se c'e' una consegna non vista. Mai un errore da qui."""
+    try:
+        RS = _load("cm-results")
+        if files:
+            RS.seen_paths([f["path"] for f in files])
+        elif RS.unseen_by_session():
+            sess = row["session"] or (_contract_task(row).get("where") or {}).get("session") or ""
+            subprocess.Popen([sys.executable, str(HERE / "cm-results.py"), "answered", kind, row["id"], sess, str(now())],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception:   # noqa: BLE001 — un segno di visto in meno, mai una risposta persa
+        pass
+
+
 def set_state(con, tid, state):
     con.execute("UPDATE tasks SET state=?, updated_at=? WHERE id=?", (state, now(), tid))
 
@@ -895,10 +926,12 @@ def also_approve(con, parent, ids, by, text):
             _talk(r["session"], M("tasks.also_ok", task=x, parent=parent))
 
 
-def approve(con, tid, by, text, what=None, where=None, choice=None, ok_at=None, inherit=True):
+def approve(con, tid, by, text, what=None, where=None, choice=None, ok_at=None, inherit=True, person=True):
     """`ok_at` = quando la persona ha scritto l'ok, se non adesso (--inbox): il collegamento vale solo se la carta era gia' li'.
-    `inherit` False: l'ok vale per il padre solo (un'app che non ha mostrato l'elenco)."""
+    `inherit` False: l'ok vale per il padre solo (un'app che non ha mostrato l'elenco). `person` False: un ok permanente o
+    ereditato, nessuno ha guardato la scheda."""
     row = get_task(con, tid)
+    files = request_files(con, tid) if person and row["state"] == "awaiting_ok" else None
     also, card_at = request_also(con, tid)
     also = also if also and inherit and row["state"] == "awaiting_ok" and (ok_at is None or card_at <= ok_at) else []
     opts = request_options(con, tid)   # 1.81: un compito che chiede una scelta si approva con una delle sue opzioni
@@ -909,21 +942,30 @@ def approve(con, tid, by, text, what=None, where=None, choice=None, ok_at=None, 
     con.execute("INSERT INTO approvals (task, plan, by_, at, text, what, where_, choice) VALUES (?,?,?,?,?,?,?,?)",
                 (tid, row["plan"], by, now(), text, what, where, choice))
     if row["state"] == "awaiting_ok":
-        set_state(con, tid, "approved")
+        # una scelta rapida finisce qui, nella stessa scrittura: «approved» aprirebbe i push della sua cartella (lane_covered)
+        set_state(con, tid, "done" if is_quick(row) else "approved")
     also_approve(con, tid, also, by, text)
     con.commit()
+    if files is not None:
+        request_seen(row, files, "choice" if opts else "ok")
 
 
-def withdraw(con, tid, by, reason="", kind="closed"):
+def withdraw(con, tid, by, reason="", kind="closed", tell=True, person=False):
     """1.129 (06/11/2026, supervisor-approval-close-06-11; il maintainer alle 15:06: le carte di scelta devono potersi sempre
     chiudere e non restare bloccate): la persona chiude la carta di un compito in awaiting_ok senza approvarlo. La
     richiesta esce come «superata» (una riga in tidy, un passo nel registro, mai una riga in approvals: by_ li' vale
     come ok), il compito torna a running se ha una sessione, altrimenti ad assigned, e la sessione e la master lo
-    sanno. Un compito che non aspetta piu' (gia' approvato, chiuso) resta com'e': closed False. {task, closed, state}"""
+    sanno. Un compito che non aspetta piu' (gia' approvato, chiuso) resta com'e': closed False. {task, closed, state}
+    `tell` False: lo dice chi chiama. `person`: ha risposto la persona, le immagini della scheda risultano viste. Una
+    scelta rapida chiusa e' annullata; scartata, aspetta il giro nuovo della sua sessione, senza avviso alla master."""
     row = get_task(con, tid)
     if row["state"] != "awaiting_ok":
         return {"task": tid, "closed": False, "state": row["state"]}
     back = "running" if row["session"] or (_contract_task(row).get("where") or {}).get("session") else "assigned"
+    quick = is_quick(row)
+    if quick:
+        back = "assigned" if kind == "redo" else "cancelled"
+    files, asked = (request_files(con, tid), "choice" if request_options(con, tid) else "ok") if person else (None, None)
     t = now()
     # 1.137 (12/11): il giro resta segnato con come si e' chiuso (closed, o redo: «nessuna, rifare» col motivo)
     con.execute("UPDATE approvals SET closed_at=?, closed_by=?, closed_kind=?, closed_reason=? WHERE n=(SELECT MAX(n) FROM approvals WHERE task=? AND by_ IS NULL)",
@@ -934,14 +976,24 @@ def withdraw(con, tid, by, reason="", kind="closed"):
         con.execute("INSERT INTO steps (task, at, by_, kind, text, next) VALUES (?,?,?,'step',?,NULL)", (tid, t, by, text[:500]))
         set_state(con, tid, back)
         con.commit()
-        _tell(row, M("tasks.redo_tell", task=tid, by=by, when=time.strftime("%H:%M"), reason=reason))
+        if person:
+            request_seen(row, files, asked)
+        if tell and quick:
+            _talk(row["session"], M("choice.redo_tell", question=row["title"], reason=reason, task=tid))
+        elif tell:
+            _tell(row, M("tasks.redo_tell", task=tid, by=by, when=time.strftime("%H:%M"), reason=reason))
         return {"task": tid, "closed": True, "state": back}
     text = M("tasks.withdrawn", by=by, reason=f": {reason}" if reason else "")
     con.execute("INSERT INTO tidy (at, task, kind, rule, text, build) VALUES (?,?,?,?,?,NULL)", (t, tid, "approval", 0, text[:500]))
     con.execute("INSERT INTO steps (task, at, by_, kind, text, next) VALUES (?,?,?,'step',?,NULL)", (tid, t, by, text[:500]))
     set_state(con, tid, back)
     con.commit()
-    _tell(row, M("tasks.withdrawn_tell", task=tid, by=by, when=time.strftime("%H:%M"), reason=f" ({reason})" if reason else ""))
+    if person:
+        request_seen(row, files, asked)
+    if tell and quick:
+        _talk(row["session"], M("choice.closed_tell", question=row["title"], reason=f": {reason}" if reason else ""))
+    elif tell:
+        _tell(row, M("tasks.withdrawn_tell", task=tid, by=by, when=time.strftime("%H:%M"), reason=f" ({reason})" if reason else ""))
     return {"task": tid, "closed": True, "state": back}
 
 
@@ -1168,7 +1220,7 @@ def standing_apply(con, tid):
     r = standing_match(con, get_task(con, tid))
     if r is None:
         return None
-    approve(con, tid, r["by_"], f"{r['text']} — standing ok n{r['n']} for {r['kind']} in {r['project']}")
+    approve(con, tid, r["by_"], f"{r['text']} — standing ok n{r['n']} for {r['kind']} in {r['project']}", person=False)
     return r
 
 
@@ -1191,7 +1243,7 @@ def follows_apply(con, tid):
     if o is None or appr is None or o["state"] not in ("assigned", "approved", "running", "done"):
         return None
     approve(con, tid, appr["by_"], M("tasks.follows_ok", orig=orig, when=time.strftime("%d/%m %H:%M", time.localtime(int(appr["at"]))),
-                                     text=str(appr["text"] or "")[:400]))
+                                     text=str(appr["text"] or "")[:400]), person=False)
     return orig
 
 
@@ -2213,6 +2265,8 @@ def prove_mark(con, ids, result, by, where, text=None, origin="relay"):
                             (tid, get_task(con, tid)["plan"], by, t, f"{by}, {time.strftime('%d/%m %H:%M', time.localtime(t))}: prove {nums} ok ({where}) (origin {origin})"))
                 complete.append(tid)
     con.commit()
+    for tid in sorted({r["task"] for r in rows}):
+        request_seen(get_task(con, tid), [f for r in rows if r["task"] == tid for f in files_of(r["files"]) or []], "prova")
     return {"complete": complete}
 
 
@@ -2232,6 +2286,7 @@ def prova_retire(con, n, by, where, reason=None):
     con.execute("INSERT INTO steps (task, at, by_, kind, text, next) VALUES (?,?,?,'step',?,NULL)", (r["task"], t, by, text[:500]))
     con.execute("UPDATE tasks SET updated_at=? WHERE id=?", (t, r["task"]))
     con.commit()
+    request_seen(get_task(con, r["task"]), files_of(r["files"]), "prova")
     return {"task": r["task"], "left": len(prove_pending(con, r["task"]))}
 
 
@@ -2565,7 +2620,7 @@ def answer(con, tids, by, text, ok_at=None, choice=None, prove_ids=None, ko=None
         summary = "; ".join(did)
         sess = row["session"] or (_contract_task(row).get("where") or {}).get("session")
         quote = " ".join(text.split())[:200]
-        for name in dict.fromkeys(n for n in (sess, root_session()) if n and n != caller):
+        for name in dict.fromkeys(n for n in (sess, None if is_quick(row) else root_session()) if n and n != caller):
             _talk(name, M("tasks.answer_told", person=M("tasks.person"), task=tid, did=summary, quote=quote, where=where)
                   + ("\n\n" + card_for(row) if is_remote_session(name) else ""))
         lines.append(f"{tid}: {summary}")
@@ -2872,6 +2927,7 @@ def decision_tested(con, tid, by, text, works):
     con.execute("INSERT INTO steps (task, at, by_, kind, text, next) VALUES (?,?,?,'step',?,NULL)", (tid, t, by, text[:500]))
     con.execute("UPDATE tasks SET updated_at=? WHERE id=?", (t, tid))
     con.commit()
+    request_seen(get_task(con, tid), None, "pausa")
 
 
 def decision_snooze(con, key, refs, by, hours, reason=None):
@@ -2994,7 +3050,7 @@ def closed(con, day=None, now_=None):
     # Dei giorni prima serve solo il conteggio: una lettura sola per l'ora di chiusura, e la prova solo per il giorno chiesto
     counts, mine = {}, []
     for r in con.execute("SELECT t.id, t.state, t.updated_at, t.created_at, (SELECT at FROM results x WHERE x.task = t.id AND x.accepted = 1 "
-                         "ORDER BY x.n DESC LIMIT 1) AS res_at FROM tasks t WHERE t.state IN ('done','failed','cancelled','superseded')").fetchall():
+                         "ORDER BY x.n DESC LIMIT 1) AS res_at FROM tasks t WHERE t.state IN ('done','failed','cancelled','superseded') AND t." + NOT_QUICK_SQL).fetchall():
         at = int(r["res_at"]) if r["res_at"] is not None and r["state"] not in ("cancelled", "superseded") else int(r["updated_at"] or r["created_at"] or 0)
         day_ = dt.date.fromtimestamp(at)
         counts[day_] = counts.get(day_, 0) + 1
@@ -3701,7 +3757,7 @@ def main(argv):
         reason = " ".join(str(reason or "").split())[:INFO_MAX]
         if len(args) != 1 or not by or not reason:
             sys.exit("usage: task redo ID --by B --reason T")
-        res = withdraw(con, args[0], by, reason, kind="redo")
+        res = withdraw(con, args[0], by, reason, kind="redo", person=True)
         print(f"{args[0]}: " + ("redo, back to " + res["state"] if res["closed"] else "not waiting (" + res["state"] + ")"))
         return 0
     if verb == "standing":
@@ -3931,7 +3987,7 @@ def active_by_dir(con):
     """{cartella: voce} col compito attivo di ogni cartella dei compiti aperti: prima uno in corso (running), poi quello
     con l'ultimo passo piu' recente. La voce: {importance, task, source, why, state running|open, last_step_at}."""
     best = {}
-    for r in con.execute("SELECT * FROM tasks WHERE state IN (%s) AND project IS NOT NULL" % ",".join("?" * len(OPEN_STATES)), OPEN_STATES).fetchall():
+    for r in con.execute("SELECT * FROM tasks WHERE state IN (%s) AND project IS NOT NULL AND %s" % (",".join("?" * len(OPEN_STATES)), NOT_QUICK_SQL), OPEN_STATES).fetchall():
         last = max(int(r["updated_at"] or 0), int(r["created_at"] or 0),
                    int(con.execute("SELECT MAX(at) FROM steps WHERE task=?", (r["id"],)).fetchone()[0] or 0))
         key = (r["state"] == "running", last, r["id"])

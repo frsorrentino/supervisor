@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.276 — 2026-12-26: a session with no task can ask for a choice with images, and answering it marks those images as seen (supervisor-scelta-con-immagini-26-12).**
+  - An image sent with «choose A or B» showed up twice in the app, in «For you» and in «Results», both with the only button «Seen»: the card with the options needed a task in the registry, and that session had none. `supervisor scelta "<question>" --option "A|one line|a.png" … --consigliata N --consiglio T` (`supervisor choice` in English) now opens that same card from any session. The answer comes back to the session as the person's own message.
+  - Answering a request (ok, choice, test), from any screen or in the chat, marks as seen the deliveries that carry the same images. «Seen» on a result still does not close the request.
+  - Rule 13 of the text every session gets at start: an image that asks for a choice always opens the card, with every option. Other rules lost a few words: the cap stays at 3,900 characters.
+  - Tests: `scelta-immagini-verify.py` SI1-SI9.
 - **0.8.275 — 2026-12-25: the default high-stakes folders are only `clienti` and `enti` (supervisor-nomi-veri-25-12).**
   - `tasks.high_stakes_dirs` had a third folder that only made sense on one machine. Whoever wants one of their own among the high-stakes folders writes it in the configuration, with the ones to keep: the list replaces the default. Examples, tests and three samples of the relay contract (`cmd-result`, `favorites`, `guest`) use invented names; their shape and the contract version do not change.
   - Tests: `importance-verify.py` IM2, IM4.

@@ -65,6 +65,7 @@ SCAN_EVERY_S = 30
 BACKFILL_S = 48 * 3600
 BORN_SEEN_S = 86400
 KEEP_S = 90 * 86400          # una consegna oltre i 90 giorni esce dall'indice
+ANSWERED_KEEP_S = 2 * 86400  # i file di una richiesta con risposta, per le consegne che lo scan legge dopo
 FILE_KEEP_S = 3 * 86400      # il punto di lettura di una trascrizione ferma da 3 giorni si dimentica (gli id non si ripetono)
 STATE_MAX = 10
 TITLE_MAX, CHANGED_MAX, CAPTION_MAX = 80, 300, 500
@@ -490,6 +491,8 @@ def scan(live=None, now=None):
                     new += 1
                     if dl["at"] < created - BORN_SEEN_S:
                         items[rid]["seen_at"] = int(created)
+        if new and d.get("answered"):
+            _mark_answered(items, d["answered"])
         for k in [k for k, v in items.items() if now - float(v.get("at") or 0) > KEEP_S]:
             items.pop(k, None)
         d["files"] = {p: o for p, o in {**(d.get("files") or {}), **offs}.items()
@@ -615,6 +618,51 @@ def seen(rid, now=None):
     return True
 
 
+def _shown(x):
+    """I file di una consegna che la persona guarda: tutti, senza la pagina HTML che accompagna un'immagine."""
+    paths = [x.get("path")] + [f.get("path") for f in x.get("files") or []]
+    paths = [str(p) for p in paths if p]
+    return [p for p in paths if _ext(p) not in ("html", "htm")] or paths
+
+
+def _mark_answered(items, answered):
+    """Segna viste le consegne i cui file stavano tutti in una richiesta a cui la persona ha risposto dopo ({percorso: ora}),
+    con le versioni prima, come `seen`. Un file in piu' che la richiesta non mostrava la lascia da vedere."""
+    n = 0
+    for x in items.values():
+        ats = [answered.get(p) or answered.get(os.path.realpath(p)) or 0 for p in _shown(x)]
+        if x.get("seen_at") is not None or not ats or min(ats) < x["at"]:
+            continue
+        for y in items.values():
+            if y["key"] == x["key"] and (y["at"], y["version"]) <= (x["at"], x["version"]) and y.get("seen_at") is None:
+                y["seen_at"], y["seen_by"] = int(min(ats)), "answer"
+                n += 1
+    return n
+
+
+def seen_paths(paths, at=None):
+    """26/12/2026 (supervisor-scelta-con-immagini-26-12): la persona ha risposto alle `at` a una richiesta che mostrava questi
+    file. I percorsi restano nell'indice (`answered`) per ANSWERED_KEEP_S: una consegna di prima della risposta puo' entrarci
+    dopo, alla scansione seguente. Torna quante consegne sono diventate viste."""
+    at = int(at or time.time())
+    with _locked():
+        d = _read()
+        answered = {p: t for p, t in (d.get("answered") or {}).items() if at - t < ANSWERED_KEEP_S}
+        for p in paths:
+            answered[os.path.realpath(p)] = answered[str(p)] = max(at, answered.get(str(p)) or 0)
+        d["answered"] = answered
+        n = _mark_answered(d.get("items") or {}, answered)
+        _write(d)
+    return n
+
+
+def answered_origin(kind, task, session, at):
+    """Una richiesta senza file dichiarati: le immagini sono quelle del messaggio che l'ha posta, le stesse che la scheda mostra."""
+    msg = _load("cm-attese").origin({"kind": kind, "task": task, "session": session, "files": None, "text": None}) or {}
+    paths = [f["path"] for f in msg.get("_files") or []]
+    return seen_paths(paths, at) if paths else 0
+
+
 def add_note(rid, text, pos_s, now=None):
     with _locked():
         d = _read()
@@ -632,6 +680,9 @@ def scan_due(now=None):
 
 
 def main(argv):
+    if len(argv) == 5 and argv[0] == "answered":   # da cm-tasks.request_seen, staccato
+        answered_origin(argv[1], argv[2], argv[3], int(argv[4]))
+        return 0
     if argv and argv[0] == "scan":
         live = None
         if not sys.stdin.isatty():
