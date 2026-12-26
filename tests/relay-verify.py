@@ -1471,6 +1471,11 @@ n_calls = len(cm_calls())
 res31 = send_cmd(CMDS[31])
 T.check("R19 (1.36) a prompt with device «web» → talk with the web app's prefix (never «polso»), «delivered» as in the fixture",
         res31 and res31["ok"] is True and res31["text"] == RES[31]["text"] and any(c.startswith("talk atlas-shop Dall'utente via web app.") and c.endswith("check the cart totals too --no-wait") for c in cm_calls()[n_calls:]), str(res31) + str(cm_calls()[n_calls:]))
+n_calls = len(cm_calls())
+_pc183 = next(i for i, c in enumerate(CMDS) if c["id"].startswith("6f1c2d3e-1830"))
+res183 = send_cmd(CMDS[_pc183])
+T.check("R19 (1.183) a prompt with device «pc» → talk with the panel's prefix, answered as in the fixture",
+        res183 and res183["ok"] is True and res183["text"] == RES[_pc183]["text"] and any(c.startswith("talk atlas-shop Dall'utente via PC.") and c.endswith("check the shipping totals too --no-wait") for c in cm_calls()[n_calls:]), str(res183) + str(cm_calls()[n_calls:]))
 q19 = {e["id"]: (e["queued"], e["note"], e["text"]) for e in json.loads(res["text"])["entries"] if e["role"] == "user"}
 T.check("R19 (1.22) typed while a turn runs: shown from the enqueue, with the time it was written; when it enters the turn the same entry stops being queued (no duplicate); one still waiting stays queued; a pasted image gives its text and «1 image(s)»; «[Request interrupted …]» and «[Cross-session delivery notice]» are not the person's messages",
         q19.get("q1789207361000") == (False, None, "then tag the release") and q19.get("q1789207365000") == (True, None, "still waiting in the queue")
@@ -2014,6 +2019,11 @@ r30p, d30p = call30({"method": "POST", "path": "/api/cmd", "headers": {"Authoriz
 T.check("R30 (1.36) a prompt through the local API without device is from the web app: the web app's prefix, by «web»",
         r30p.status == 200 and json.loads(d30p)["ok"] is True and any(c.startswith("talk atlas-shop Dall'utente via web app.") and "local hello" in c for c in cm_calls()[n_calls:])
         and "da web (locale)" in (rdir2 / "relay.log").read_text(), str(d30p) + str(cm_calls()[n_calls:]))
+n_calls = len(cm_calls())
+r30k, d30k = call30({"method": "POST", "path": "/api/cmd", "headers": {"Authorization": "Bearer " + LA["token"]}, "body": {"op": "prompt", "session": "atlas-shop", "arg": "panel hello", "device": "pc"}})
+T.check("R30 (1.183) the same with device «pc» is from the panel: its prefix, by «pc»",
+        r30k.status == 200 and json.loads(d30k)["ok"] is True and any(c.startswith("talk atlas-shop Dall'utente via PC.") and "panel hello" in c for c in cm_calls()[n_calls:])
+        and "da pc (locale)" in (rdir2 / "relay.log").read_text(), str(d30k) + str(cm_calls()[n_calls:]))
 _sid30 = LA["exchanges"][7]["request"]["path"].rsplit("/", 1)[1]
 T.check("R30 (1.35) the local attachment is used by report and then deleted; the report got the bytes", not list((rdir2 / "local" / "share").glob(f"{_sid30}*")) and (tmp / "report-img").read_bytes() == base64.b64decode(LA["exchanges"][7]["request"]["body"]["data"]), str(list((rdir2 / "local" / "share").iterdir())))
 T.check("R30 (1.35) a local command goes through the same path (relay.log marks it «locale»), and leaves nothing on the bus (/result, /file)",

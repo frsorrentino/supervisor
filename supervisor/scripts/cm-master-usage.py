@@ -60,7 +60,7 @@ ALERT_EVERY_S = 86400    # lo stesso avviso al massimo una volta ogni 24 ore
 EQ_DEFAULT = {"input": 1.0, "output": 5.0, "cache_read": 0.1, "cache_create": 1.25, "cache_create_1h": 2.0}
 EQ_MODELS = {"claude-fable-5-2": {"cache_read": 0.025}, "claude-fable-5-1": {"cache_read": 0.025}, "claude-opus-5-5": {"cache_read": 0.05}, "claude-sonnet-5-5": {"cache_read": 0.05}}
 PEER = re.compile(r'<cross-session-message\b[^>]*\bfrom-name="([^"]*)"[^>]*>\s*(.*?)\s*(?:</cross-session-message>|$)', re.S)
-PHONE, WEB = "Dall'utente via telefono", "Dall'utente via web app"
+PHONE, WEB, PANEL = "Dall'utente via telefono", "Dall'utente via web app", "Dall'utente via PC."
 
 
 # ------------------------------------------------------------------ pesi
@@ -160,6 +160,8 @@ def classify(row, text, autos):
         return "richiesta", "telefono"
     if body.startswith(WEB):
         return "richiesta", "web app"
+    if body.startswith(PANEL):
+        return "richiesta", "pannello PC"
     if re.match(r"Segnalazione del \d", body):
         return "richiesta", "segnalazione"
     if "[dai suggerimenti]" in body[:200]:

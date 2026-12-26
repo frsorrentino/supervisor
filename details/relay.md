@@ -1060,7 +1060,7 @@ Contract 1.99 (01/11/2026, phase A of the program the maintainer approved at 20:
 and better). Additive, `v` stays 1; an older app sees two more `/state` keys, four more ops and
 more fields on `approvals[]`, and ignores them.
 
-**Touches.** `prova` and `decisione` count only as a touch: `device` is `phone`, `watch` or `web`
+**Touches.** `prova` and `decisione` count only as a touch: `device` is `phone`, `watch`, `web` or `pc` (1.183)
 (any other value, or none, is `ok: false`), and `via: "live"` needs `confirmations` of at least
 2, as `approve`. There is no CLI for the outcome of a test: a session writes a test and can never
 confirm it. Rule 12 of the kernel is unchanged in what it allows.
@@ -1832,3 +1832,12 @@ A choice from a session on another host (26/12/2026, supervisor-scelta-win-26-12
 In English: `Choice for the user:`, `Recommended:`, `Files:`. The round of the hosts opens the same `choice` item within a couple of minutes, with copies of the files kept here as long as the card; after «None, redo» the next block of the session is the new round of the same card. The answer marks as seen the delivery with the paths of that host. A block with a missing file or a wrong shape goes back to the session with the reason. A private session's block is ignored. Test: `tests/scelta-win-verify.py`.
 
 A test keeps its item from build to build (26/12/2026, supervisor-prova-nuova-build-26-12). The `id`, `link` and `at` of a `prova` item, and the `wid` in `prove`, stay the same when a new build carries the test or the session registers it again (same place and same steps, versions aside); `build`, `tests` and `answer.arg` are those of the new build, and `state.attese.rev` changes with them. So no `attention_closed` and no second reminder. A different test, or the same one after a «ko», is a new item. `attesa` with the id of an earlier row answers with the open item of that task and `replaced_from`. Same shape, no new field. Test: `tests/prova-nuova-build-verify.py`.
+
+Contract 1.183 (26/12/2026, asked by the master for a panel on the PC's desktop, supervisor-etichetta-pc-26-12). Additive, `v` stays 1: a new value of `device`, no new field.
+
+- **`device: "pc"`** on a command is a panel on this PC's desktop that talks to the local API (`POST /api/cmd`). A prompt reaches the session as «Dall'utente via PC.» («From the user via the PC.») with the same instructions as the other devices. An ok, a choice or the outcome of a test from there is a touch like the others, and the registry writes «dal PC» («from the PC») next to it.
+- **Local API**: without `by`, a command with `device: "pc"` is signed `pc`. Without `device` everything stays `web`, as before.
+- **`transcript`, `/tail/<id>`, `timeline`, the night report**: such a message has origin `panel`. `pc` keeps meaning what was typed in the terminal. An app that does not know `panel` shows the message with no origin.
+- **`supervisor quota --master`** counts these prompts as «pannello PC», apart from «web app».
+- Fixture: `cmd-result-sample.json`, one more pair at the end (`…1830`, a prompt with `device: "pc"`).
+- Test: `tests/etichetta-pc-verify.py` (PC1-PC6), `tests/relay-verify.py` R19 and R30 (1.183).

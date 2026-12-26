@@ -1763,6 +1763,15 @@
       "device": "phone",
       "issued": 1789217270,
       "by": "phone-pixel8"
+    },
+    {
+      "id": "6f1c2d3e-1830-4000-8000-000000001830",
+      "op": "prompt",
+      "session": "atlas-shop",
+      "arg": "check the shipping totals too",
+      "device": "pc",
+      "issued": 1789217280,
+      "by": "pc"
     }
   ],
   "result": [
@@ -2896,6 +2905,12 @@
       "ok": true,
       "text": "never again",
       "at": 1789217271
+    },
+    {
+      "id": "6f1c2d3e-1830-4000-8000-000000001830",
+      "ok": true,
+      "text": "queued: atlas-shop is working, it reads it when the turn ends",
+      "at": 1789217281
     }
   ]
 }

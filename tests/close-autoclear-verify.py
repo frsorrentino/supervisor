@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Una chiusura in corso ferma il /clear automatico; close aspetta la sessione ferma (24/11/2026, supervisor-close-autoclear-24-11).
 
-Alle 18:55 `supervisor close pix-gerardosacco-com`, una sessione attaccata e ferma da 4 ore, ha stampato «passaggio di
+Alle 18:55 `supervisor close pix-esempio-com`, una sessione attaccata e ferma da 4 ore, ha stampato «passaggio di
 consegne scritto (…), chiudo» e subito dopo «è aperta e non è ferma (busy): non la chiudo». Nel riquadro c'era «❯ /clear»:
 l'autoclear di cm-handoff.py, dopo il turno che ha scritto il passaggio di consegne, le ha mandato /clear, perche'
 clear_blocked non guardava closing/<tmux>.json di cm-closesave; e cm-close.sh leggeva lo stato appena finito salva().
@@ -53,7 +53,7 @@ def load(name):
 HO = load("cm-handoff")
 CS = load("cm-closesave")
 NOW = time.time()
-NAME = "pix-gerardosacco-com"
+NAME = "pix-esempio-com"
 
 
 def iso(t):

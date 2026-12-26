@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.280 — 2026-12-26: messages and oks from a panel on the PC's desktop carry their own label; contract 1.183 (supervisor-etichetta-pc-26-12, supervisor-nomi-veri-resto-26-12).**
+  - A command of the local API with `device: "pc"` reaches the session as «From the user via the PC», with the same instructions as the other devices, and an ok given there is in the registry as «from the PC». Until now everything from the local API counted as the web app. Without `device` nothing changes.
+  - In the chat, the timeline and the night report those messages have origin `panel`: `pc` already means what was typed in the terminal. `supervisor quota --master` counts them apart from the web app.
+  - A comment and a test use invented names.
+  - Tests: `etichetta-pc-verify.py` PC1-PC6; `relay-verify.py` R19 and R30.
 - **0.8.279 — 2026-12-26: a test already announced does not come back as a new item when only the build changes (supervisor-prova-nuova-build-26-12).**
   - Each new pre-release carried the tests to do onto a new row of the registry, and the id of the item came from that row: the master announced the same tests again, with another link, and the phone dropped the notification it had shown. A test now keeps its id, its link and its time from build to build, both when supervisor carries it and when the session registers it again. A different test, or the same one after «It fails», is announced.
   - The link of an earlier build opens the card of now (`attesa` answers with `replaced_from`). The signature of the items (`state.attese.rev`) follows the numbers of the tests, so the app reads the new ones.

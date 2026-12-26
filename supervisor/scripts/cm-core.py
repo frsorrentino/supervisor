@@ -987,7 +987,8 @@ def _prompt_prefixes():
             except (OSError, ValueError):
                 continue
             # 1.36: «web» per la web app; il prefisso senza dispositivo di prima della 1.36 (diceva «polso») resta «remote»
-            for key, origin in (("relay.prompt_prefix_phone", "phone"), ("relay.prompt_prefix_watch", "watch"), ("relay.prompt_prefix_web", "web"),
+            # 1.183: device «pc» (il pannello sul desktop) da' «panel»: «pc» e' gia' quello scritto al terminale, senza prefisso
+            for key, origin in (("relay.prompt_prefix_phone", "phone"), ("relay.prompt_prefix_watch", "watch"), ("relay.prompt_prefix_web", "web"), ("relay.prompt_prefix_pc", "panel"),
                                 ("relay.prompt_prefix", "remote"), ("relay.prompt_prefix_legacy", "remote")):
                 if m.get(key):
                     # 10/10: la frase sul passaggio alla master — quella per le sessioni remote, e senza (prima del 10/10)
@@ -1022,7 +1023,8 @@ def _voice_texts():
 
 
 def _origin_of(text):
-    """(testo senza il prefisso del relay, origin): «phone», «watch», «web», «remote» (relay, dispositivo ignoto) o «pc»."""
+    """(testo senza il prefisso del relay, origin): «phone», «watch», «web», «panel» (device «pc»), «remote» (relay, dispositivo
+    ignoto) o «pc» (senza prefisso: scritto al terminale)."""
     for p, origin in _prompt_prefixes():
         if text.startswith(p):
             rest = text[len(p):].strip()

@@ -3972,8 +3972,8 @@ class LocalApi:
         cmd = dict(cmd)
         cmd["id"] = str(cmd.get("id") or "") or str(uuid.uuid4())
         cmd["_local"] = True
-        cmd.setdefault("by", "web")
-        cmd.setdefault("device", "web")   # 1.36: dall'API locale arriva solo la web app
+        cmd.setdefault("device", "web")   # 1.36: senza device e' la web app; 1.183: «pc» = un pannello sul desktop
+        cmd.setdefault("by", "pc" if cmd["device"] == "pc" else "web")
         return run_cmd(cmd)
 
     _tails = {}   # id → l'ultimo corpo di /api/tail, finche' tx non cambia

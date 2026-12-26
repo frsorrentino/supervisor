@@ -2009,7 +2009,7 @@ DECISION_TEXT_MAX = 2000
 def from_device(cmd):
     """1.37: da dove arriva, a parole, per il registro e per la master («dal telefono», «dalla web app»…)."""
     dev = str(cmd.get("device") or "")
-    return M(f"relay.from_{dev}") if dev in ("phone", "watch", "web") else M("relay.from_app")
+    return M(f"relay.from_{dev}") if dev in DEVICE_OPS else M("relay.from_app")
 
 
 def approval_close(cmd, arg):
@@ -2266,7 +2266,7 @@ def wake_outcome(rc, out):
 
 
 # ------------------------------------------------------------------ 1.99 (01/11, fase A): Banco prova e Cinque minuti
-DEVICE_OPS = ("phone", "watch", "web")
+DEVICE_OPS = ("phone", "watch", "web", "pc")   # 1.183: pc = un pannello sul desktop, dall'API locale
 PROVA_IDS_MAX = 50
 PROVA_TEXT_MAX = 2000
 SNOOZE_MAX_H = 168
@@ -2929,13 +2929,13 @@ def decision_send(cmd, arg):
 
 
 def prefix_for(cmd, tm=""):
-    """1.22 (30/09): il prefisso del prompt dice da dove arriva — `device` del comando («phone» | «watch» | «web», 1.36);
+    """1.22 (30/09): il prefisso del prompt dice da dove arriva — `device` del comando («phone» | «watch» | «web», 1.36; «pc», 1.183);
     senza, uno neutro («via app»: prima della 1.36 diceva «polso» anche per la web app). `transcript` lo riconosce,
     lo toglie e ne fa `origin`. 10/10 (una sessione su win ha letto il divieto di SendMessage come divieto di passare un
     compito alla master): il prefisso dice come passarglielo; a una sessione su un altro host (HOST:nome, dove
     supervisor non c'e') dice di scriverlo per intero nella risposta."""
     dev = str(cmd.get("device") or "")
-    p = M(f"relay.prompt_prefix_{dev}") if dev in ("phone", "watch", "web") else M("relay.prompt_prefix")
+    p = M(f"relay.prompt_prefix_{dev}") if dev in DEVICE_OPS else M("relay.prompt_prefix")
     return p.replace(M("relay.prompt_handoff"), M("relay.prompt_handoff_remote")) if ":" in str(tm or "") else p
 
 

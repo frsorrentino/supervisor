@@ -234,7 +234,7 @@ def rel_under(path, root):
 
 
 def remote_sessions(start, sources):
-    """21/10: le sessioni lanciate con `launch --host` (win-bluey, win-albo-crotone): le trascrizioni scritte nella
+    """21/10: le sessioni lanciate con `launch --host` (win-bluey, win-pratica-esempio): le trascrizioni scritte nella
     finestra, copiate nella copia locale di cm-hosts (mirror_path) se cambiate, e i .md di docs/notte e docs/proposte
     delle loro cartelle. → ([(nome, viva, cartella di qui, trascrizione, host)], {cartella di qui: [(file, host)]})."""
     H = _load("cm-hosts")
