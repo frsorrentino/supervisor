@@ -141,7 +141,7 @@ def registry_items(now_):
             for x in xs:   # 1.137: i file delle prove del compito, una volta ciascuno
                 for f in x.get("files") or []:
                     fs.setdefault(f.get("path"), f)
-            out.append({"id": wid("prova", tid, ids[0]), "type": "carta", "kind": "prova", "session": xs[0].get("session"), "task": tid, "_short": xs[0].get("short"),
+            out.append({"id": xs[0].get("wid") or wid("prova", tid, ids[0]), "type": "carta", "kind": "prova", "session": xs[0].get("session"), "task": tid, "_short": xs[0].get("short"),
                         "files": list(fs.values()) or None,
                         "text": "; ".join(f"{x['dove']}: {x['fai']}" for x in xs)[:600], "options": None, "at": min(int(x.get("at") or 0) for x in xs),
                         "answer": {"op": "prova", "arg": ",".join(map(str, ids))},
@@ -742,6 +742,34 @@ def find(i, now_=None, state=None):
     return next((a for a in collect(now_, state) if a["id"] == i), None)
 
 
+def _prove(fn, default):
+    """fn(cm-tasks, registro), o `default` senza un registro che si legge."""
+    try:
+        tk = _load("cm-tasks")
+        con = tk.connect(create=False)
+    except Exception:   # noqa: BLE001
+        return default
+    if con is None:
+        return default
+    try:
+        return fn(tk, con)
+    finally:
+        con.close()
+
+
+def prova_keys(tid):
+    """26/12/2026 (supervisor-prova-nuova-build-26-12): le prove da fare del compito, con chiavi che non cambiano con la build."""
+    return _prove(lambda tk, con: tk.prova_keys(con, tid), [])
+
+
+def prova_now(i):
+    """26/12: la scheda di prova aperta adesso del compito a cui apparteneva l'id (il link di una build di prima), con
+    replaced_from; None se l'id non e' di una prova o il compito non ne ha piu' da fare."""
+    tid = _prove(lambda tk, con: tk.prova_task_of(con, i), None)
+    a = next((a for a in collect() if a["kind"] == "prova" and a.get("task") == tid), None) if tid else None
+    return dict(a, replaced_from=i) if a else None
+
+
 # ------------------------------------------------------------------ CLI
 def main(argv):
     as_json = "--json" in argv
@@ -750,7 +778,7 @@ def main(argv):
         if len(args) != 2 or not ID_RE.fullmatch(args[1]):
             print(M("attese.usage"), file=sys.stderr)
             return 2
-        a = find(args[1])
+        a = find(args[1]) or prova_now(args[1])
         if a is None:
             print(M("attese.gone", id=args[1]), file=sys.stderr)
             return 1

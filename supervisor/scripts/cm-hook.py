@@ -697,8 +697,18 @@ def waiting_for_you(now=None):
         told = told if isinstance(told, dict) else {}
     except (OSError, ValueError):
         told = {}
-    keys = {key(x): x for x in items}
-    new = [x for k, x in keys.items() if k not in told]
+    def keys_of(x):
+        # 26/12/2026 (supervisor-prova-nuova-build-26-12): una scheda di prova si ridice solo se ha dentro una prova mai detta
+        try:
+            return (AT.prova_keys(x.get("task")) if AT and x.get("card_kind") == "prova" and x.get("task") else []) or [key(x)]
+        except Exception:   # noqa: BLE001 — senza registro vale l'id della voce
+            return [key(x)]
+    keys, new = {}, []
+    for x in {key(x): x for x in items}.values():
+        ks = keys_of(x)
+        keys.update(dict.fromkeys(ks))
+        if any(k not in told for k in ks):
+            new.append(x)
     fresh = {k: told.get(k) or int(now) for k in keys}   # le voci chiuse escono: se tornano, sono di nuovo nuove
     if fresh != told:
         try:

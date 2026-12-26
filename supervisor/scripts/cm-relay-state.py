@@ -1562,6 +1562,8 @@ def tocca_of(items):
 
 
 def attese_rev(items):
-    """La firma delle attese: cambia quando entra o esce una voce, o ne cambiano il titolo o i tasti."""
-    sig = [[a.get("id"), a.get("title"), [b.get("label") for b in a.get("actions") or []]] for a in items or []]
+    """La firma delle attese: cambia quando entra o esce una voce, o ne cambiano il titolo o i tasti. 26/12/2026
+    (supervisor-prova-nuova-build-26-12): di una prova anche i numeri, che cambiano con la build mentre l'id resta."""
+    sig = [[a.get("id"), a.get("title"), [b.get("label") for b in a.get("actions") or []]] + ([(a.get("answer") or {}).get("arg")] if a.get("kind") == "prova" else [])
+           for a in items or []]
     return hashlib.sha1(json.dumps(sig, ensure_ascii=False, sort_keys=True).encode()).hexdigest()[:10]

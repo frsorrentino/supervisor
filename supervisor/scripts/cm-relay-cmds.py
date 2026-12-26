@@ -2532,7 +2532,7 @@ def attesa_op(arg, archive=False):
     if not ATTESA_ID_RE.fullmatch(i):
         return False, M("relay.cmd_attesa_bad_id", id=S.one_line(i)[:40])
     AT = attese_mod()   # 17/11: quello della push, non un caricamento nuovo (cm-attese, cm-config e la config) a ogni voce
-    a = AT.find(i)
+    a = AT.find(i) or AT.prova_now(i)   # 26/12: il link di una prova su una build di prima apre quella di adesso
     if a is not None:
         a["rounds"] = AT.card_rounds(a)   # 1.137: i giri di prima della stessa scheda
     else:

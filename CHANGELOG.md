@@ -2,6 +2,10 @@
 
 ## 0.3.x
 
+- **0.8.279 — 2026-12-26: a test already announced does not come back as a new item when only the build changes (supervisor-prova-nuova-build-26-12).**
+  - Each new pre-release carried the tests to do onto a new row of the registry, and the id of the item came from that row: the master announced the same tests again, with another link, and the phone dropped the notification it had shown. A test now keeps its id, its link and its time from build to build, both when supervisor carries it and when the session registers it again. A different test, or the same one after «It fails», is announced.
+  - The link of an earlier build opens the card of now (`attesa` answers with `replaced_from`). The signature of the items (`state.attese.rev`) follows the numbers of the tests, so the app reads the new ones.
+  - Tests: `prova-nuova-build-verify.py` NB1-NB6.
 - **0.8.278 — 2026-12-26: a session on another host opens the choice card too (supervisor-scelta-win-26-12).**
   - `supervisor scelta` is a command of this PC, so a session on Windows could not open a choice with images. It now writes a block in its answer («Scelta per l'utente: …», one line per option, «Consigliata: …»; «Choice for the user:» and «Recommended:» in English): the round of the hosts reads it within a couple of minutes, copies the files here and opens the same card. A block that does not work comes back to the session with the reason. The messages the app sends to those sessions say how.
   - Tests: `scelta-win-verify.py` SW1-SW6.

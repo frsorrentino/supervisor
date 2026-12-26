@@ -394,6 +394,9 @@ def connect(create=True):
     if "files" not in {r[1] for r in con.execute("PRAGMA table_info(prove)")}:   # 1.137: e quelli di una prova
         con.execute("ALTER TABLE prove ADD COLUMN files TEXT")
         con.commit()
+    if "root" not in {r[1] for r in con.execute("PRAGMA table_info(prove)")}:   # 26/12: la prima riga della stessa prova (prova_root)
+        con.execute("ALTER TABLE prove ADD COLUMN root INTEGER")
+        con.commit()
     if "build" not in {r[1] for r in con.execute("PRAGMA table_info(tidy)")}:   # 1.115 (04/11): la pre-release della regola 1
         con.execute("ALTER TABLE tidy ADD COLUMN build TEXT")
         for r in con.execute("SELECT n, text FROM tidy WHERE rule=1").fetchall():   # le righe di prima: dal testo, it o en
@@ -1563,8 +1566,8 @@ def tidy(con, now_=None, dry=False):
                 dove_ = dove_[:80]
                 if not con.execute("SELECT 1 FROM prove WHERE task=? AND build=? AND dove=? AND fai=? AND superseded_at IS NULL",
                                    (pr["task"], nb_, dove_, fai_)).fetchone():
-                    con.execute("INSERT INTO prove (task, build, dove, fai, atteso, at, by_, files) VALUES (?,?,?,?,?,?,?,?)",
-                                (pr["task"], nb_, dove_, fai_, atteso_, pr["at"], pr["by_"], pr["files"]))
+                    con.execute("INSERT INTO prove (task, build, dove, fai, atteso, at, by_, files, root) VALUES (?,?,?,?,?,?,?,?,?)",
+                                (pr["task"], nb_, dove_, fai_, atteso_, pr["at"], pr["by_"], pr["files"], prova_root(pr)))
     # 1, il seguito (1.115, 04/11; 1.122, 05/11): un compito superato dalla regola 1 si chiude come superato (mai done) solo
     # quando la pre-release che lo supera ha una sua prova ok, mai perche' si e' chiuso un altro compito del progetto
     if not dry:
@@ -2197,6 +2200,39 @@ def build_channels(project, name, cache=None):
     return out
 
 
+def prova_root(r):
+    """26/12/2026 (supervisor-prova-nuova-build-26-12): il numero con cui la prova e' nata. Una build nuova le da' una riga nuova;
+    da questo numero viene l'id della sua voce, che cosi' resta lo stesso (link, avvisi, voci gia' dette alla master)."""
+    return r["root"] or r["n"]
+
+
+SAME_PROVA_S = 3600   # le prove di un compito si registrano una dopo l'altra: la prima ritira anche le altre della build di prima
+
+
+def _same_prova(con, tid, build, dove, fai, t):
+    """La riga di cui questa e' la stessa prova su un'altra build: stesso dove e stesso fai, versioni e nomi di build a parte,
+    senza esito, in vigore o ritirata da poco. None per una prova diversa, e dopo un esito («Non va»: la persona la rifa')."""
+    def plain(b, *xs):
+        return [re.sub(r"(?<![\w.])v?\d+\.\d+\.\d+(?![\w]|\.\d)", "§", str(x or "").replace(b, "§")).casefold() for x in xs]
+    want = plain(build, dove, fai)
+    for r in con.execute("SELECT * FROM prove WHERE task=? ORDER BY n DESC", (tid,)):
+        if plain(r["build"], r["dove"], r["fai"]) == want:
+            return r if r["result"] is None and t - (r["superseded_at"] or t) <= SAME_PROVA_S else None
+    return None
+
+
+def prova_keys(con, tid):
+    """Le prove da fare del compito, una chiave ciascuna che non cambia con la build: chi le ha gia' dette le riconosce."""
+    S_ = _load("cm-relay-state")
+    return [S_.wid("prova", tid, prova_root(r)) for r in _live_prove(con, tid) if r["result"] is None]
+
+
+def prova_task_of(con, i):
+    """Il compito della voce di prova con questo id, anche di una riga ritirata da una build nuova; None se non e' di nessuna."""
+    S_ = _load("cm-relay-state")
+    return next((r["task"] for r in con.execute("SELECT task, n FROM prove ORDER BY n DESC") if S_.wid("prova", r["task"], r["n"]) == i), None)
+
+
 def prova_add(con, tid, build, dove, fai, atteso, by=None, files=None):
     """Una prova per la persona. Per versione: una build nuova ritira quelle di prima del compito sullo stesso canale (un ok
     su una build vecchia non dice niente della nuova); stessa build, dove e fai sostituisce. 13/11: la web e la pre-release
@@ -2210,6 +2246,7 @@ def prova_add(con, tid, build, dove, fai, atteso, by=None, files=None):
     if not (1 <= len(build) <= 80 and 1 <= len(dove) <= 80 and 1 <= len(fai) <= INFO_MAX and 1 <= len(atteso) <= INFO_MAX):
         sys.exit(f"task prova: --build and --dove 1-80 characters, --fai and --atteso 1-{INFO_MAX}")
     t = now()
+    same = _same_prova(con, tid, build, dove, fai, t)   # 26/12: la stessa prova tiene la sua voce e la sua ora, come in tidy
     cache, ch = {}, None
     for r in con.execute("SELECT n, build, dove, fai FROM prove WHERE task=? AND superseded_at IS NULL", (tid,)).fetchall():
         if r["build"] == build:
@@ -2220,8 +2257,9 @@ def prova_add(con, tid, build, dove, fai, atteso, by=None, files=None):
             gone = not ch or not old_ch or bool(ch & old_ch)
         if gone:
             con.execute("UPDATE prove SET superseded_at=? WHERE n=?", (t, r["n"]))
-    cur = con.execute("INSERT INTO prove (task, build, dove, fai, atteso, at, by_, files) VALUES (?,?,?,?,?,?,?,?)",
-                      (tid, build, dove, fai, atteso, t, by, json.dumps(files, ensure_ascii=False) if files else None))
+    cur = con.execute("INSERT INTO prove (task, build, dove, fai, atteso, at, by_, files, root) VALUES (?,?,?,?,?,?,?,?,?)",
+                      (tid, build, dove, fai, atteso, same["at"] if same else t, by, json.dumps(files, ensure_ascii=False) if files else None,
+                       prova_root(same) if same else None))
     con.execute("INSERT INTO steps (task, at, by_, kind, text, next) VALUES (?,?,?,?,?,NULL)", (tid, t, by, "prova", f"{build} · {dove}: {fai}"[:500]))
     con.execute("UPDATE tasks SET updated_at=? WHERE id=?", (t, tid))
     con.commit()
@@ -2630,7 +2668,7 @@ def answer(con, tids, by, text, ok_at=None, choice=None, prove_ids=None, ko=None
 def prove_list(con, now_=None):
     """{at, n, builds, groups, ko, red}: le prove da fare per build, dalla build piu' recente; quelle che non vanno; i compiti con
     tutte le prove ok ancora aperti (reason null = il controllo sta girando; text la frase per la persona, 1.165)."""
-    out, ko, red = {}, [], []
+    out, ko, red, roots = {}, [], [], {}
     q = "SELECT * FROM tasks WHERE state IN (%s) AND id IN (SELECT task FROM prove WHERE superseded_at IS NULL) ORDER BY created_at, id" % ",".join("?" * len(OPEN_STATES))
     for row in con.execute(q, OPEN_STATES).fetchall():
         task = _contract_task(row)
@@ -2647,6 +2685,7 @@ def prove_list(con, now_=None):
             if r["result"] == "ko":
                 ko.append(dict(base, text=r["result_text"], at=r["result_at"], session=sess))
             elif r["result"] is None:
+                roots[r["n"]] = prova_root(r)
                 g = out.setdefault(r["build"], {"build": r["build"], "n": 0, "at": 0, "tasks": [], "prove": []})
                 g["n"] += 1
                 g["at"] = max(g["at"], r["at"])
@@ -2663,7 +2702,7 @@ def prove_list(con, now_=None):
         S_ = _load("cm-relay-state")
         first = {}
         for x in (x for g in groups for x in g["prove"]):
-            first[x["task"]] = min(first.get(x["task"], x["id"]), x["id"])
+            first[x["task"]] = min(first.get(x["task"], roots[x["id"]]), roots[x["id"]])
         for x in (x for g in groups for x in g["prove"]):
             x["wid"] = S_.wid("prova", x["task"], first[x["task"]])
     except Exception:   # noqa: BLE001 — senza id la voce resta com'era
