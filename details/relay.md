@@ -1897,3 +1897,11 @@ Contract 1.186 (27/12/2026, task supervisor-miniature-filmati-27-12, the maintai
 - **A file that is gone keeps its preview**: `thumb` gives the `image` or `text` already made and never writes `none` over it. `none` with `why: missing` only when there was none. The same for a draft whose image is gone.
 - The results scan prepares the videos too, at most three previews per round, with `nice`; and for a day also the deliveries already seen, because one opened from the phone before the scan never got its preview. Older ones are made at the first request, a video in less than a second.
 - Test: `tests/thumb-verify.py` (TH10-TH17).
+
+Contract 1.187 (27/12/2026, task supervisor-miniatura-grande-27-12, the maintainer's choice of the grid for «Works», 21:13: the work in progress and an open area have a large picture). Additive, `v` stays 1.
+
+- **Op `thumb` with `arg` = `<id>:cover`**: the same answer plus `size: "cover"`, for the large picture. At most 1080 px wide and 1080 high, cut from the top, never enlarged, under 60 KB: a heavy one goes down in quality, then in width (900, 720, 540). `mime` is `image/webp`, or `image/jpeg` where the computer cannot write WebP: read it, do not assume it. Without `:cover` nothing changes, and there is no `size`.
+- The same sources as the small one: images, the first page of PDF and office documents, a frame of a video, the image that goes with an HTML draft. `text` and `none` come as in the small one, with `size` too.
+- **Only on request**: the results scan makes none. Its own files, in `<relay.dir>/covers`, and its own `etag`; the small one is never touched. A file that is gone keeps the cover already made, otherwise `none` with `why: missing`: the client stays on the small one, which may still be there.
+- An id not in the index, and any other suffix, is refused as before («result <id> not found»). So does a relay before 1.187 with `:cover`: the client stays on the small one.
+- Test: `tests/thumb-verify.py` (TH18-TH19).

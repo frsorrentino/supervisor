@@ -2,6 +2,10 @@
 
 ## 0.3.x
 
+- **0.8.286 — 2026-12-27: a large preview, for the cover of a work; contract 1.187 (supervisor-miniatura-grande-27-12).**
+  - `thumb` with `<id>:cover` gives a picture up to 1080 px wide and high, cut from the top, never enlarged, under 60 KB, in WebP where possible. It has `size: "cover"`.
+  - It is made only when asked and has its own cache: the small preview is not touched.
+  - Tests: `thumb-verify.py` TH18-TH19.
 - **0.8.285 — 2026-12-27: videos and HTML drafts have a preview too; contract 1.186 (supervisor-miniature-filmati-27-12).**
   - `thumb` of a video is a frame at a third of its length, or the first one that is not black, with the size and weight of the other previews. Without ffmpeg it says `no_tool`.
   - `thumb` of an HTML draft is the image that goes with it: of the same delivery, or the nearest of the same session within two minutes.

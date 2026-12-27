@@ -695,14 +695,16 @@ def results_op(arg):
 def result_thumb(arg):
     """1.136 (11/11, supervisor-anteprime-documenti-11-11): op thumb, una lettura. arg = l'id di una consegna di Verifica;
     l'anteprima creata una volta dal relay (cm-thumb): {id, path, at, kind: image|text|none, …}. Con l'etag della risposta
-    l'app la chiede una volta sola (unchanged). Solo consegne dell'indice."""
+    l'app la chiede una volta sola (unchanged). Solo consegne dell'indice. 1.187: «<id>:cover» = la copertina, size "cover"."""
     rid = str(arg or "").strip()
+    cover = rid.endswith(":cover")
+    rid = rid[:-len(":cover")] if cover else rid
     x, _ = results_mod().get(rid)
     if not x:
         return False, M("relay.result_unknown", id=rid[:40] or "?")
     if _THUMB[0] is None:
         _THUMB[0] = _load("cm-thumb")
-    return True, json.dumps(_THUMB[0].thumb(x), ensure_ascii=False)
+    return True, json.dumps(_THUMB[0].thumb(x, cover=cover), ensure_ascii=False)
 
 
 def _pos_text(pos_s):

@@ -15,7 +15,11 @@ si rifa' solo se il file sul disco cambia (dimensione o data); se il file sparis
 Sempre con id, path, at (quando e' stata fatta). Solo file dell'indice dei risultati: mai un percorso scelto da fuori.
 Gli strumenti girano con nice, un tempo massimo ciascuno e in una cartella temporanea che poi si toglie.
 
-Uso: cm-thumb.py ID [--json]   (la CLI per le prove; il relay chiama thumb())
+La copertina (27/12/2026, supervisor-miniatura-grande-27-12): thumb(x, cover=True), con size "cover" in piu'. Larga e alta al
+piu' COVER px, la parte alta, mai ingrandita, sotto COVER_BYTES, WebP con PIL e altrimenti JPEG. Solo su richiesta e in una
+cartella sua, <relay.dir>/covers: l'anteprima piccola non si tocca.
+
+Uso: cm-thumb.py ID [--cover] [--json]   (la CLI per le prove; il relay chiama thumb())
 """
 import base64
 import importlib.util
@@ -33,6 +37,9 @@ HERE = Path(__file__).resolve().parent
 WIDTH = 480                   # 27/12: due per riga sul telefono sono quasi 490 pixel, a 240 si vedevano sfocate
 NARROWER = (WIDTH, 400, 320, 240)   # quando a WIDTH non sta in MAX_BYTES nemmeno alla qualita' piu' bassa
 MAX_BYTES = 30 * 1024
+COVER = 1080
+COVER_NARROWER = (COVER, 900, 720, 540)
+COVER_BYTES = 60 * 1024
 TEXT_LINES = 20
 TEXT_MAX = 1200
 TOOL_TIMEOUT_S = 60
@@ -57,8 +64,8 @@ cm = _load("cm-config")
 CFG = cm.load(warn=False)
 
 
-def cache_dir():
-    d = Path(cm.expand((CFG.get("relay") or {}).get("dir") or "~/.cc-supervisor/relay")) / "thumbs"
+def cache_dir(cover=False):
+    d = Path(cm.expand((CFG.get("relay") or {}).get("dir") or "~/.cc-supervisor/relay")) / ("covers" if cover else "thumbs")
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -84,10 +91,18 @@ def _run(cmd, cwd=None):
         return False
 
 
-def _jpeg_from_image(src):
-    """(bytes, w, h) di un JPEG largo al piu' WIDTH, sotto MAX_BYTES, o None senza PIL."""
+def _have_pil():
     try:
-        from PIL import Image
+        import PIL.Image  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _from_image(src, cover=False):
+    """(bytes, w, h, mime): un JPEG largo al piu' WIDTH, sotto MAX_BYTES; una copertina in WebP se PIL lo sa fare. None senza PIL."""
+    try:
+        from PIL import Image, features
     except ImportError:
         return None
     try:
@@ -104,15 +119,21 @@ def _jpeg_from_image(src):
         except Exception:   # noqa: BLE001
             bg = im.convert("RGB")
         im = bg
-    if im.size[1] > im.size[0] * 2:   # una pagina lunghissima si stringerebbe a 15 px di larghezza: la parte alta
-        im = im.crop((0, 0, im.size[0], im.size[0] * 2))
-    for width in NARROWER:
-        im.thumbnail((width, width * 2))
-        for q in (75, 60, 45, 30):
+    # una pagina lunghissima si stringerebbe a 15 px di larghezza: la parte alta, due volte la larghezza o COVER px finiti
+    top = round(im.size[0] * COVER / min(im.size[0], COVER)) if cover else im.size[0] * 2
+    if im.size[1] > top:
+        im = im.crop((0, 0, im.size[0], top))
+    webp = cover and features.check("webp")
+    for width in COVER_NARROWER if cover else NARROWER:
+        im.thumbnail((width, COVER if cover else width * 2))
+        for q in (72, 60, 45, 30) if cover else (75, 60, 45, 30):
             buf = io.BytesIO()
-            im.save(buf, "JPEG", quality=q, optimize=True)
-            if buf.tell() <= MAX_BYTES:
-                return buf.getvalue(), im.size[0], im.size[1]
+            if webp:
+                im.save(buf, "WEBP", quality=q)
+            else:
+                im.save(buf, "JPEG", quality=q, optimize=True)
+            if buf.tell() <= (COVER_BYTES if cover else MAX_BYTES):
+                return buf.getvalue(), im.size[0], im.size[1], "image/webp" if webp else "image/jpeg"
     return None
 
 
@@ -129,25 +150,28 @@ def _jpeg_size(data):
     return None, None
 
 
-def _pdf_first_page(pdf, tmp):
-    """La prima pagina di un PDF in JPEG con pdftoppm. (bytes, w, h) o None."""
+def _pdf_first_page(pdf, tmp, cover=False):
+    """La prima pagina di un PDF in JPEG con pdftoppm. (bytes, w, h, mime) o None."""
     exe = _tool("pdftoppm")
     if not exe:
         return None
     out = os.path.join(tmp, "page")
-    for width, q in [(w, q) for w in NARROWER for q in (70, 50, 35)]:
+    if cover and _have_pil():   # una resa sola, senza perdita; peso e formato li decide _from_image
+        ok = _run([exe, "-f", "1", "-l", "1", "-png", "-scale-to-x", str(COVER), "-scale-to-y", "-1", "-x", "0", "-y", "0", "-W", str(COVER), "-H", str(COVER), str(pdf), out])
+        got = sorted(Path(tmp).glob("page*.png"))
+        return _from_image(got[0], cover) if ok and got else None
+    for width, q in [(w, q) for w in (COVER_NARROWER if cover else NARROWER) for q in (70, 50, 35)]:
         # larga `width`, e di una pagina molto alta solo la parte alta (-H taglia, non aggiunge bordi)
         if not _run([exe, "-f", "1", "-l", "1", "-jpeg", "-jpegopt", f"quality={q}", "-scale-to-x", str(width), "-scale-to-y", "-1",
-                     "-x", "0", "-y", "0", "-W", str(width), "-H", str(width * 2), str(pdf), out]):
+                     "-x", "0", "-y", "0", "-W", str(width), "-H", str(width if cover else width * 2), str(pdf), out]):
             return None
         got = sorted(Path(tmp).glob("page*.jpg"))
         if not got:
             return None
         data = got[0].read_bytes()
         got[0].unlink()
-        if len(data) <= MAX_BYTES:
-            w, h = _jpeg_size(data)
-            return data, w, h
+        if len(data) <= (COVER_BYTES if cover else MAX_BYTES):
+            return (data, *_jpeg_size(data), "image/jpeg")
     return None
 
 
@@ -163,13 +187,13 @@ def _office_to_pdf(src, tmp):
     return got[0] if got else None
 
 
-def _quicklook(src, tmp):
+def _quicklook(src, tmp, cover=False):
     """macOS: l'anteprima di Quick Look (qlmanage -t), poi in JPEG con PIL."""
     exe = _tool("qlmanage")
-    if not exe or not _run([exe, "-t", "-s", str(WIDTH * 2), "-o", tmp, str(src)]):
+    if not exe or not _run([exe, "-t", "-s", str((COVER if cover else WIDTH) * 2), "-o", tmp, str(src)]):
         return None
     got = sorted(Path(tmp).glob("*.png"))
-    return _jpeg_from_image(got[0]) if got else None
+    return _from_image(got[0], cover) if got else None
 
 
 def _lit(exe, jpg, tmp):
@@ -181,8 +205,8 @@ def _lit(exe, jpg, tmp):
     return sum(v > DARK_LUMA for v in px) / len(px) if px else 0.0
 
 
-def _video_frame(src, seconds, tmp):
-    """Un fotogramma in JPEG: a un terzo, o il primo non nero degli altri punti; tutti neri, il piu' chiaro. (bytes, w, h) o None."""
+def _video_frame(src, seconds, tmp, cover=False):
+    """Un fotogramma in JPEG: a un terzo, o il primo non nero degli altri punti; tutti neri, il piu' chiaro. (bytes, w, h, mime) o None."""
     exe = _tool("ffmpeg")
     if not exe:
         return None
@@ -195,11 +219,12 @@ def _video_frame(src, seconds, tmp):
         except (OSError, ValueError, IndexError, subprocess.SubprocessError):
             pass
     out = os.path.join(tmp, "frame.jpg")
+    widths = COVER_NARROWER if cover else NARROWER
 
-    def grab(at, q, width=WIDTH):
+    def grab(at, q, width=WIDTH, out=out):
         if os.path.exists(out):
             os.unlink(out)
-        size = f"scale='min({width},iw)':'min({width * 2},ih)':force_original_aspect_ratio=decrease"
+        size = f"scale='min({width},iw)':-2,crop=iw:'min({COVER},ih)':0:0" if cover else f"scale='min({width},iw)':'min({width * 2},ih)':force_original_aspect_ratio=decrease"
         ok = _run([exe, "-v", "error", "-y", "-ss", f"{at:.3f}", "-i", str(src), "-frames:v", "1", "-an", "-vf", size, "-q:v", str(q), out])
         return ok and os.path.exists(out) and os.path.getsize(out) > 0
 
@@ -212,10 +237,13 @@ def _video_frame(src, seconds, tmp):
             best = (lit, at)
         if lit >= LIT_SHARE:
             break
-    for width, q in [(w, q) for w in NARROWER for q in (4, 8, 14, 24)] if best else ():
-        if grab(best[1], q, width) and os.path.getsize(out) <= MAX_BYTES:
+    if cover and best and _have_pil():
+        png = os.path.join(tmp, "frame.png")
+        return _from_image(png, cover) if grab(best[1], 1, COVER, png) else None
+    for width, q in [(w, q) for w in widths for q in (4, 8, 14, 24)] if best else ():
+        if grab(best[1], q, width) and os.path.getsize(out) <= (COVER_BYTES if cover else MAX_BYTES):
             data = Path(out).read_bytes()
-            return (data, *_jpeg_size(data))
+            return (data, *_jpeg_size(data), "image/jpeg")
     return None
 
 
@@ -247,20 +275,20 @@ def _beside(item):
     return _load("cm-results").image_beside(item) if _ext(item.get("path") or "") in HTML_EXT else None
 
 
-def _item_sig(item, beside):
+def _item_sig(item, beside, cover=False):
     """La firma della cache. Tranne che per i testi porta la larghezza: quelle fatte piu' strette, e i «type» dei filmati di prima,
     si rifanno se il file c'e' ancora. Una bozza si rifa' quando arriva la sua immagine (un secondo dopo, in una consegna a parte)."""
     path = item.get("path") or ""
     sig = _sig(path)
     if not sig or _ext(path) in TEXT_EXT:
         return sig
-    return f"{sig}:{WIDTH}" + (f":{beside}:{_sig(beside)}" if beside else "")
+    return f"{sig}:{COVER if cover else WIDTH}" + (f":{beside}:{_sig(beside)}" if beside else "")
 
 
-def make(item, beside=None):
+def make(item, beside=None, cover=False):
     """L'anteprima di una consegna (una voce dell'indice dei risultati). Non legge ne' scrive la cache."""
     rid, path = item.get("id"), item.get("path") or ""
-    base = {"id": rid, "path": path, "at": int(time.time())}
+    base = {"id": rid, "path": path, "at": int(time.time()), **({"size": "cover"} if cover else {})}
     if item.get("host") not in (None, "", "local"):
         return dict(base, kind="none", why="remote")
     if not path or not os.path.isfile(path):
@@ -273,35 +301,35 @@ def make(item, beside=None):
     try:
         got = None
         if ext in IMAGE_EXT:
-            got = _jpeg_from_image(path)
+            got = _from_image(path, cover)
         elif ext in PDF_EXT:
-            got = _pdf_first_page(path, tmp)
+            got = _pdf_first_page(path, tmp, cover)
         elif ext in OFFICE_EXT:
             pdf = _office_to_pdf(path, tmp)
-            got = _pdf_first_page(pdf, tmp) if pdf else None
+            got = _pdf_first_page(pdf, tmp, cover) if pdf else None
         elif ext in VIDEO_EXT:
-            got = _video_frame(path, item.get("duration_s"), tmp)
+            got = _video_frame(path, item.get("duration_s"), tmp, cover)
         elif beside:
-            got = _jpeg_from_image(beside)
+            got = _from_image(beside, cover)
         if got is None and sys.platform == "darwin" and (ext in IMAGE_EXT | PDF_EXT | OFFICE_EXT):
-            got = _quicklook(path, tmp)
+            got = _quicklook(path, tmp, cover)
         if got is None:
             kind_known = ext in IMAGE_EXT | PDF_EXT | OFFICE_EXT | VIDEO_EXT or beside
             return dict(base, kind="none", why="no_tool" if kind_known else "type")
-        data, w, h = got
-        return dict(base, kind="image", mime="image/jpeg", data=base64.b64encode(data).decode(), width=w, height=h)
+        data, w, h, mime = got
+        return dict(base, kind="image", mime=mime, data=base64.b64encode(data).decode(), width=w, height=h)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def thumb(item, make_missing=True):
+def thumb(item, make_missing=True, cover=False):
     """L'anteprima dalla cache, rifatta se il file e' cambiato, tenuta se il file non c'e' piu'; con make_missing False, None se non c'e' ancora."""
     rid = str(item.get("id") or "")
     if not rid or not rid.replace("-", "").isalnum():
         return None
-    p = cache_dir() / f"{rid}.json"
+    p = cache_dir(cover) / f"{rid}.json"
     beside = _beside(item)
-    sig = _item_sig(item, beside)
+    sig = _item_sig(item, beside, cover)
     try:
         cached = json.loads(p.read_text())
         # il file (o l'immagine della bozza) non c'e' piu': l'anteprima gia' fatta e' tutto quello che resta, non si tocca
@@ -316,7 +344,7 @@ def thumb(item, make_missing=True):
         pass
     if not make_missing:
         return None
-    t = make(item, beside)
+    t = make(item, beside, cover)
     try:
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(dict(t, sig=sig), ensure_ascii=False))
@@ -347,7 +375,7 @@ def main(argv):
     if not x:
         print(f"cm-thumb: no result {argv[0][:40]}", file=sys.stderr)
         return 1
-    t = thumb(x)
+    t = thumb(x, cover="--cover" in argv)
     if "--json" in argv:
         print(json.dumps(t, ensure_ascii=False))
     else:

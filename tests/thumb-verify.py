@@ -20,6 +20,10 @@ TH15 il file sparisce: l'anteprima gia' fatta (immagine, testo, bozza rimasta se
 TH16 lo scan prepara anche una consegna recente gia' vista, non una vista e vecchia
 TH17 un'immagine che a 480 non sta in 30 KB scende di qualita' e poi di larghezza; una fatta a 240 dalla versione di prima si rifa' se
      il file c'e', resta se e' sparito
+TH18 la copertina (27/12, supervisor-miniatura-grande-27-12): larga e alta al piu' 1080, la parte alta, mai ingrandita, sotto 60 KB,
+     con size «cover»; PDF e filmati anche senza PIL, in JPEG
+TH19 l'op con «<id>:cover»: la copertina e la piccola non si toccano, ognuna con la sua cache; id sconosciuto rifiutato; lo scan non
+     ne prepara; file sparito: resta quella fatta, altrimenti none missing
 TH9 gli esempi di cmd-result-sample …1360 (image), …1361 (text), …1362 (none), …1363 (id sconosciuto) hanno i campi del codice
 """
 import base64
@@ -289,6 +293,63 @@ if HAVE_PIL:
     w17 = [TH.thumb(item(k, p, kind="image"))["width"] for k, p in (("abcd000000000012", png), ("abcd000000000013", docs / "mai-esistita.png"))]
     T.check("TH17 an image too heavy at 480 goes down in quality, then in width; one made at 240 by an older version is made again only if its file is there",
             img_ok(t17) and 240 <= t17["width"] < 480 and w17 == [480, 240], f"{t17.get('width')} {w17}")
+
+# TH18-TH19 — la copertina (supervisor-miniatura-grande-27-12)
+def cover_ok(t, w, h, mime=None):
+    data = base64.b64decode(t.get("data") or "")
+    webp = data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    return (t.get("kind"), t.get("size"), t.get("width"), t.get("height")) == ("image", "cover", w, h) and 0 < len(data) <= 60 * 1024 \
+        and t["mime"] == ("image/webp" if webp else "image/jpeg") and (mime is None or t["mime"] == mime)
+
+
+brief = lambda x: {k: v for k, v in x.items() if k != "data"}  # noqa: E731
+if HAVE_PIL:
+    from PIL import features
+    best = "image/webp" if features.check("webp") else "image/jpeg"
+    big, small, tele = docs / "grande.png", docs / "piccola.png", docs / "telefono.png"
+    Image.new("RGB", (2160, 1200), (60, 90, 200)).save(big)
+    Image.new("RGB", (300, 200), (60, 90, 200)).save(small)
+    im = Image.new("RGB", (540, 2400), (10, 10, 10))
+    im.paste((250, 250, 250), (0, 0, 540, 1080))
+    im.save(tele)
+    grain = docs / "grana.png"
+    Image.frombytes("RGB", (1080, 1080), os.urandom(1080 * 1080 * 3)).save(grain)
+    c18 = [TH.make(item(f"abcd00000000002{n}", p, kind="image"), cover=True) for n, p in enumerate((big, small, tele, grain))]
+    T.check("TH18 the cover of an image: at most 1080 by 1080, its top, never enlarged, under 60 KB; a heavy one goes down in quality, then in width",
+            cover_ok(c18[0], 1080, 600, best) and cover_ok(c18[1], 300, 200, best) and cover_ok(c18[2], 540, 1080, best) and light(c18[2]) > 240
+            and c18[3]["width"] < 1080 and cover_ok(c18[3], c18[3]["width"], c18[3]["height"], best), str([brief(x) for x in c18]))
+pil, got18 = TH._have_pil, []
+for has in (pil, lambda: False):
+    TH._have_pil = has
+    got18.append((TH.make(item("abcd000000000025", pdf), cover=True), TH.make(item("abcd000000000026", film, kind="video", duration_s=3.0), cover=True)))
+TH._have_pil = pil
+T.check("TH18 the cover of a PDF (the top of the page) and of a video (the same frame), with PIL and without it, as a JPEG",
+        all((cover_ok(p, 1080, 1080) if HAVE_PDFTOPPM else p.get("why") == "no_tool") and (cover_ok(v, 1080, 608) if FF else v.get("why") == "no_tool") for p, v in got18)
+        and all(x.get("mime") in (None, "image/jpeg") for x in got18[1]), str([[brief(x) for x in y] for y in got18]))
+
+rid = "abcd000000000030"
+leaf, covers = docs / ("foglio.png" if HAVE_PIL else "foglio.md"), rd / "covers"   # senza PIL un testo: anche lui resta in cache
+if HAVE_PIL:
+    Image.new("RGB", (1600, 900), (60, 90, 200)).save(leaf)
+else:
+    leaf.write_text("prima riga")
+idx["items"] = {rid: item(rid, leaf, sid="s", seen_at=None, files=[], key="k", version=1), "abcd000000000031": item("abcd000000000031", docs / "mai.pdf", sid="s", seen_at=None, files=[], key="k2", version=1)}
+(rd / "results.json").write_text(json.dumps(idx))
+shutil.rmtree(covers, ignore_errors=True)
+RS.scan(live=[])
+scanned = not covers.exists() and (rd / "thumbs" / f"{rid}.json").exists()
+ask = lambda arg, **k: RL.run_cmd({"id": "c9", "op": "thumb", "arg": arg, "device": "web", "by": "x", **k})  # noqa: E731
+p0, keep0 = ask(rid), (rd / "thumbs" / f"{rid}.json").read_bytes()
+c0 = ask(f"{rid}:cover")
+c1, bad19 = ask(f"{rid}:cover", etag=c0.get("etag")), [ask("ffff000000000000:cover"), ask(f"{rid}:huge")]
+leaf.unlink()
+c2, p2, none19 = ask(f"{rid}:cover"), ask(rid), json.loads(ask("abcd000000000031:cover")["text"])
+j0 = json.loads(c0["text"] or "{}")
+T.check("TH19 op thumb with «<id>:cover»: the same keys plus size, its own cache and etag; the small one is not touched; the scan makes none; an unknown id or another size is refused; a file that is gone keeps its cover, else none missing",
+        scanned and c0["ok"] and j0.get("size") == "cover" and set(j0) - {"size"} == set(json.loads(p0["text"])) and "size" not in json.loads(p0["text"])
+        and c1.get("unchanged") is True and [b["ok"] for b in bad19] == [False, False] and bad19[0]["text"] == r_no["text"]
+        and p2["text"] == p0["text"] and (rd / "thumbs" / f"{rid}.json").read_bytes() == keep0 and none19.get("why") == "missing" and none19.get("size") == "cover"
+        and c2["text"] == c0["text"] and (cover_ok(j0, 1080, 608) if HAVE_PIL else j0["kind"] == "text"), f"{scanned} {brief(j0)} {bad19} {none19}")
 
 # TH9 — gli esempi del contratto
 SAMPLE = json.loads((T.ROOT / "tests" / "fixtures" / "relay" / "cmd-result-sample.json").read_text())
