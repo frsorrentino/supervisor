@@ -2,6 +2,17 @@
 
 ## 0.3.x
 
+- **0.8.285 — 2026-12-27: videos and HTML drafts have a preview too; contract 1.186 (supervisor-miniature-filmati-27-12).**
+  - `thumb` of a video is a frame at a third of its length, or the first one that is not black, with the size and weight of the other previews. Without ffmpeg it says `no_tool`.
+  - `thumb` of an HTML draft is the image that goes with it: of the same delivery, or the nearest of the same session within two minutes.
+  - Previews are 480 px wide instead of 240, still under 30 KB; the ones already kept are made again if their file is still there.
+  - A file that is gone keeps the preview already made: a request wrote «missing» over it.
+  - The scan prepares the preview of recent deliveries already seen too: one opened from the phone before the scan never got it.
+  - A very tall image gives its top: squeezed whole, it became a strip 15 px wide.
+  - An animated image no longer gives its first frame, often black.
+  - The previews that an older version kept as «no preview» are made again by themselves.
+  - Tests: `thumb-verify.py` TH10-TH17.
+  - The notes of a release with more than one entry for its version have all of them: 0.8.284 came out with one of three (`release-verify.py` RL7).
 - **0.8.284 — 2026-12-27: `supervisor dates`, everything with a date, the nearest first (supervisor-date-27-12).**
   - `supervisor dates --json` gives the rechecks of the paused tasks, the logins about to expire and the suggestions with a deadline, each with its time, its text and whether it is for the person or for the sessions. For the calendar of the desktop.
   - A suggestion keeps its deadline in a field: `suggest add --due 2026-12-31`, with the time if there is one, up to four dates. `--kind deadline` now needs it. `suggest due ID DATE` writes it on one already in the queue.

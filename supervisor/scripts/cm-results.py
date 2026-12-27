@@ -63,6 +63,7 @@ CFG = cm.load(warn=False)
 
 SCAN_EVERY_S = 30
 BACKFILL_S = 48 * 3600
+THUMB_SEEN_S = 86400   # lo scan prepara l'anteprima anche di una consegna gia' vista, per un giorno
 BORN_SEEN_S = 86400
 KEEP_S = 90 * 86400          # una consegna oltre i 90 giorni esce dall'indice
 ANSWERED_KEEP_S = 2 * 86400  # i file di una richiesta con risposta, per le consegne che lo scan legge dopo
@@ -502,7 +503,10 @@ def scan(live=None, now=None):
     # 11/11 (supervisor-anteprime-documenti-11-11): le anteprime che mancano, poche per giro, a bassa priorita' come lo scan
     # (fuori dal lock dell'indice: una conversione di soffice puo' durare secondi)
     try:
-        todo = [x for x in (d.get("items") or {}).values() if x.get("kind") in ("document", "image", "mockup") and x.get("seen_at") is None]
+        # anche quelle gia' viste, se recenti: aperte dal telefono prima dello scan non l'avrebbero mai, e molte stanno in
+        # una cartella temporanea che poi sparisce (27/12)
+        todo = [x for x in (d.get("items") or {}).values() if x.get("kind") in ("document", "image", "mockup", "video")
+                and (x.get("seen_at") is None or now - float(x.get("at") or 0) < THUMB_SEEN_S)]
         if todo:
             _load("cm-thumb").prepare(todo)
     except Exception:   # noqa: BLE001 — un'anteprima in meno, mai lo scan perso
@@ -621,6 +625,22 @@ def get(rid):
     if not x:
         return None, 0
     return x, max(y["version"] for y in items.values() if y["key"] == x["key"])
+
+
+BESIDE_S = 120   # una bozza HTML e la sua immagine partono in due consegne, di solito a un secondo l'una dall'altra
+
+
+def image_beside(x):
+    """L'immagine che accompagna una bozza HTML (27/12, supervisor-miniature-filmati-27-12): la prima della stessa consegna,
+    o la piu' vicina nel tempo fra quelle della stessa sessione entro BESIDE_S; None se non c'e'. Solo file dell'indice."""
+    def shown(p):
+        return str(p or "").lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")) and os.path.isfile(p)
+    for f in x.get("files") or []:
+        if shown(f.get("path")):
+            return f["path"]
+    near = [y for y in (_read().get("items") or {}).values() if y.get("sid") == x.get("sid") and y.get("host") == x.get("host")
+            and abs((y.get("at") or 0) - (x.get("at") or 0)) <= BESIDE_S and shown(y.get("path"))]
+    return min(near, key=lambda y: (abs(y["at"] - x["at"]), -y["at"]))["path"] if near else None
 
 
 def find_path(path):

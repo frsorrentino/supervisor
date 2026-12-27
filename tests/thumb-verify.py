@@ -2,20 +2,33 @@
 """Le anteprime delle consegne di Verifica (11/11/2026, supervisor-anteprime-documenti-11-11, contratto 1.136).
 
 TH1 testo (md): le prime righe, al piu' TEXT_LINES e TEXT_MAX caratteri, kind text
-TH2 PDF: la prima pagina in JPEG largo al piu' 240 px, sotto 30 KB (con pdftoppm); senza, kind none why no_tool
+TH2 PDF: la prima pagina in JPEG largo 480 px, sotto 30 KB (con pdftoppm); senza, kind none why no_tool
 TH3 docx: soffice verso PDF e poi pdftoppm (con soffice); senza, none no_tool
 TH4 PNG: rimpicciolito con PIL in JPEG
 TH5 cache: la seconda richiesta non rifa' niente; un file cambiato si rifa'
 TH6 un file sparito → none missing; una consegna di un altro computer → none remote; un tipo senza anteprima → none type
 TH7 op thumb del relay: l'id di una consegna da' l'anteprima; un id sconosciuto e' un errore; con l'etag avuto → unchanged
 TH8 lo scan dei risultati prepara le anteprime che mancano, al piu' tre per giro
+TH10 un filmato (27/12, supervisor-miniature-filmati-27-12): un fotogramma non nero con le misure delle altre, anche se a un
+     terzo della durata e' nero; tutto nero resta un'immagine; senza ffmpeg none no_tool
+TH11 una bozza HTML: l'immagine della stessa consegna; senza, la piu' vicina della stessa sessione entro due minuti; senza, type
+TH12 la cache: un «type» tenuto da prima della 0.8.285 si rifa'; la bozza si rifa' quando arriva la sua immagine
+TH13 lo scan prepara anche i filmati non visti; un'immagine animata non da' il primo fotogramma nero
+TH14 un'immagine molto alta: la parte alta, larga 480; quella stretta tenuta da prima si rifa', una volta sola
+TH15 il file sparisce: l'anteprima gia' fatta (immagine, testo, bozza rimasta senza immagine) si restituisce e non si riscrive,
+     ne' alla richiesta ne' nello scan; senza niente in cache resta none missing
+TH16 lo scan prepara anche una consegna recente gia' vista, non una vista e vecchia
+TH17 un'immagine che a 480 non sta in 30 KB scende di qualita' e poi di larghezza; una fatta a 240 dalla versione di prima si rifa' se
+     il file c'e', resta se e' sparito
 TH9 gli esempi di cmd-result-sample …1360 (image), …1361 (text), …1362 (none), …1363 (id sconosciuto) hanno i campi del codice
 """
 import base64
 import importlib.util
+import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 import zipfile
@@ -94,8 +107,8 @@ T.check("TH1 text: the first lines, at most TEXT_LINES and TEXT_MAX characters, 
         and set(t1) == {"id", "path", "at", "kind", "text"}, json.dumps(t1)[:200])
 # TH2
 t2 = TH.thumb(item("aaaa000000000002", pdf))
-T.check(f"TH2 PDF: the first page as a JPEG at most 240 px wide and under 30 KB (pdftoppm {'present' if HAVE_PDFTOPPM else 'missing: none no_tool'})",
-        img_ok(t2) if HAVE_PDFTOPPM else (t2["kind"] == "none" and t2["why"] == "no_tool"), json.dumps({k: v for k, v in t2.items() if k != "data"}))
+T.check(f"TH2 PDF: the first page as a JPEG 480 px wide and under 30 KB (pdftoppm {'present' if HAVE_PDFTOPPM else 'missing: none no_tool'})",
+        (img_ok(t2) and t2["width"] == 480) if HAVE_PDFTOPPM else (t2["kind"] == "none" and t2["why"] == "no_tool"), json.dumps({k: v for k, v in t2.items() if k != "data"}))
 # TH3
 t3 = TH.thumb(item("aaaa000000000003", docx))
 T.check(f"TH3 docx: soffice to PDF, then the first page (soffice {'present' if HAVE_SOFFICE else 'missing: none no_tool'})",
@@ -103,7 +116,7 @@ T.check(f"TH3 docx: soffice to PDF, then the first page (soffice {'present' if H
 # TH4
 if HAVE_PIL:
     t4 = TH.thumb(item("aaaa000000000004", png, kind="image"))
-    T.check("TH4 PNG: made smaller with PIL, a JPEG under 30 KB, 240 px wide keeping the ratio", img_ok(t4) and t4["width"] == 240 and t4["height"] == 160,
+    T.check("TH4 PNG: made smaller with PIL, a JPEG under 30 KB, 480 px wide keeping the ratio", img_ok(t4) and t4["width"] == 480 and t4["height"] == 320,
             json.dumps({k: v for k, v in t4.items() if k != "data"}))
 # TH5
 cf = rd / "thumbs" / "aaaa000000000001.json"
@@ -149,6 +162,133 @@ made = sorted(p.stem for p in (rd / "thumbs").glob("*.json"))
 n8b = TH.prepare(many)
 T.check("TH8 the results scan prepares the missing previews, at most three per round; the next round the rest",
         n8 == 3 and len(made) == 3 and n8b == 2 and len(list((rd / "thumbs").glob("*.json"))) == 5, f"{n8} {made} {n8b}")
+
+# TH10-TH13 — filmati e bozze HTML (supervisor-miniature-filmati-27-12)
+FF = TH._tool("ffmpeg")
+film, dark = docs / "giro.mp4", docs / "buio.mp4"
+if FF:
+    for out, black in ((film, "lt(t,1.2)"), (dark, "gte(t,0)")):   # tre secondi: a un terzo (1,0 s) e' nero, a meta' no
+        subprocess.run([FF, "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=1280x720:d=3:r=10", "-vf",
+                        f"drawbox=c=black:t=fill:enable='{black}'", "-c:v", "mpeg4", str(out)], stdin=subprocess.DEVNULL, timeout=60)
+else:
+    film.write_bytes(b"x")
+    dark.write_bytes(b"x")
+
+
+def light(t):
+    """La luminosita' media (0-255) di un'anteprima; -1 se non e' un'immagine o manca PIL."""
+    if t.get("kind") != "image" or not HAVE_PIL:
+        return -1
+    px = list(Image.open(io.BytesIO(base64.b64decode(t["data"]))).convert("L").tobytes())
+    return sum(px) / len(px)
+
+
+t10, t10d = TH.make(item("dddd000000000001", film, kind="video", duration_s=3.0)), TH.make(item("dddd000000000002", dark, kind="video", duration_s=3.0))
+tool = TH._tool
+TH._tool = lambda n: None if n == "ffmpeg" else tool(n)
+t10n = TH.make(item("dddd000000000001", film, kind="video"))
+TH._tool = tool
+T.check(f"TH10 a video: a frame that is not black, 480 px wide and under 30 KB, though at a third it is black; all black is still an image; without ffmpeg none no_tool (ffmpeg {'present' if FF else 'missing'})",
+        (t10n["kind"], t10n.get("why")) == ("none", "no_tool")
+        and ((img_ok(t10) and (t10["width"], t10["height"]) == (480, 270) and (light(t10) > 60 or not HAVE_PIL) and img_ok(t10d)) if FF else t10.get("why") == "no_tool"),
+        f"{light(t10)} {[{k: v for k, v in x.items() if k != 'data'} for x in (t10, t10d, t10n)]}")
+
+now = int(time.time())
+page, lone = docs / "tele.html", docs / "sola.html"
+page.write_text("<p>tele</p>")
+lone.write_text("<p>sola</p>")
+idx = {"v": 1, "created": now, "scan_at": now, "items": {}}
+
+
+def deliver(rid, path, sid, at, files=()):
+    idx["items"][rid] = item(rid, path, sid=sid, at=at, kind="mockup", files=[{"path": str(p)} for p in files], seen_at=None)
+    (rd / "results.json").write_text(json.dumps(idx))
+    return idx["items"][rid]
+
+
+if HAVE_PIL:
+    tall, wide = docs / "tele.png", docs / "altra.png"
+    Image.new("RGB", (600, 1200), (200, 60, 60)).save(tall)
+    Image.new("RGB", (1200, 300), (60, 200, 60)).save(wide)
+    a = deliver("eeee000000000001", page, "s1", now, files=[docs / "stile.css", wide, tall])
+    b = deliver("eeee000000000002", page, "s2", now)
+    c = deliver("eeee000000000003", lone, "s3", now)
+    old = rd / "thumbs" / "eeee000000000002.json"
+    old.write_text(json.dumps({"id": b["id"], "path": str(page), "at": 1, "kind": "none", "why": "type", "sig": TH._sig(page)}))
+    before = TH.thumb(b)
+    deliver("eeee000000000004", wide, "s2", now - 90)
+    deliver("eeee000000000005", tall, "s2", now + 2)
+    deliver("eeee000000000006", wide, "s3", now + 600)   # dopo dieci minuti: un'altra cosa
+    deliver("eeee000000000007", wide, "s9", now)         # un'altra sessione
+    ta, tb, tc = TH.thumb(a), TH.thumb(b), TH.thumb(c)
+    T.check("TH11 an HTML draft: the first image of the same delivery, else the nearest of the same session within two minutes, else type",
+            img_ok(ta) and (ta["width"], ta["height"]) == (480, 120) and img_ok(tb) and (tb["width"], tb["height"]) == (480, 960)
+            and tb["path"] == str(page) and (tc["kind"], tc.get("why")) == ("none", "type"), str([{k: v for k, v in x.items() if k != "data"} for x in (ta, tb, tc)]))
+    old = rd / "thumbs" / "dddd000000000001.json"
+    old.write_text(json.dumps({"id": "dddd000000000001", "path": str(film), "at": 1, "kind": "none", "why": "type", "sig": TH._sig(film)}))
+    t12 = TH.thumb(item("dddd000000000001", film, kind="video", duration_s=3.0))
+    T.check("TH12 the cache: a video kept as «type» by an older version is made again, and a draft when its image arrives",
+            before.get("why") == "type" and tb["kind"] == "image" and (t12["kind"] == "image" if FF else t12.get("why") == "no_tool"), f"{before} {t12.get('kind')} {t12.get('why')}")
+    anim = docs / "entrata.gif"
+    fr = [Image.new("RGB", (300, 200), (n * 40, n * 40, n * 40)) for n in range(6)]
+    fr[0].save(anim, save_all=True, append_images=fr[1:], duration=100)
+    t13 = TH.make(item("dddd000000000009", anim, kind="image"))
+    idx["items"] = {"dddd000000000003": item("dddd000000000003", film, sid="s1", kind="video", duration_s=3.0, seen_at=None, files=[], key="k", version=1)}
+    (rd / "results.json").write_text(json.dumps(idx))
+    RS.scan(live=[])
+    T.check("TH13 the scan prepares the videos not seen yet; an animated image gives a frame at a third, not the first black one",
+            (rd / "thumbs" / "dddd000000000003.json").exists() and light(t13) > 60, f"{light(t13)}")
+
+if HAVE_PIL:
+    longp = docs / "proposta.png"
+    im = Image.new("RGB", (600, 9000), (20, 20, 20))
+    im.paste((240, 240, 240), (0, 0, 600, 1200))   # chiara solo la parte alta
+    im.save(longp)
+    keep = rd / "thumbs" / "dddd000000000010.json"
+    keep.write_text(json.dumps({"id": "dddd000000000010", "path": str(longp), "at": 1, "kind": "image", "mime": "image/jpeg", "data": "", "width": 21, "height": 480, "sig": TH._sig(longp)}))
+    t14 = TH.thumb(item("dddd000000000010", longp, kind="image"))
+    m14 = keep.stat().st_mtime_ns
+    TH.thumb(item("dddd000000000010", longp, kind="image"))
+    T.check("TH14 a very tall image: its top, 480 px wide; the thin one kept by an older version is made again, once",
+            img_ok(t14) and (t14["width"], t14["height"]) == (480, 960) and light(t14) > 220 and keep.stat().st_mtime_ns == m14, f"{t14.get('width')}x{t14.get('height')} {light(t14)}")
+
+note = docs / "appunti.md"
+note.write_text("prima riga")
+gone, kept = [item("ffff000000000001", note)], {}
+if HAVE_PIL:
+    shot, side, draft = docs / "scatto.png", docs / "bozza.png", docs / "bozza.html"
+    for p in (shot, side):
+        Image.new("RGB", (400, 300), (90, 90, 200)).save(p)
+    draft.write_text("<p>bozza</p>")
+    idx["items"] = {}
+    gone += [item("ffff000000000002", shot, kind="image"), deliver("ffff000000000003", draft, "s5", now)]
+    deliver("ffff000000000004", side, "s5", now + 1)
+for x in gone:
+    TH.thumb(x)
+    kept[x["id"]] = (rd / "thumbs" / f"{x['id']}.json").read_bytes()
+for p in [note] + ([shot, side] if HAVE_PIL else []):
+    p.unlink()
+after = [TH.thumb(x) for x in gone]
+TH.prepare(gone)
+T.check("TH15 the file is gone: the preview already made is given and not written over, by a request or by the scan; with nothing kept, none missing",
+        [a["kind"] for a in after] == ["text", "image", "image"][:len(gone)] and all("sig" not in a for a in after)
+        and all((rd / "thumbs" / f"{k}.json").read_bytes() == v for k, v in kept.items())
+        and TH.thumb(item("ffff000000000009", note)).get("why") == "missing", str([(a["kind"], a.get("why")) for a in after]))
+note.write_text("di nuovo")
+idx["items"] = {k: item(k, note, sid="s", at=at, seen_at=at + 5, files=[], key=k, version=1) for k, at in (("abcd000000000001", now - 60), ("abcd000000000002", now - 3 * 86400))}
+(rd / "results.json").write_text(json.dumps(idx))
+RS.scan(live=[])
+T.check("TH16 the scan prepares a recent delivery already seen, not an old one", [(rd / "thumbs" / f"{k}.json").exists() for k in idx["items"]] == [True, False], "")
+
+if HAVE_PIL:
+    noise = docs / "rumore.png"
+    Image.frombytes("RGB", (480, 480), os.urandom(480 * 480 * 3)).save(noise)
+    t17 = TH.make(item("abcd000000000011", noise, kind="image"))
+    for k, p in (("abcd000000000012", png), ("abcd000000000013", docs / "mai-esistita.png")):
+        (rd / "thumbs" / f"{k}.json").write_text(json.dumps({"id": k, "path": str(p), "at": 1, "kind": "image", "mime": "image/jpeg", "data": "QQ==", "width": 240, "height": 160, "sig": TH._sig(p) or "9:9"}))
+    w17 = [TH.thumb(item(k, p, kind="image"))["width"] for k, p in (("abcd000000000012", png), ("abcd000000000013", docs / "mai-esistita.png"))]
+    T.check("TH17 an image too heavy at 480 goes down in quality, then in width; one made at 240 by an older version is made again only if its file is there",
+            img_ok(t17) and 240 <= t17["width"] < 480 and w17 == [480, 240], f"{t17.get('width')} {w17}")
 
 # TH9 — gli esempi del contratto
 SAMPLE = json.loads((T.ROOT / "tests" / "fixtures" / "relay" / "cmd-result-sample.json").read_text())

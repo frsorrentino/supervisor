@@ -743,7 +743,7 @@ Contract 1.137 (12/11/2026, the maintainer from the app at 14:36 and 15:03: «Un
 Contract 1.136 (11/11/2026, the maintainer from the phone at 19:49 and 19:51: the documents of Verifica show only the generic icon; task supervisor-anteprime-documenti-11-11). Additive, `v` stays 1.
 
 - **Op `thumb`** (a read, in the slow lane): `arg` = the id of a delivery of the results index (`state.results.items[].id`, the `items[].id` of op `results`). The answer is its preview, made once by the relay and kept: `{id, path, at, kind, …}` where `kind` is
-  - `image`: `mime` `image/jpeg`, `data` (base64), `width` (at most 240) and `height`; under 30 KB. PDF: the first page; office documents (doc, docx, odt, rtf, xls, xlsx, ods, ppt, pptx, odp): through LibreOffice to PDF, then its first page; images: made smaller; on macOS Quick Look when the others are missing;
+  - `image`: `mime` `image/jpeg`, `data` (base64), `width` (at most 480 since 1.186, before 240) and `height`; under 30 KB. PDF: the first page; office documents (doc, docx, odt, rtf, xls, xlsx, ods, ppt, pptx, odp): through LibreOffice to PDF, then its first page; images: made smaller; on macOS Quick Look when the others are missing;
   - `text`: `text`, the first lines of txt, md, csv, tsv, json, log, yaml (at most 20 lines and 1200 characters);
   - `none`: `why` is `no_tool` (no converter on that computer), `missing` (the file is gone), `remote` (the delivery is on another computer), `type` (a kind with no preview).
 - It carries `etag` like every read (1.135): the app asks once, keeps the preview, and later sends the `etag` to get `unchanged`. A preview is made again only when the file changes on disk. An id not in the index is an error («result <id> not found»).
@@ -1885,3 +1885,15 @@ Contract 1.185 (27/12/2026, task supervisor-uscita-dopo-ok-27-12, the maintainer
 - **Which runs**: those of GitHub created after the ok, from a push, a release, a manual start or another workflow, on a commit that contains one that names the task. How many exits there will be is not known before the runs start: `items` can grow.
 - **Light**: `gh` at most once a minute for each project, only after the push and only while an entry is there; one more reading for a run that failed, once; the ones that ended are remembered in `<relay.dir>/exits-over.json`. A repository on another host has no entry.
 - Fixture: `exits-sample.json` (`wait`, `run`, `ko`, `ok`). Test: `tests/uscita-dopo-ok-verify.py` (UO1-UO8).
+
+Contract 1.186 (27/12/2026, task supervisor-miniature-filmati-27-12, the maintainer from the phone at 20:09: the images inside every finished work of «Works»; many works have only a video). Additive, `v` stays 1.
+
+- **Op `thumb` of a video** (mp4, webm, mov, m4v, mkv): `kind: image` with the same keys and limits as the others (at most 480 px wide and 960 high, under 30 KB). The frame is the one at a third of the length; if it is black, the first that is not among a half, two thirds, a sixth, five sixths and the start; if all are black, the lightest. Without ffmpeg: `none` with `why: no_tool`. ▶ and the length are drawn by the app (`duration_s`).
+- **Op `thumb` of an HTML draft**: the image that goes with it, never a rendering of the page. The first image of the same delivery; without one, the nearest in time that the same session delivered within two minutes, because a draft and its image usually go out as two deliveries a second apart. Without one: `none` with `why: type`, as before. `path` stays the one of the draft.
+- **`width` is at most 480**, it was 240: two per row on a phone are almost 490 pixels. The limit of 30 KB stays: a heavy image goes down in quality, then in width (400, 320, 240). The previews already kept are made again, at the next request or by the scan, only if their file is still there: those of a file that is gone stay 240 wide. PDF and office pages are 480 wide too: before, 240 was their longer side.
+- An image taller than twice its width gives its top, 480×960: squeezed whole, a very long page became 15 px wide.
+- An animated image (gif, webp) gives the frame at a third too: the first one is often empty.
+- The previews kept as `type` by an older version are made again by themselves, and a draft's when its image arrives: a client that kept a `none` asks again with its `etag`.
+- **A file that is gone keeps its preview**: `thumb` gives the `image` or `text` already made and never writes `none` over it. `none` with `why: missing` only when there was none. The same for a draft whose image is gone.
+- The results scan prepares the videos too, at most three previews per round, with `nice`; and for a day also the deliveries already seen, because one opened from the phone before the scan never got its preview. Older ones are made at the first request, a video in less than a second.
+- Test: `tests/thumb-verify.py` (TH10-TH17).

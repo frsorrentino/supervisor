@@ -4,10 +4,12 @@ nell'app i documenti mostravano solo l'icona generica; scaricare il file intero 
 Firebase).
 
 Una per consegna (l'id dell'indice dei risultati, cm-results), creata una volta e tenuta in <relay.dir>/thumbs/<id>.json;
-si rifa' solo se il file sul disco cambia (dimensione o data). Forme:
+si rifa' solo se il file sul disco cambia (dimensione o data); se il file sparisce resta quella che c'e'. Forme:
   image  {kind, mime: image/jpeg, data (base64), width, height}  JPEG largo al piu' WIDTH px, sotto MAX_BYTES
          PDF: la prima pagina con pdftoppm; documenti d'ufficio: soffice --headless verso PDF, poi pdftoppm;
          immagini: rimpicciolite con PIL; su macOS, se mancano gli altri, qlmanage -t
+         filmati (27/12, supervisor-miniature-filmati-27-12): un fotogramma a un terzo della durata, o il primo non nero
+         fra altri punti, con ffmpeg; bozze HTML: l'immagine che le accompagna (cm-results.image_beside)
   text   {kind, text}  le prime righe (al piu' TEXT_LINES righe e TEXT_MAX caratteri) di txt, md, csv, json, log
   none   {kind, why}  niente strumento adatto, file sparito, consegna di un altro computer, tipo senza anteprima
 Sempre con id, path, at (quando e' stata fatta). Solo file dell'indice dei risultati: mai un percorso scelto da fuori.
@@ -28,7 +30,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-WIDTH = 240
+WIDTH = 480                   # 27/12: due per riga sul telefono sono quasi 490 pixel, a 240 si vedevano sfocate
+NARROWER = (WIDTH, 400, 320, 240)   # quando a WIDTH non sta in MAX_BYTES nemmeno alla qualita' piu' bassa
 MAX_BYTES = 30 * 1024
 TEXT_LINES = 20
 TEXT_MAX = 1200
@@ -37,6 +40,10 @@ PDF_EXT = {"pdf"}
 OFFICE_EXT = {"doc", "docx", "odt", "rtf", "xls", "xlsx", "ods", "ppt", "pptx", "odp"}
 TEXT_EXT = {"txt", "md", "csv", "json", "log", "tsv", "yaml", "yml"}
 IMAGE_EXT = {"png", "jpg", "jpeg", "webp", "gif", "bmp"}
+VIDEO_EXT = {"mp4", "webm", "mov", "m4v", "mkv"}
+HTML_EXT = {"html", "htm"}
+FRAME_AT = (1 / 3, 1 / 2, 2 / 3, 1 / 6, 5 / 6, 0)   # dove cercare un fotogramma non nero, in frazioni della durata
+DARK_LUMA, LIT_SHARE = 40, 0.02                     # nero: meno del 2% dei punti sopra questa luminosita' (0-255)
 
 
 def _load(name):
@@ -85,6 +92,8 @@ def _jpeg_from_image(src):
         return None
     try:
         im = Image.open(src)
+        if getattr(im, "n_frames", 1) > 1:   # animata: a un terzo come i filmati, la prima e' spesso vuota
+            im.seek(im.n_frames // 3)
         im.load()
     except Exception:   # noqa: BLE001 — un'immagine che non si apre non ha anteprima
         return None
@@ -95,12 +104,15 @@ def _jpeg_from_image(src):
         except Exception:   # noqa: BLE001
             bg = im.convert("RGB")
         im = bg
-    im.thumbnail((WIDTH, WIDTH * 2))
-    for q in (75, 60, 45, 30):
-        buf = io.BytesIO()
-        im.save(buf, "JPEG", quality=q, optimize=True)
-        if buf.tell() <= MAX_BYTES:
-            return buf.getvalue(), im.size[0], im.size[1]
+    if im.size[1] > im.size[0] * 2:   # una pagina lunghissima si stringerebbe a 15 px di larghezza: la parte alta
+        im = im.crop((0, 0, im.size[0], im.size[0] * 2))
+    for width in NARROWER:
+        im.thumbnail((width, width * 2))
+        for q in (75, 60, 45, 30):
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=q, optimize=True)
+            if buf.tell() <= MAX_BYTES:
+                return buf.getvalue(), im.size[0], im.size[1]
     return None
 
 
@@ -123,8 +135,10 @@ def _pdf_first_page(pdf, tmp):
     if not exe:
         return None
     out = os.path.join(tmp, "page")
-    for q in (70, 50, 35):
-        if not _run([exe, "-f", "1", "-l", "1", "-jpeg", "-jpegopt", f"quality={q}", "-scale-to", str(WIDTH), str(pdf), out]):
+    for width, q in [(w, q) for w in NARROWER for q in (70, 50, 35)]:
+        # larga `width`, e di una pagina molto alta solo la parte alta (-H taglia, non aggiunge bordi)
+        if not _run([exe, "-f", "1", "-l", "1", "-jpeg", "-jpegopt", f"quality={q}", "-scale-to-x", str(width), "-scale-to-y", "-1",
+                     "-x", "0", "-y", "0", "-W", str(width), "-H", str(width * 2), str(pdf), out]):
             return None
         got = sorted(Path(tmp).glob("page*.jpg"))
         if not got:
@@ -158,6 +172,53 @@ def _quicklook(src, tmp):
     return _jpeg_from_image(got[0]) if got else None
 
 
+def _lit(exe, jpg, tmp):
+    """Quanta parte del fotogramma non e' nera (0-1), dalla copia grigia 32x32 fatta da ffmpeg: PIL non serve."""
+    raw = os.path.join(tmp, "gray.raw")
+    if not _run([exe, "-v", "error", "-y", "-i", jpg, "-vf", "scale=32:32,format=gray", "-f", "rawvideo", raw]):
+        return 0.0
+    px = Path(raw).read_bytes()
+    return sum(v > DARK_LUMA for v in px) / len(px) if px else 0.0
+
+
+def _video_frame(src, seconds, tmp):
+    """Un fotogramma in JPEG: a un terzo, o il primo non nero degli altri punti; tutti neri, il piu' chiaro. (bytes, w, h) o None."""
+    exe = _tool("ffmpeg")
+    if not exe:
+        return None
+    probe = _tool("ffprobe")
+    if probe:   # la durata del file di adesso: quella dell'indice e' di quando e' stato consegnato
+        try:
+            p = subprocess.run([probe, "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(src)],
+                               capture_output=True, text=True, timeout=TOOL_TIMEOUT_S, stdin=subprocess.DEVNULL)
+            seconds = float(p.stdout.split()[0])
+        except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+            pass
+    out = os.path.join(tmp, "frame.jpg")
+
+    def grab(at, q, width=WIDTH):
+        if os.path.exists(out):
+            os.unlink(out)
+        size = f"scale='min({width},iw)':'min({width * 2},ih)':force_original_aspect_ratio=decrease"
+        ok = _run([exe, "-v", "error", "-y", "-ss", f"{at:.3f}", "-i", str(src), "-frames:v", "1", "-an", "-vf", size, "-q:v", str(q), out])
+        return ok and os.path.exists(out) and os.path.getsize(out) > 0
+
+    best = None
+    for at in sorted({f * float(seconds or 0) for f in FRAME_AT}, key=[f * float(seconds or 0) for f in FRAME_AT].index):
+        if not grab(at, 4):
+            continue
+        lit = _lit(exe, out, tmp)
+        if best is None or lit > best[0]:
+            best = (lit, at)
+        if lit >= LIT_SHARE:
+            break
+    for width, q in [(w, q) for w in NARROWER for q in (4, 8, 14, 24)] if best else ():
+        if grab(best[1], q, width) and os.path.getsize(out) <= MAX_BYTES:
+            data = Path(out).read_bytes()
+            return (data, *_jpeg_size(data))
+    return None
+
+
 def _text_head(src):
     try:
         with open(src, "r", errors="replace") as f:
@@ -181,7 +242,22 @@ def _sig(path):
         return None
 
 
-def make(item):
+def _beside(item):
+    """Per una bozza HTML l'immagine che l'accompagna (cm-results.image_beside), altrimenti None."""
+    return _load("cm-results").image_beside(item) if _ext(item.get("path") or "") in HTML_EXT else None
+
+
+def _item_sig(item, beside):
+    """La firma della cache. Tranne che per i testi porta la larghezza: quelle fatte piu' strette, e i «type» dei filmati di prima,
+    si rifanno se il file c'e' ancora. Una bozza si rifa' quando arriva la sua immagine (un secondo dopo, in una consegna a parte)."""
+    path = item.get("path") or ""
+    sig = _sig(path)
+    if not sig or _ext(path) in TEXT_EXT:
+        return sig
+    return f"{sig}:{WIDTH}" + (f":{beside}:{_sig(beside)}" if beside else "")
+
+
+def make(item, beside=None):
     """L'anteprima di una consegna (una voce dell'indice dei risultati). Non legge ne' scrive la cache."""
     rid, path = item.get("id"), item.get("path") or ""
     base = {"id": rid, "path": path, "at": int(time.time())}
@@ -203,10 +279,14 @@ def make(item):
         elif ext in OFFICE_EXT:
             pdf = _office_to_pdf(path, tmp)
             got = _pdf_first_page(pdf, tmp) if pdf else None
+        elif ext in VIDEO_EXT:
+            got = _video_frame(path, item.get("duration_s"), tmp)
+        elif beside:
+            got = _jpeg_from_image(beside)
         if got is None and sys.platform == "darwin" and (ext in IMAGE_EXT | PDF_EXT | OFFICE_EXT):
             got = _quicklook(path, tmp)
         if got is None:
-            kind_known = ext in IMAGE_EXT | PDF_EXT | OFFICE_EXT
+            kind_known = ext in IMAGE_EXT | PDF_EXT | OFFICE_EXT | VIDEO_EXT or beside
             return dict(base, kind="none", why="no_tool" if kind_known else "type")
         data, w, h = got
         return dict(base, kind="image", mime="image/jpeg", data=base64.b64encode(data).decode(), width=w, height=h)
@@ -215,14 +295,20 @@ def make(item):
 
 
 def thumb(item, make_missing=True):
-    """L'anteprima dalla cache, rifatta se il file e' cambiato; con make_missing False, None se non c'e' ancora."""
+    """L'anteprima dalla cache, rifatta se il file e' cambiato, tenuta se il file non c'e' piu'; con make_missing False, None se non c'e' ancora."""
     rid = str(item.get("id") or "")
     if not rid or not rid.replace("-", "").isalnum():
         return None
     p = cache_dir() / f"{rid}.json"
-    sig = _sig(item.get("path") or "")
+    beside = _beside(item)
+    sig = _item_sig(item, beside)
     try:
         cached = json.loads(p.read_text())
+        # il file (o l'immagine della bozza) non c'e' piu': l'anteprima gia' fatta e' tutto quello che resta, non si tocca
+        gone = not os.path.isfile(item.get("path") or "") or (_ext(item.get("path") or "") in HTML_EXT and not beside)
+        if gone and cached.get("kind") in ("image", "text"):
+            cached.pop("sig", None)
+            return cached
         if cached.get("sig") == sig:
             cached.pop("sig", None)
             return cached
@@ -230,7 +316,7 @@ def thumb(item, make_missing=True):
         pass
     if not make_missing:
         return None
-    t = make(item)
+    t = make(item, beside)
     try:
         tmp = p.with_suffix(".tmp")
         tmp.write_text(json.dumps(dict(t, sig=sig), ensure_ascii=False))

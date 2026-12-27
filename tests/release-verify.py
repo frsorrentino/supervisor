@@ -159,6 +159,14 @@ T.check("RL7 a version right above a released one, or the last of its section: i
         and n7c.stdout.splitlines() == ["- **1.0.0 — 2026-11-11: the start.**"] and n7d.returncode == 1 and not n7d.stdout
         and n_out.stdout == n_notag.stdout and n_out.stdout.splitlines() == ["- **1.0.4 — 2026-11-15: the fourth (alfa-quarto-15-11).**", "  - A detail of the fourth."],
         n7b.stdout + n7c.stdout + n7d.stderr + n_out.stdout + n_notag.stdout)
+cl = nr / "CHANGELOG.md"
+cl.write_text(cl.read_text().replace("- **1.0.3 — ", "- **1.0.4 — 2026-11-15: another work of the fourth (gamma-stesso-15-11).**\n- **1.0.3 — "))
+want7 = [n7.stdout.splitlines()[0], "  - A detail of the fourth.", "- **1.0.4 — 2026-11-15: another work of the fourth (gamma-stesso-15-11).**"]
+subprocess.run(GIT + ["tag", "v1.0.3"], cwd=nr, check=True)
+before7 = notes("1.0.4")
+subprocess.run(GIT + ["tag", "v1.0.4"], cwd=nr, check=True)   # release.sh mette il tag prima di chiedere le note
+after7 = notes("1.0.4")
+T.check("RL7 a version with two entries: both are in the notes, before and after its own tag", before7.stdout.splitlines() == want7 and after7.stdout == before7.stdout, after7.stdout)
 rs = (root / "release.sh").read_text()
 T.check("RL7 release.sh takes the notes from tools-release-notes.py, shows their summary in the preflight and puts the task ids in the public commit's message",
         'python3 tools-release-notes.py "$VER" > "$NOTES"' in rs and 'tools-release-notes.py "$VER" --summary' in rs

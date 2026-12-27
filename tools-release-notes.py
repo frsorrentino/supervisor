@@ -9,7 +9,8 @@ Le note sono la voce VER del CHANGELOG e, sotto di lei, ogni voce che non e' mai
 trova una voce la cui versione ha gia' un tag `v<versione>`, una riga vuota o un titolo. 15/11/2026: cinque versioni
 (0.8.164-0.8.168) erano pronte in main senza poter uscire, e release.sh rilascia solo la versione di HEAD con la sola
 sua voce: gli id dei compiti delle altre non sarebbero entrati in nessuna release. In un repo senza nessun tag `v*`
-(o fuori da git) vale la sola voce VER, come prima.
+(o fuori da git) vale la sola voce VER, come prima. Le voci di VER possono essere piu' d'una, e contano tutte anche col
+suo tag gia' messo: release.sh lo crea prima di chiedere le note (27/12/2026, la 0.8.284 usci' con una voce su tre).
 """
 import re
 import subprocess
@@ -39,7 +40,7 @@ def entries(ver, text, released):
         if m:
             if not on and m.group(1) != ver:
                 continue
-            if on and (not released or m.group(1) in released):
+            if on and m.group(1) != ver and (not released or m.group(1) in released):
                 break
             on = True
             cur = (m.group(1), [line])
