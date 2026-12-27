@@ -1,0 +1,53 @@
+#!/bin/sh
+# tmux, first on PATH for the commands of a Claude session (cm-hook.py SessionStart writes it in CLAUDE_ENV_FILE), so also
+# for the scripts they start. It runs the next tmux on PATH with the same arguments and refuses one thing only:
+# «kill-server» on the server that holds the person's sessions (27/12/2026, supervisor-tmux-caduto-27-12: a Python test
+# changed TMUX_TMPDIR, TMUX was still set and won, and every session of the PC closed at 04:08).
+# A test server (tmux -L NAME, or TMUX_TMPDIR with TMUX unset) is killed as always. Outside a Claude session: no check.
+real=
+old_ifs=$IFS; IFS=:
+for d in $PATH; do
+  case "$d" in */tmux-guard|*/tmux-guard/) continue ;; esac   # any version's guard: two of them would call each other
+  if [ -x "${d:-.}/tmux" ] && [ ! -d "${d:-.}/tmux" ]; then real=${d:-.}/tmux; break; fi
+done
+IFS=$old_ifs
+if [ -z "$real" ]; then echo "tmux: command not found" >&2; exit 127; fi
+
+hit=
+if [ -n "${CLAUDECODE:-}" ]; then
+  case " $* " in *kill-ser*) hit=maybe ;; esac
+fi
+[ -n "$hit" ] || exec "$real" "$@"
+
+# is kill-server (or a short form tmux takes) a command here, and not the text of another one? -L and -S say which server
+find_kill() {
+  name= sock= OPTIND=1
+  while getopts ":2c:CDdf:hlL:NqS:T:uUvV" o; do
+    case "$o" in L) name=$OPTARG ;; S) sock=$OPTARG ;; esac
+  done
+  shift $((OPTIND - 1))
+  first=1
+  for a; do
+    if [ -n "$first" ]; then
+      case "${a%;}" in kill-ser|kill-serv|kill-serve|kill-server) return 0 ;; esac
+    fi
+    first=
+    case "$a" in *\\\;) ;; *\;) first=1 ;; esac
+  done
+  return 1
+}
+find_kill "$@" || exec "$real" "$@"
+
+# the server answers for itself: TMUX, TMUX_TMPDIR, -L and -S are weighed by tmux, not here
+if [ -n "$sock" ]; then target=$("$real" -S "$sock" list-sessions -F '#{socket_path}' 2>/dev/null | head -n 1)
+elif [ -n "$name" ]; then target=$("$real" -L "$name" list-sessions -F '#{socket_path}' 2>/dev/null | head -n 1)
+else target=$("$real" list-sessions -F '#{socket_path}' 2>/dev/null | head -n 1); fi
+[ -n "$target" ] || exec "$real" "$@"
+for keep in "${CC_SUPERVISOR_DEFAULT_TMUX:-/tmp/tmux-$(id -u)/default}" "${CC_SUPERVISOR_OWN_TMUX:-}"; do
+  if [ -n "$keep" ] && [ "$target" -ef "$keep" ]; then
+    echo "supervisor: kill-server refused. It would close every session of this PC ($target), not a test server." >&2
+    echo "TMUX is set in a Claude session and wins over TMUX_TMPDIR. For a test: env -u TMUX -u TMUX_PANE tmux -L NAME …" >&2
+    exit 1
+  fi
+done
+exec "$real" "$@"

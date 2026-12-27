@@ -54,6 +54,21 @@ shrinks on its own — two windows closed by hand before the reboot cannot make
 a session disappear from the proposal. `supervisor restore --dry-run` shows
 what would come back, with the source and the date of each.
 
+If the tmux server goes down with every session while the PC stays on, nobody
+has to notice: with `supervisor guard` installed, within five minutes the
+sessions are back, each in its own conversation and with the effort it had,
+and the app says so. One that was in the middle of a turn restarts with a
+prompt to go on. Sessions closed on purpose stay closed. A second fall within
+an hour is only reported, because one of the sessions may be the cause;
+`supervisor restore` proposes them. `restore.after_crash: false` turns the
+reopening off and keeps the notice.
+
+Inside a Claude session `tmux kill-server` does not reach that server: a small
+`tmux` first on the PATH of its commands, and of the scripts they start, asks
+the real one which server would be hit and refuses only that. Test servers
+(`tmux -L name`) are killed as always, and your own shell is not touched. A
+script that calls `/usr/bin/tmux` by its whole path is not covered.
+
 ## Restart in place, keep talking
 
 `supervisor restart arm` restarts the current session when its turn ends

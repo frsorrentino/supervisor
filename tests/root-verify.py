@@ -204,7 +204,8 @@ T.check("RT4 root_approva: {v, op firma, id, firma} with the signature identical
         r4[0] is True and r4[1] == "root.approved" and SVC.last() == {"v": 1, "op": "firma", "id": RID, "firma": FIRMA}
         and json.dumps(SVC.last()["firma"], sort_keys=True) == json.dumps(FIRMA, sort_keys=True)
         and rec(RID)["stato"] == "in_esecuzione" and rec(RID)["firmata"] == NOW + 10 and rec(RID)["iniziata"] >= NOW and SPAWNED == [RID], str((r4, SVC.last(), SPAWNED)))
-T.check("RT4 a second signature → not waiting any more, the service not called", RT.relay_op("root_approva", {"firma": FIRMA}, RID, state, NOW + 11)[1] == "root.not_waiting" and SVC.last()["op"] == "firma" and len([m for m in SVC.got if m.get("op") == "firma"]) == 1, "")
+# 27/12/2026 (supervisor-observe-27-12): era «not waiting any more»; una firma rimandata dopo una risposta persa e' gia' approvata
+T.check("RT4 a second signature → already approved, the service not called", RT.relay_op("root_approva", {"firma": FIRMA}, RID, state, NOW + 11)[1] == "root.already_approved" and SVC.last()["op"] == "firma" and len([m for m in SVC.got if m.get("op") == "firma"]) == 1, "")
 (RDIR / f"{RID2}.json").write_text(json.dumps(dict(w3, id=RID2, sessione="atlas", session_id="sid-a")))
 SVC.replies["firma"] = [{"v": 1, "ok": False, "errore": "firma_non_valida", "messaggio": "la firma non torna con la chiave registrata"}]
 r4c = RT.relay_op("root_approva", {"firma": FIRMA}, RID2, state, NOW + 20)

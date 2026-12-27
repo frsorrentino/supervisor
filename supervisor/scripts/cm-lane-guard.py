@@ -169,6 +169,20 @@ KEYS_REASON = ("tmux send-keys/paste-buffer from a Claude session is blocked (23
                "To reach a session: supervisor talk NAME «…»; to answer its question: supervisor answer; to close it: supervisor close NAME.")
 
 
+# 27/12/2026 (supervisor-tmux-caduto-27-12): il server tmux delle sessioni non si spegne. `tmux kill-server`, anche da uno script, lo
+# ferma tmux-guard/tmux, che sa quale server verrebbe colpito; qui solo cio' che dal PATH non passa: tmux col percorso
+# intero, senza -L ne' -S, e pkill o killall di tmux, che chiudono tutti i server
+KILL_PATH = re.compile(r"(?:^|\s)[^\s=]*/tmux(?![\w./-])(?!.*\s-[LS])[^\n]*\skill-ser(?:v(?:e(?:r)?)?)?(?=\s|$)")
+KILL_ALL = re.compile(r"(?:^|\s)(?:\S*/)?(?:pkill|killall)\s+(?:-\S+\s+)*tmux\s*$")
+KILL_REASON = ("This would close the tmux server that holds every session of this PC (27/12/2026: it happened at 04:08). "
+               "For a test server: env -u TMUX -u TMUX_PANE tmux -L NAME, killed with the same -L. To close one session: supervisor close NAME.")
+
+
+def kills_tmux(bare):
+    """True se il comando, tolti heredoc e testo fra virgolette, spegne il tmux delle sessioni senza passare dal PATH."""
+    return any(KILL_PATH.search(seg) or KILL_ALL.search(re.sub(r"\s\d*>\S*(?:\s|$)", " ", seg)) for seg in re.split(r"[;|&\n()`]", bare))
+
+
 def shown(cmd):
     """La prima riga del comando, come la mostra il rifiuto: su una riga, senza virgolette doppie ne' barre rovesce,
     cosi' il JSON della risposta non ha sequenze di escape (26/11/2026, supervisor-directory-hook-credenziali-26-11)."""
@@ -183,6 +197,8 @@ def decide(payload):
     if types_in_pane(bare):   # 19:26: un messaggio di `supervisor talk` che PARLA di send-keys passa; il comando no
         return KEYS_REASON
     bare = QUOTED.sub("''", bare)   # ne' il testo fra virgolette (messaggi di commit…)
+    if "tmux" in bare and kills_tmux(bare):
+        return KILL_REASON
     if not CLOSED.search(bare):   # il caso comune: nessun caricamento di config
         return None
     cm = _load("cm-config")

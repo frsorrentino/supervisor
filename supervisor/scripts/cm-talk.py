@@ -290,6 +290,20 @@ def reopen_session(name):
     return None
 
 
+FLAGS = ("--no-wait", "--force", "--forza", "--no-native-hint", "--reopen")
+VALUED = ("--wait", "--attesa", "--quiet", "--quiete", "--via", "--inbox-cwd")
+
+
+def split_args(args):
+    """(testo, opzioni) di cio' che segue il nome. 27/12/2026 (supervisor-observe-27-12, nota 042cb542): `talk NOME --no-wait TESTO`
+    prendeva «--no-wait» come testo e il testo come opzione sconosciuta; senza testo spediva «--no-wait». Il testo e' il
+    primo argomento che non e' un'opzione nota, quindi anche uno che comincia con «--»."""
+    i = 0
+    while i < len(args) and args[i] in FLAGS + VALUED:
+        i += 2 if args[i] in VALUED else 1
+    return (args[i] if i < len(args) else ""), args[:i] + args[i + 1:]
+
+
 def cmd_talk(argv):
     if argv and argv[0] in ("--help", "-h", "--aiuto"):   # 28/10: un aiuto chiesto non e' un errore (nota di claude-observe)
         print(M("talk.usage"))
@@ -297,7 +311,7 @@ def cmd_talk(argv):
     if argv and argv[0] == "--status":
         return inbox().main(["status"] + argv[1:2])
     name = argv[0] if argv else ""
-    text = argv[1] if len(argv) > 1 else ""
+    text, a = split_args(argv[1:])
     if not name or not text:
         die("talk.usage", 2)
     max_wait = int(os.environ.get("ATTESA_MAX", CFG["talk"]["max_wait_s"]))
@@ -308,7 +322,6 @@ def cmd_talk(argv):
     inbox_cwd = ""
     via = "auto"
     hint = CFG["talk"]["warn_native_channel"] and os.environ.get("NATIVO") != "no"
-    a = argv[2:]
     i = 0
     while i < len(a):
         x = a[i]
@@ -338,7 +351,7 @@ def cmd_talk(argv):
     rs = _load("cm-rsession")
     if rs.resolve(name):
         os.environ.setdefault("CM_TALK_SENDER", sender_name())   # 21/10: la firma e' chi scrive, anche verso un host
-        return rs.cmd_talk(argv)
+        return rs.cmd_talk([name, text, *a])
     row = find(name)
     if not row:
         # 23/09: una sessione nota ma chiusa riceve il messaggio quando riparte (casella persistente); un nome mai

@@ -1841,3 +1841,7 @@ Contract 1.183 (26/12/2026, asked by the master for a panel on the PC's desktop,
 - **`supervisor quota --master`** counts these prompts as «pannello PC», apart from «web app».
 - Fixture: `cmd-result-sample.json`, one more pair at the end (`…1830`, a prompt with `device: "pc"`).
 - Test: `tests/etichetta-pc-verify.py` (PC1-PC6), `tests/relay-verify.py` R19 and R30 (1.183).
+
+Sessions that fell together (27/12/2026, supervisor-tmux-caduto-27-12). The contract stays 1.183: no field and no kind is new. When the tmux server goes down with the PC on, the guard reopens the sessions and sends one event `reminder`, with `ref` `crash:<id>`, `session` null and a `title` that says it all («Sessioni cadute alle 04:08, riaperte: 4 su 4»; «… riaperte: 2 su 4. Mancano: …»; «Sessioni cadute di nuovo alle …, non riaperte»), because the phone shows only the title of this kind. `quiet` is true in `tasks.quiet_hours` when all of them are back. The `ref` is not a suggestion's id. Test: `tests/tmux-caduto-verify.py`.
+
+Two answers that change, no field and no kind (27/12/2026, supervisor-observe-27-12; the contract stays 1.183). Op `root_approva` on a request already approved (`in_esecuzione` or `finita`) is ok with «già approvata: <session> (<id8>)», without calling the service: the app may send it again after a lost reply. A permission `question` that Claude Code closed by itself leaves the state within a few seconds of the result written in the transcript; before, it stayed until the next tool call. Test: `tests/observe-27-12-verify.py`.

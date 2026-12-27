@@ -72,6 +72,7 @@ import datetime
 import importlib.util
 import json
 import re
+import shlex
 import subprocess
 import time
 from pathlib import Path
@@ -475,6 +476,26 @@ def riassunti_scan_tick(now=None):
         subprocess.Popen(["nice", "-n", "19", sys.executable, str(HERE / "cm-riassunto.py"), "scan"], stdin=subprocess.DEVNULL,
                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     except (OSError, TypeError, ValueError):
+        pass
+
+
+def tmux_guard_env():
+    """27/12/2026 (supervisor-tmux-caduto-27-12): il tmux di guardia (tmux-guard/tmux) davanti a quello vero nel PATH dei comandi
+    di questa sessione, e quindi degli script che lanciano: rifiuta solo kill-server sul server delle sessioni. Claude Code
+    legge CLAUDE_ENV_FILE prima di ogni comando Bash. Il socket di TMUX si scrive qui: un comando puo' averla tolta."""
+    f = os.environ.get("CLAUDE_ENV_FILE") or ""
+    guard = HERE.parent / "tmux-guard"
+    if not f or os.name == "nt" or not os.access(guard / "tmux", os.X_OK):
+        return
+    own = (os.environ.get("TMUX") or "").rsplit(",", 2)[0]
+    q = shlex.quote
+    text = f"export PATH={q(str(guard))}:\"$PATH\"\n" + (f"export CC_SUPERVISOR_OWN_TMUX={q(own)}\n" if own else "")
+    try:
+        old = Path(f).read_text() if os.path.exists(f) else ""
+        if text not in old:   # la ripresa e la compattazione ripassano di qui
+            with open(f, "a") as h:
+                h.write(("" if not old or old.endswith("\n") else "\n") + text)
+    except OSError:
         pass
 
 
@@ -1057,7 +1078,8 @@ def waiting_summary(p):
         keep["options"] = [str(o.get("label") or "")[:80] for o in (qs[0].get("options") or []) if isinstance(o, dict)][:8]
         # 1.53 (14/10): la riga che spiega ogni opzione, nello stesso ordine (sotto il tasto, sul telefono)
         keep["descriptions"] = [str(o.get("description") or "")[:200] for o in (qs[0].get("options") or []) if isinstance(o, dict)][:8]
-    return {"tool": p.get("tool_name", "?"), "input": keep}
+    # 27/12: la trascrizione, dove il relay vede che la richiesta si e' chiusa da sola (settle_waiting)
+    return {"tool": p.get("tool_name", "?"), "input": keep, "transcript": str(p.get("transcript_path") or "")}
 
 
 def inbox():
@@ -1105,6 +1127,7 @@ def run_event(argv):
         stop_late(p)
         return 0
     if ev == "SessionStart":
+        tmux_guard_env()
         registry_update()
         (STATE / "waiting" / sid).unlink(missing_ok=True) if sid else None
         if my_tmux_name():   # 19/11 (supervisor-avvio-domanda-19-11): partita, la domanda d'avvio non serve piu'

@@ -796,6 +796,42 @@ def clear_waiting(session_id):
         (Path(cm.expand(CFG["state_dir"])) / "waiting" / session_id).unlink(missing_ok=True)
 
 
+SETTLE_EVERY_S = 2
+_SETTLE_SEEN = {}   # percorso del segno → la trascrizione gia' letta (data, dimensione): si rilegge solo se cresce
+
+
+def settle_waiting():
+    """27/12/2026 (supervisor-observe-27-12, nota a59b23e9): Claude Code chiude da solo certe richieste di permesso dopo 2 minuti, e
+    nessun hook lo dice: il segno restava fino al comando dopo e il telefono mostrava una domanda che non c'era piu'. Qui
+    si toglie appena la trascrizione ha il risultato di quella chiamata, e parte la push. Quanti segni tolti."""
+    n = 0
+    try:
+        flags = list(os.scandir(Path(cm.expand(CFG["state_dir"])) / "waiting"))
+    except OSError:
+        flags = []
+    for e in flags:
+        try:
+            d = json.loads(Path(e.path).read_text())
+            path = d.get("transcript") if isinstance(d, dict) else ""
+            if not path:
+                continue
+            since, st = e.stat().st_mtime, os.stat(path)
+            seen = (since, st.st_mtime_ns, st.st_size)
+            if _SETTLE_SEEN.get(e.path) == seen:
+                continue
+            _SETTLE_SEEN[e.path] = seen
+            if core.tool_settled(path, d.get("tool"), d.get("input"), since):
+                Path(e.path).unlink(missing_ok=True)
+                n += 1
+        except (OSError, ValueError):
+            continue
+    for k in set(_SETTLE_SEEN) - {e.path for e in flags}:
+        del _SETTLE_SEEN[k]
+    if n:
+        push_request("permesso-chiuso")
+    return n
+
+
 def question_of(name, tool):
     """(testo intero, [etichette]) dallo schermo via `answer NAME --show` (cm-answer: piè di pagina esclusi)."""
     try:
@@ -2620,8 +2656,14 @@ class PushWorker(threading.Thread):
         handled, first, fails = 0.0, None, 0
         debounce = float(R.get("debounce_s") or 2)
         beat = max(5.0, float(R.get("heartbeat_s") or 60))
-        trimmed = time.monotonic()
+        trimmed = settled = time.monotonic()
         while not self.stop.wait(0.25):
+            if time.monotonic() - settled >= SETTLE_EVERY_S:
+                settled = time.monotonic()
+                try:
+                    settle_waiting()
+                except Exception as e:   # noqa: BLE001 — un extra: il worker delle push non deve morire
+                    log(f"settle_waiting FAILED: {str(e)[:200]}")
             if time.monotonic() - trimmed >= TRIM_EVERY_S:   # 30/10: la memoria liberata da push e letture torna al sistema
                 _trim()
                 trimmed = time.monotonic()

@@ -11,6 +11,7 @@ della domanda): venivano da cm-bot-ui.py, che con il bot interattivo non esiste 
 La configurazione si carica PIGRA (_cfg, una volta sola): cosi' importare questo modulo non costa I/O.
 Testato da tests/core-verify.py, e dal vivo dalle suite del relay e di answer.
 """
+import datetime
 import functools
 import importlib.util
 import json
@@ -205,6 +206,38 @@ def api_state(row, tail_bytes=512 * 1024):
             continue
         return {"block": _rs().api_error(d), "last_at": _rs().utc_epoch(d.get("timestamp"))}
     return {"block": None, "last_at": None}
+
+
+def tool_settled(path, tool, inp, since, window=1024 * 1024):
+    """27/12/2026 (supervisor-observe-27-12): True se la trascrizione ha, dopo `since`, il risultato di quella chiamata: lo stesso
+    strumento con lo stesso input (il segno dell'hook ne tiene i primi 300 caratteri per campo)."""
+    want = {k: v for k, v in (inp or {}).items() if k in ("command", "file_path", "pattern", "url") and v}
+    if not want:
+        return False
+    try:
+        with open(path, "rb") as f:
+            f.seek(max(0, os.path.getsize(path) - window))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return False
+    calls = set()
+    for line in lines:
+        if '"tool_use' not in line and '"tool_result"' not in line:
+            continue
+        try:
+            d = json.loads(line)
+            content = d["message"]["content"]
+            at = datetime.datetime.fromisoformat(str(d["timestamp"]).replace("Z", "+00:00")).timestamp()
+        except (ValueError, KeyError, TypeError):
+            continue
+        for c in content if isinstance(content, list) else []:
+            if not isinstance(c, dict):
+                continue
+            if c.get("type") == "tool_use" and c.get("name") == tool and all(str((c.get("input") or {}).get(k) or "")[:300] == v for k, v in want.items()):
+                calls.add(c.get("id"))
+            elif c.get("type") == "tool_result" and c.get("tool_use_id") in calls and at > since:
+                return True
+    return False
 
 
 def pending_ask(path, window=1024 * 1024):
@@ -801,13 +834,13 @@ def watch_receiving(now=None):
     return bool(devices) and (now or time.time()) - float(last.get("pushed_at") or 0) < fresh
 
 
-def relay_event(kind, title, body, ref=None, account=None):
+def relay_event(kind, title, body, ref=None, account=None, extra=None):
     """Lo stesso avviso che va a Telegram, anche all'app come evento del relay (contratto 1.18): diario, resoconto
     della notte, ripresa della quota. Con il relay spento non fa nulla; un errore del relay non ferma mai Telegram."""
     if not (_cfg().get("relay") or {}).get("enabled"):
         return False
     try:
-        _load("cm-relay").emit(kind, title, body, ref=ref, account=account)
+        _load("cm-relay").emit(kind, title, body, ref=ref, account=account, **({"extra": extra} if extra else {}))
         return True
     except Exception as e:   # noqa: BLE001 — la chiave mancante, il bus giu', la libreria di cifratura assente
         try:

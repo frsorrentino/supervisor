@@ -305,6 +305,12 @@ def hm(epoch):
 
 
 def run():
+    # 27/12/2026 (supervisor-tmux-caduto-27-12): le sessioni cadute col loro tmux si riaprono; staccato, la guardia non aspetta
+    try:
+        subprocess.Popen([sys.executable, str(HERE / "cm-crash.py"), "check"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except OSError:
+        pass
     st = load_state()
     t = now()
     changed = False

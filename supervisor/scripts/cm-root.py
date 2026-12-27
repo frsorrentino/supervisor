@@ -389,6 +389,10 @@ def approve(state_dir, rid, firma, now):
     if not isinstance(firma, dict) or len(json.dumps(firma, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > FIRMA_MAX:
         return False, "root.bad_firma", {"max": FIRMA_MAX, "code": "firma_non_valida"}, None
     rec = read_request(state_dir, rid)
+    if rec and rec.get("firmata") and rec.get("stato") in ("in_esecuzione", "finita"):
+        # 27/12/2026 (supervisor-observe-27-12, nota c63077fc): la firma era passata e la risposta si era persa con la rete;
+        # l'app la rimanda e «non aspetta piu'» sembrava un'approvazione non riuscita. Il servizio non si richiama
+        return True, "root.already_approved", {"short": rec["id"][:8], "session": rec.get("sessione") or "?"}, None
     if not rec or rec.get("stato") != "in_attesa" or int(rec.get("scade") or 0) <= now:
         return False, "root.not_waiting", {"id": str(rid or "?")[:40], "code": "non_in_attesa"}, None
     r, err = _ask(service_call, {"v": 1, "op": "firma", "id": rec["id"], "firma": firma})

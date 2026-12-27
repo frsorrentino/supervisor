@@ -5,6 +5,7 @@
 #                                    SENZA terminale si ferma alla lista (serve --yes)
 #   supervisor restore --dry-run  dice cosa farebbe                                  (it: --prova)
 #   supervisor restore --yes      non chiede                                          (it: --si)
+#   --crash (da cm-crash.py)      solo le sessioni cadute col server tmux, con la finestra anche dal cron
 #
 # Legge il registro (`registry.file`, aggiornato dagli hook di sessione e da `launch`;
 # il cron lo riconcilia). Ogni sessione riparte con --resume <session_id> quando il registro ha
@@ -20,8 +21,8 @@ set -u
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/cm-lib.sh"
 REG="$CM_REGISTRY_FILE"
 GOOD="$CM_REGISTRY_GOOD_FILE"
-PROVA=no; CONFERMA=si
-for a in "$@"; do case "$a" in --dry-run|--prova) PROVA=si ;; --yes|--si) CONFERMA=no ;; esac; done
+PROVA=no; CONFERMA=si; CADUTE=()
+for a in "$@"; do case "$a" in --dry-run|--prova) PROVA=si ;; --yes|--si) CONFERMA=no ;; --crash) CADUTE=(crash) ;; esac; done
 [ -f "$REG" ] || [ -f "$GOOD" ] || { cm_msg restore.no_registry "path=$REG"; exit 1; }
 LOGDIR="$CM_STATE_DIR/restore"; mkdir -p "$LOGDIR"
 
@@ -32,7 +33,7 @@ LOGDIR="$CM_STATE_DIR/restore"; mkdir -p "$LOGDIR"
 # le voci viste nell'ultima accensione prima di questa, entro `restore.snapshot_window_min`
 # dall'ultimo segno di vita; quelle viste dopo l'avvio chiuse a mano restano chiuse.
 RIGHE=()   # 11/11: un ciclo e non mapfile, e lo script Python in un file suo (bash 3.2 su macOS)
-while IFS= read -r _riga; do RIGHE+=("$_riga"); done < <(python3 "$CM_SCRIPTS/cm-restore-list.py" "$REG" "$GOOD" "$(cm_msg restore.src_registry)" "$(cm_msg restore.src_snapshot)" "${CM_RESTORE_SNAPSHOT_WINDOW_MIN:-60}" "${CM_UPTIME_FILE:-/proc/uptime}")
+while IFS= read -r _riga; do RIGHE+=("$_riga"); done < <(python3 "$CM_SCRIPTS/cm-restore-list.py" "$REG" "$GOOD" "$(cm_msg restore.src_registry)" "$(cm_msg restore.src_snapshot)" "${CM_RESTORE_SNAPSHOT_WINDOW_MIN:-60}" "${CM_UPTIME_FILE:-/proc/uptime}" "$(cm_msg restore.src_crash)" ${CADUTE[@]+"${CADUTE[@]}"})
 [ "${#RIGHE[@]}" -gt 0 ] || { cm_msg restore.empty; exit 1; }
 SALVATO=$(python3 -c "import json,sys
 for p in sys.argv[1:]:
@@ -41,7 +42,7 @@ for p in sys.argv[1:]:
 
 # come riprende una sessione (14/10): --resume <id> se il registro ha l'id e la trascrizione c'e' nell'account,
 # altrimenti --continue. Imposta `opz` e `modo` (la parola per la lista)
-come_riprendere() {  # $1 cartella, $2 account, $3 session_id
+come_riprendere() {  # $1 cartella, $2 account, $3 session_id; di una caduta anche $4 lo sforzo di prima («-» = non si sa), $5 1 = a meta' turno
   local a="$2" conf
   [ -n "$a" ] || a="$(python3 "$CM_SCRIPTS/cm-config.py" --account-for "$1" 2>/dev/null)"
   conf="$(cm_get "$a" CONFIG_DIR 2>/dev/null || true)"
@@ -56,15 +57,19 @@ come_riprendere() {  # $1 cartella, $2 account, $3 session_id
     local rotti; rotti="$(python3 "$CM_SCRIPTS/cm-jobs.py" interrupted "$tr" --unreported 2>/dev/null)"
     if [ -n "$rotti" ] && [ "$rotti" != "[]" ]; then
       opz+=(--prompt "$(cm_msg restore.resume_prompt)"); modo="$modo +interrotti"
+    elif [ "${5:-0}" = 1 ]; then   # 27/12: caduta a meta' turno: senza un prompt resterebbe ferma dov'era
+      opz+=(--prompt "$(cm_msg restore.crash_prompt)"); modo="$modo +interrotti"
     fi
   fi
+  case "${4:-}" in ''|-) ;; *) opz+=(--effort "$4"); modo="$modo $4" ;; esac
+  [ "${#CADUTE[@]}" -gt 0 ] && opz+=(--window)   # dal cron: launch recupera il display, come «Riprendi» dell'app
   [ -n "$2" ] && opz+=(--account "$2")
   return 0
 }
 
 DA_FARE=()
 for r in ${RIGHE[@]+"${RIGHE[@]}"}; do
-  IFS=$'\t' read -r nome cartella acct fonte sid <<<"$r"
+  IFS=$'\t' read -r nome cartella acct fonte sid sforzo turno <<<"$r"
   if cm_tmux has-session -t "=$nome" 2>/dev/null; then echo "  $(cm_msg restore.alive "name=$nome")"; continue; fi
   [ -d "$cartella" ] || { echo "  $(cm_msg restore.gone "name=$nome" "dir=$cartella")"; continue; }
   DA_FARE+=("$r")
@@ -73,7 +78,7 @@ done
 
 cm_msg restore.todo "n=${#DA_FARE[@]}" "saved=$SALVATO"
 for r in ${DA_FARE[@]+"${DA_FARE[@]}"}; do
-  IFS=$'\t' read -r nome cartella acct fonte sid <<<"$r"; come_riprendere "$cartella" "$acct" "$sid"
+  IFS=$'\t' read -r nome cartella acct fonte sid sforzo turno <<<"$r"; come_riprendere "$cartella" "$acct" "$sid" "$sforzo" "$turno"
   printf '  %-28s %-13s %-40s %-24s %s\n' "$nome" "$acct" "$cartella" "$fonte" "$modo"
   [ "$modo" = continue ] && echo "    $(cm_msg restore.continue_no_id "name=$nome")"
 done
@@ -82,7 +87,7 @@ done
 A_SCHEDE=no
 if [ "${CM_TERMINAL_OPEN_AS_TAB:-true}" = true ] && [ "$("$CM_SCRIPTS/cm-terminal.sh" detect)" = chromeos ]; then
   A_SCHEDE=si
-  IFS=$'\t' read -r nome cartella acct fonte sid <<<"${DA_FARE[0]}"
+  IFS=$'\t' read -r nome cartella acct fonte sid sforzo turno <<<"${DA_FARE[0]}"
   piano=$(python3 "$CM_SCRIPTS/cm-tile.py" open-tab "$nome" --dry-run 2>/dev/null) && echo "  $(cm_msg restore.as_tabs "plan=$piano")"
 fi
 [ "$PROVA" = si ] && exit 0
@@ -102,9 +107,9 @@ fi
 # tutte in parallelo tranne l'ultima (restore.last), che va per ultima
 ULTIMA=""
 for r in ${DA_FARE[@]+"${DA_FARE[@]}"}; do
-  IFS=$'\t' read -r nome cartella acct fonte sid <<<"$r"
+  IFS=$'\t' read -r nome cartella acct fonte sid sforzo turno <<<"$r"
   if [ "$nome" = "$CM_RESTORE_LAST" ]; then ULTIMA="$r"; continue; fi
-  come_riprendere "$cartella" "$acct" "$sid"
+  come_riprendere "$cartella" "$acct" "$sid" "$sforzo" "$turno"
   if [ "$A_SCHEDE" = si ]; then
     "$CM_SCRIPTS/cm-launch.sh" "$cartella" ${opz[@]+"${opz[@]}"} >"$LOGDIR/$nome.log" 2>&1 \
       && echo "  $(cm_msg restore.ok "name=$nome")" || echo "  $(cm_msg restore.failed "name=$nome" "log=$LOGDIR/$nome.log")"
@@ -115,8 +120,8 @@ for r in ${DA_FARE[@]+"${DA_FARE[@]}"}; do
 done
 wait
 if [ -n "$ULTIMA" ]; then
-  IFS=$'\t' read -r nome cartella acct fonte sid <<<"$ULTIMA"
-  come_riprendere "$cartella" "$acct" "$sid"
+  IFS=$'\t' read -r nome cartella acct fonte sid sforzo turno <<<"$ULTIMA"
+  come_riprendere "$cartella" "$acct" "$sid" "$sforzo" "$turno"
   "$CM_SCRIPTS/cm-launch.sh" "$cartella" ${opz[@]+"${opz[@]}"} >"$LOGDIR/$nome.log" 2>&1 \
     && echo "  $(cm_msg restore.ok "name=$nome")" || echo "  $(cm_msg restore.failed "name=$nome" "log=$LOGDIR/$nome.log")"
 fi

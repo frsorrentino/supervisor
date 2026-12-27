@@ -41,7 +41,8 @@ esac
 command -v tmux >/dev/null || exit 0
 mkdir -p "$(dirname "$REG")" "$(dirname "$GOOD")"
 # il JSON passa per variabile: `python3 -` legge lo script da stdin, la pipe non ci arriverebbe
-CM_SESSIONS_JSON="$(python3 "$CM_SCRIPTS/cm-sessions.py" --json --no-screen 2>/dev/null)" \
+CM_SESSIONS_JSON="$(python3 "$CM_SCRIPTS/cm-sessions.py" --json --no-screen 2>/dev/null)"
+export CM_SESSIONS_JSON
 python3 - "$REG" "$GOOD" "$CLOSED" <<'PY'
 import json, os, sys, time
 reg_p, good_p, closed = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -86,3 +87,5 @@ if live:
 if changed:
     write(good_p, {"salvato": now, "sessioni": list(good.values())})
 PY
+# 27/12/2026 (supervisor-tmux-caduto-27-12): quale server tmux tiene le sessioni, per accorgersi se cade con tutte dentro
+python3 "$CM_SCRIPTS/cm-crash.py" note ${CLOSED:+--closed "$CLOSED"} 2>/dev/null || true

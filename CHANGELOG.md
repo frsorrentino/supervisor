@@ -2,6 +2,15 @@
 
 ## 0.3.x
 
+- **0.8.282 — 2026-12-27: a command of Claude no longer closes the tmux of the sessions, sessions that fall together come back by themselves (supervisor-tmux-caduto-27-12), and three defects from the field notes (supervisor-observe-27-12).** 0.8.281 was not published.
+  - A test script ran `tmux kill-server` with `TMUX_TMPDIR` changed and `TMUX` still set: tmux follows `TMUX`, so every session of the PC closed, at night, for four and a half hours. The commands of a Claude session, and the scripts they start, now find first a small `tmux` that refuses `kill-server` on the server of the sessions and passes everything else to the real one. The guard on the text of a command also refuses `/usr/bin/tmux kill-server` and `pkill tmux`. It starts with the next start, `/clear` or resume of each session.
+  - When the tmux server goes down and the PC has not restarted, `guard run` reopens the sessions that were open within five minutes, each with its conversation and the effort it had (not the one of its folder's profile), and tells the app and the master. One stopped halfway through a turn gets a prompt to go on. A second fall within an hour is said and not reopened. New setting `restore.after_crash` (true).
+  - `supervisor restore` proposes the fallen sessions also after the first one is back: it had forgotten them, because the registry keeps only the live ones.
+  - Tests: `tmux-caduto-verify.py` TG1-TG5, TC1-TC5.
+  - `supervisor talk NAME --no-wait "text"` works: the options are read before the text too. It exited 2 with the whole text in the error, and without a text it sent «--no-wait» as the message.
+  - A permission request that Claude Code blocks by itself after two minutes leaves the phone within a few seconds. No hook reports it, so the question stayed until the next command, and an answer said «no question to answer». The daemon now looks for the result of that call in the transcript.
+  - The approval of a root request sent again, because the network fell before the reply, answers «already approved» instead of «no longer waiting for an approval». The service is not called again.
+  - Tests: `observe-27-12-verify.py` OB1-OB4; `root-verify.py` RT4.
 - **0.8.280 — 2026-12-26: messages and oks from a panel on the PC's desktop carry their own label; contract 1.183 (supervisor-etichetta-pc-26-12, supervisor-nomi-veri-resto-26-12).**
   - A command of the local API with `device: "pc"` reaches the session as «From the user via the PC», with the same instructions as the other devices, and an ok given there is in the registry as «from the PC». Until now everything from the local API counted as the web app. Without `device` nothing changes.
   - In the chat, the timeline and the night report those messages have origin `panel`: `pc` already means what was typed in the terminal. `supervisor quota --master` counts them apart from the web app.

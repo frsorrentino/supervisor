@@ -108,7 +108,8 @@
     "uptime_max_min": 15,
     "confirm_timeout_s": 15,
     "snapshot_window_min": 60,
-    "last": "master"
+    "last": "master",
+    "after_crash": true
   },
   "restart": {
     "flag_file": "~/.local/state/cc-supervisor/restart.json",
