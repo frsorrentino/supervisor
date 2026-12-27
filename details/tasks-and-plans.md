@@ -178,6 +178,22 @@ for an `install` outcome. `task.short` (optional, 1-28 characters) is the
 title on one line in the app (contract 1.79): `supervisor task short ID
 "text"` sets it on an open task; without it `impegni` and `closed` derive one
 from the title (whole words within 28, no cut mark, no dangling article).
+All the works of a session, by area (27/12/2026, contract 1.184):
+`supervisor task works SESSION [--json]` lists its tasks closed, under way,
+queued and waiting, each with the files it delivered. `task.area` (optional,
+one line, 1-24 characters) puts a task in an area of its session, at most
+eight; `supervisor task area ID… "NAME"` (or `--none`) sets it later, on a
+closed task too, and `task areas SESSION [--order "A|B"] [--rename OLD NEW]`
+orders or renames them. `task add` without an area, in a session that has
+some, prints them. The area is not in the shared schema: `add` takes it off
+the contract and keeps it in the registry, `task show` gives it back. One
+queue per session: `task place ID --first|--last|--before ID2|--after ID2`;
+a new task goes last. A file belongs to the work under way when it was sent;
+`task work-file DELIVERY… --work ID|none|auto` corrects it.
+`task works-import FILE` brings in, once or again, the works of before the
+registry (`{v: 1, session, areas, tasks: [{id, area, files_add}], queue,
+past: [{area, short, done_at, files}]}`): they show in `works` only, never in
+`closed`, the counts or the report card.
 `supervisor task impegni [--json] [--brief]
 [--stalled]` lists every approved task not yet done (an ok recorded or an
 approved plan) and the ones waiting for an ok, with age, last step, idle time,

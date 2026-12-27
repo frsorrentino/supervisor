@@ -541,6 +541,15 @@ def summary(now=None):
     return {"n_unseen": len(heads), "items": heads[:STATE_MAX]}
 
 
+def index_items():
+    return _read().get("items") or {}
+
+
+def unseen_ids(items):
+    """Le consegne che n_unseen conta: l'ultima versione di un lavoro, non vista."""
+    return {v[-1]["id"] for v in _groups(items).values() if v[-1].get("seen_at") is None}
+
+
 def unseen_by_session():
     """1.111: i lavori non visti per sessione (l'ultima versione non vista), tutti, non solo i 10 di /state."""
     out = {}
@@ -564,15 +573,23 @@ def _replaced(x):
     return bool((x.get("size") is not None and size != x["size"]) or (x.get("mtime") is not None and m > x["mtime"] + 2))
 
 
-def view(max_bytes=60000):
+def view(max_bytes=60000, only=None, before=None):
     """op results: {groups, n_unseen, more}. groups[]: {title, project, session, kind, at, versions, unseen, items}, il
     lavoro toccato per ultimo per primo; items[] dalla versione piu' nuova: i campi di /state piu' caption, files, notes,
     replaced. Oltre max_bytes escono i lavori gia' visti dal piu' vecchio, poi, se non basta, i non visti (more = true): un
-    non visto oltre i dieci di /state si raggiunge solo da qui."""
+    non visto oltre i dieci di /state si raggiunge solo da qui.
+
+    1.184 (27/12/2026, supervisor-lavori-per-aree-27-12): `only` = gli id delle consegne di una sessione, o una sola. La
+    pagina perde i lavori piu' vecchi, visti o no, e `next` dice da dove riprendere (`before`: solo quelli con at minore):
+    a pagine si leggono tutti."""
     items = _read().get("items") or {}
     out = []
     for v in _groups(items).values():
         versions = max(x["version"] for x in v)
+        if only is not None:
+            v = [x for x in v if x["id"] in only]
+            if not v:
+                continue
         rows = [dict(_state_item(x, versions), caption=x.get("caption"), files=x.get("files") or [], notes=x.get("notes") or [],
                      replaced=_replaced(x)) for x in reversed(v)]
         last = v[-1]
@@ -580,6 +597,16 @@ def view(max_bytes=60000):
                     "at": last["at"], "versions": versions, "unseen": last.get("seen_at") is None, "items": rows})
     out.sort(key=lambda g: -g["at"])
     n_unseen = sum(1 for g in out if g["unseen"])
+    if only is not None:
+        out = [g for g in out if before is None or g["at"] < before]
+        sizes = [len(json.dumps(g, ensure_ascii=False).encode()) + 2 for g in out]
+        keep, room = len(out), max_bytes - 200
+        while keep > 1 and sum(sizes[:keep]) > room:
+            keep -= 1
+        while 1 < keep < len(out) and out[keep - 1]["at"] == out[keep]["at"]:   # mai a meta' di una stessa ora: il seguito la salterebbe
+            keep -= 1
+        more = keep < len(out)
+        return {"groups": out[:keep], "n_unseen": n_unseen, "more": more, **({"next": out[keep - 1]["at"]} if more else {})}
     more = False
     while out and len(json.dumps({"groups": out, "n_unseen": n_unseen, "more": True}, ensure_ascii=False).encode()) > max_bytes:
         out.pop(next((i for i in range(len(out) - 1, -1, -1) if not out[i]["unseen"]), -1))

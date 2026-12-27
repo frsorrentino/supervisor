@@ -28,8 +28,8 @@ GUEST = threading.local()
 # what the guest mode of the app needs (design §2, §5): its sessions — open, resume, write with attachments, answer,
 # close, read the chat and the documents —, the folders (projects, new pratica), its suggestions, past conversations
 GUEST_OPS = ("prompt", "report", "answer", "elicit", "launch", "reopen", "close", "interrupt", "transcript", "last",
-             "file", "projects", "project_new", "suggestion", "conversations")
-GUEST_SESSION_OPS = ("prompt", "report", "answer", "elicit", "close", "interrupt", "transcript", "last", "file")
+             "file", "projects", "project_new", "suggestion", "conversations", "works")
+GUEST_SESSION_OPS = ("prompt", "report", "answer", "elicit", "close", "interrupt", "transcript", "last", "file", "works")
 SHARE_OPS = ("share_create", "shares", "share_set", "share_revoke")   # only from the maintainer's devices
 GUEST_INVITE_TTL_S = 600
 GUEST_NEAR = 0.8   # the alert «close to the cap» at 80% of it
@@ -40,7 +40,7 @@ GUEST_ALERTS = ("apertura", "tetto")
 # the keys of a session row the guest sees: an allow-list, so a field added later for the maintainer never leaks (link
 # claude.ai, handoff, advice, heads_up, changes, next carry the maintainer's context or other clients' names)
 GUEST_ROW_KEYS = ("id", "name", "account", "project", "state", "since", "turn_started", "tool", "tool_note", "question",
-                  "outcome", "model", "effort", "context", "icon", "color", "suggestion", "fallback")
+                  "outcome", "model", "effort", "context", "icon", "color", "suggestion", "fallback", "works_rev")
 GUEST_PROJECT_KEYS = ("path", "name", "last_used")
 _GUEST_LOCK = threading.Lock()
 
@@ -695,6 +695,9 @@ def guest_execute(share, cmd, now=None):
     st = share.get("settings") or {}
     folder = share["folder"]
     session = str(cmd.get("session") or "")
+    if op == "works":   # 1.184: the session is in arg; the one checked is the one read
+        session = str(cmd.get("arg") or session)
+        cmd = dict(cmd, session=session, arg=session)
     rows = _json_cmd("sessions", "--json", "--no-screen") or []
     mine = guest_rows_under(share, rows)
     if (op in GUEST_SESSION_OPS or session) and op != "reopen" and session not in mine:

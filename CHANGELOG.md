@@ -2,6 +2,14 @@
 
 ## 0.3.x
 
+- **0.8.283 — 2026-12-27: all the works of a session in one place, by area, with the queue and the files of each one; contract 1.184 (supervisor-lavori-per-aree-27-12).**
+  - `supervisor task works SESSION` and the op `works` give every task of a session: done, under way, queued with its place, waiting for the person or for a date, failed. A task that the registry calls running but that waits for an ok or a test is «waiting». It answers for closed sessions and for those on another host.
+  - A task can have an area, at most eight per session: `task.area` in the contract of `task add`, or `supervisor task area`, on a closed task too. `task areas` orders and renames them. The queue is one per session: `task place` moves a task first, last, before or after another.
+  - A file sent with SendUserFile goes to the work under way at that moment, or to the one closed just before. The rule is computed from the registry, so it holds for the files already sent; `task work-file` corrects it.
+  - `task works-import` brings in the works of before the registry. It can be repeated, and they stay out of the tasks closed per day, the counts and the report card.
+  - For the app: `/state.sessions[].works_rev` changes when the answer changes; `results` answers for one session, page by page, or for one delivery; `transcript` opens the chat at a given time (`n:at=<epoch>`).
+  - The small `tmux` of 0.8.282 no longer calls itself for ever when it is reached through a link (`ln -s "$(command -v tmux)"`, made inside a Claude session).
+  - Tests: `lavori-per-aree-verify.py` LA1-LA12; `tmux-caduto-verify.py` TG3.
 - **0.8.282 — 2026-12-27: a command of Claude no longer closes the tmux of the sessions, sessions that fall together come back by themselves (supervisor-tmux-caduto-27-12), and three defects from the field notes (supervisor-observe-27-12).** 0.8.281 was not published.
   - A test script ran `tmux kill-server` with `TMUX_TMPDIR` changed and `TMUX` still set: tmux follows `TMUX`, so every session of the PC closed, at night, for four and a half hours. The commands of a Claude session, and the scripts they start, now find first a small `tmux` that refuses `kill-server` on the server of the sessions and passes everything else to the real one. The guard on the text of a command also refuses `/usr/bin/tmux kill-server` and `pkill tmux`. It starts with the next start, `/clear` or resume of each session.
   - When the tmux server goes down and the PC has not restarted, `guard run` reopens the sessions that were open within five minutes, each with its conversation and the effort it had (not the one of its folder's profile), and tells the app and the master. One stopped halfway through a turn gets a prompt to go on. A second fall within an hour is said and not reopened. New setting `restore.after_crash` (true).

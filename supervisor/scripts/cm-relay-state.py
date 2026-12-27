@@ -708,6 +708,10 @@ def build_session(row, src):
     hn = (src.get("handoffs_n") or {}).get(tmux)
     if isinstance(hn, int) and hn > 0:
         out["handoffs_n"] = hn
+    # 1.184 (27/12/2026, i lavori per aree): `works_rev`, un segno che cambia quando cambia la risposta dell'op works. Assente
+    # = nessun lavoro e nessun file
+    if (src.get("works_rev") or {}).get(tmux):
+        out["works_rev"] = src["works_rev"][tmux]
     if (src.get("duplicates") or {}).get(tmux):
         out["duplicate_of"] = src["duplicates"][tmux]
     # 1.146 (13/11/2026, supervisor-logout-bg-13-11): `bg` true per una sessione viva di `claude --bg` (assente = no): la

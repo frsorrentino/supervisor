@@ -137,7 +137,8 @@
    "projects",
    "project_new",
    "suggestion",
-   "conversations"
+   "conversations",
+   "works"
   ],
   "guest": {
    "name": "Ospite",

@@ -263,10 +263,10 @@ def f8():
     fx_ok = (bool(favs) and all(set(f) == {"path", "name", "group", "open", "session", "missing", "children"} for f in favs)
              and any(f["group"] and f["children"] and all(set(c) == {"path", "name", "open", "session"} for c in f["children"]) for f in favs)
              and "fav_add" in (fx.get("ops") or []))
-    # 1.177 (12/12): dopo fav_add e fav_remove vengono le op delle condivisioni con gli ospiti; 1.178 (15/12): poi fd_runs; 1.179 (16/12): poi handoffs
-    tail = ["fav_add", "fav_remove", "share_create", "shares", "share_set", "share_revoke", "fd_runs", "handoffs"]
-    return ((on.get("ops") or [])[-8:] == tail and on.get("favorites") == cli and len(cli) == 2
-            and "favorites" not in off and (off.get("ops") or [])[-8:] == tail and fx_ok), (
+    # 1.177 (12/12): dopo fav_add e fav_remove vengono le op delle condivisioni con gli ospiti; 1.178 (15/12): poi fd_runs; 1.179 (16/12): poi handoffs; 1.184 (27/12): poi works
+    tail = ["fav_add", "fav_remove", "share_create", "shares", "share_set", "share_revoke", "fd_runs", "handoffs", "works"]
+    return ((on.get("ops") or [])[-9:] == tail and on.get("favorites") == cli and len(cli) == 2
+            and "favorites" not in off and (off.get("ops") or [])[-9:] == tail and fx_ok), (
         (on.get("ops") or [])[-9:], on.get("favorites"), cli, "favorites" in off, on.get("_err"), fx_ok)
 
 

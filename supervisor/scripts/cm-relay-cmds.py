@@ -667,6 +667,31 @@ def favicon_get(arg):
     return True, json.dumps({k: x.get(k) for k in ("hash", "domain", "mime", "data", "width", "height", "at")}, ensure_ascii=False)
 
 
+def results_op(arg):
+    """op results. Senza arg i lavori di tutte le sessioni (1.106). 1.184: «session=<nome>» solo quelli di una sessione, il seguito
+    con «&before=<next>»; «id=<id>» una consegna sola."""
+    a = str(arg or "").strip()
+    if not a:
+        return True, json.dumps(results_mod().view(TRANSCRIPT_MAX_BYTES), ensure_ascii=False)
+    items = results_mod().index_items()
+    if a.startswith("id="):
+        if a[3:] not in items:
+            return False, M("relay.result_unknown", id=a[3:][:40] or "?")
+        return True, json.dumps(results_mod().view(TRANSCRIPT_MAX_BYTES, only={a[3:]}), ensure_ascii=False)
+    m = re.fullmatch(r"session=(.+?)(?:&before=(\d{1,12}))?", a)
+    if not m:
+        return False, M("relay.cmd_results_bad_arg", arg=S.one_line(a)[:80])
+    names = [m.group(1), tmux_of(m.group(1))]
+    tk = _load("cm-tasks")
+    con = tk.connect(create=False)
+    try:
+        only = tk.session_deliveries(con, names, items)
+    finally:
+        if con is not None:
+            con.close()
+    return True, json.dumps(results_mod().view(TRANSCRIPT_MAX_BYTES, only=only, before=int(m.group(2)) if m.group(2) else None), ensure_ascii=False)
+
+
 def result_thumb(arg):
     """1.136 (11/11, supervisor-anteprime-documenti-11-11): op thumb, una lettura. arg = l'id di una consegna di Verifica;
     l'anteprima creata una volta dal relay (cm-thumb): {id, path, at, kind: image|text|none, …}. Con l'etag della risposta
@@ -1708,9 +1733,10 @@ def transcript_page(session, tm, arg, sid=None):
     prima di quella voce; «n:after=<id>» = le prime n dopo (il telefono lo ripete a scheda aperta, e costa poco:
     basta la coda del file). text = JSON {entries, more}. 1.82: con `sid` (session null) la conversazione di quell'id,
     anche chiusa, in sola lettura. 1.127: «n:around=<id>» = n voci attorno a quella (il risultato di una ricerca), con
-    anchor, more (c'e' altro prima) e more_after (c'e' altro dopo)."""
-    m = re.fullmatch(r"\s*(\d{1,4})\s*(?::\s*(before|after|around)=([A-Za-z0-9._-]{1,80}))?\s*", str(arg or "50"))
-    if not m or not int(m.group(1)):
+    anchor, more (c'e' altro prima) e more_after (c'e' altro dopo). 1.184: «n:at=<epoch>» = lo stesso, attorno alla prima
+    voce da quell'ora in poi («Apri in chat» su un lavoro)."""
+    m = re.fullmatch(r"\s*(\d{1,4})\s*(?::\s*(before|after|around|at)=([A-Za-z0-9._-]{1,80}))?\s*", str(arg or "50"))
+    if not m or not int(m.group(1)) or (m.group(2) == "at" and not re.fullmatch(r"\d{1,12}", m.group(3))):
         return False, M("relay.cmd_transcript_bad_arg", arg=str(arg or ""))
     n, mode, ref = min(int(m.group(1)), TRANSCRIPT_MAX_N), m.group(2), m.group(3)
     if sid is not None:
@@ -1800,12 +1826,25 @@ def _transcript_read(path, n, mode, ref, chain=None):
     stessa sessione (conversation_chain): quando la pagina arriva all'inizio del file, o la voce chiesta non c'e', si
     legge anche la precedente, con la sua voce «separator» in mezzo."""
     size = os.path.getsize(path)
+    t_at = int(ref) if mode == "at" else None
+
+    def entry_at(es):
+        """1.184: la prima voce da t_at in poi, o l'ultima; None se la conversazione letta fin qui comincia dopo."""
+        es = [e for e in es if e.get("at") and e.get("role") != "separator"]
+        if not es or es[0]["at"] > t_at:
+            return None
+        return next((e["id"] for e in es if e["at"] >= t_at), es[-1]["id"])
     with _TR_LOCK:
         missed = mode == "after" and bool(ref) and (str(path), ref) in _TR_MISS
     for window in TRANSCRIPT_WINDOWS:
         start = 0 if window is None or window >= size else size - window
         entries = core.transcript_entries(path, start, diff_cap=(DF.ENTRY_LINES, DF.ENTRY_BYTES))
         ids = [e["id"] for e in entries]
+        if t_at is not None:
+            ref = entry_at(entries)
+            mode = "around" if ref else "at"
+            if not ref and start:
+                continue
         if ref and ref not in ids and start:
             # 16/11: «after» su una voce che non c'e' non allarga fino al file intero (ne' oltre la prima finestra, se
             # si sa gia' che manca): la risposta e' comunque le ultime voci con reset
@@ -1827,7 +1866,7 @@ def _transcript_read(path, n, mode, ref, chain=None):
     # 1.126: la conversazione di prima entra quando serve: la voce chiesta e' la' (la chat aperta dopo un /clear), o la
     # pagina dal fondo (o prima di una voce) arriva all'inizio di questo file
     while older:
-        need = (ref and ref not in ids) or (not ref and len(entries) < n) or \
+        need = (ref and ref not in ids) or (not ref and (len(entries) < n or mode == "at")) or \
                (mode == "before" and ref in ids and ids.index(ref) - n < 0) or \
                (mode == "around" and ref in ids and ids.index(ref) - (n - 1) // 2 < 0)
         if not need:
@@ -1840,7 +1879,11 @@ def _transcript_read(path, n, mode, ref, chain=None):
             break
         entries = pe + [prev["sep"]] + entries
         ids = [e["id"] for e in entries]
+        if mode == "at" and entry_at(entries):
+            mode, ref = "around", entry_at(entries)
     reset = False
+    if mode == "at":
+        return False, M("relay.cmd_transcript_unknown", id=time.strftime("%d/%m %H:%M", time.localtime(t_at)))
     if ref and ref not in ids:
         if mode != "after":
             return False, M("relay.cmd_transcript_unknown", id=ref)
@@ -3093,7 +3136,7 @@ def execute(cmd):
     op = str(cmd.get("op") or "")
     session = str(cmd.get("session") or "")
     arg = cmd.get("arg")
-    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS and op not in FAV_OPS and op not in SHARE_OPS and op not in FD_OPS and op not in HANDOFF_OPS:   # 1.179 handoffs; 1.178 fd_runs; 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url; 1.176 fav_add, fav_remove
+    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS and op not in FAV_OPS and op not in SHARE_OPS and op not in FD_OPS and op not in HANDOFF_OPS and op not in WORKS_OPS:   # 1.184 works; 1.179 handoffs; 1.178 fd_runs; 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url; 1.176 fav_add, fav_remove
         return False, M("relay.cmd_not_allowed", op=op or "?")
     tm = tmux_of(session)
     info = last_sessions().get(session) or {}
@@ -3367,6 +3410,8 @@ def execute(cmd):
             return fd_runs_op()
         if op == "handoffs":   # 1.179
             return handoffs_op(tm)
+        if op == "works":   # 1.184
+            return works_op(str(arg or session or "").strip())
         if op == "home_order":   # 1.97
             return home_order_op(arg)
         if op == "max_sessions_set":   # 1.145
@@ -3400,7 +3445,7 @@ def execute(cmd):
         if op == "feedback_app":   # 1.121
             return feedback_app(cmd)
         if op == "results":   # 1.106
-            return True, json.dumps(results_mod().view(TRANSCRIPT_MAX_BYTES), ensure_ascii=False)
+            return results_op(arg)
         if op == "favicon":   # 1.153
             return favicon_get(arg)
         if op == "thumb":   # 1.136

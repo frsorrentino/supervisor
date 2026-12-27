@@ -8,6 +8,7 @@ real=
 old_ifs=$IFS; IFS=:
 for d in $PATH; do
   case "$d" in */tmux-guard|*/tmux-guard/) continue ;; esac   # any version's guard: two of them would call each other
+  [ "${d:-.}/tmux" -ef "$0" ] && continue   # a link to this guard elsewhere on PATH: it would call itself for ever
   if [ -x "${d:-.}/tmux" ] && [ ! -d "${d:-.}/tmux" ]; then real=${d:-.}/tmux; break; fi
 done
 IFS=$old_ifs

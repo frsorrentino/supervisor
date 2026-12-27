@@ -105,6 +105,8 @@ FD_OPS = ("fd_runs",)
 # 16/12/2026 (1.179, la vista Handoff): handoffs, gli scambi di una sessione con le altre (cm-handoffs), fuori da OPS come
 # fd_runs: accettata e offerta sempre, subito dopo fd_runs
 HANDOFF_OPS = ("handoffs",)
+# 27/12/2026 (1.184, i lavori per aree): works, tutti i lavori di una sessione (cm-tasks-works), subito dopo handoffs
+WORKS_OPS = ("works",)
 OPEN_URL_MAX = 2048
 LAST_MAX = 4000   # 1.4: l'ultimo messaggio per la lettura vocale — oltre, l'ascolto non regge
 
@@ -1563,6 +1565,7 @@ def collect_sources(now=None):
     return {
         "subagents": subagents_of(rows),   # 1.158
         "handoffs_n": _memo("handoffs_n", handoffs_counts, ttl=60),   # 1.179
+        "works_rev": _memo("works_rev", lambda: works_revs(rows), ttl=600, deps=(tasks_version, results_sign, lambda: tuple(sorted(str(r.get("tmux") or r.get("name")) for r in rows)))),   # 1.184
         "host": str(R.get("host") or socket.gethostname()),
         "root": cm.expand(CFG["workspace"]["root"]), "prefixes": prefixes(), "high_words": R.get("tier_high") or None,
         "account_kinds": S.kinds_of(CFG["accounts"], CFG.get("default_account") or ""),
@@ -1701,6 +1704,56 @@ def handoffs_counts():
     except Exception as e:   # noqa: BLE001 — un extra, mai la push persa
         log(f"handoffs: conteggio fallito ({e})")
         return {}
+
+
+def works_op(session):
+    """1.184 (27/12/2026, supervisor-lavori-per-aree-27-12): op works, una lettura: tutti i lavori della sessione per area, la fila e i
+    file di ognuno. Anche di una sessione chiusa o di un altro host: contano il registro e l'indice delle consegne."""
+    if not session:
+        return False, M("relay.cmd_works_no_session")
+    names = [session, tmux_of(session)]
+    tk = _load("cm-tasks")
+    con = tk.connect(create=False)
+    try:
+        return True, json.dumps(tk.works(con, names, max_bytes=TRANSCRIPT_MAX_BYTES, name=session), ensure_ascii=False)
+    finally:
+        if con is not None:
+            con.close()
+
+
+def works_revs(rows):
+    """1.184: {nome tmux: works_rev} per sessions[].works_rev; {} se la lettura fallisce."""
+    try:
+        tk = _load("cm-tasks")
+        con = tk.connect(create=False)
+        try:
+            out, index = {}, tk._deliveries_index()
+            for r in rows:
+                tm = r.get("tmux") or r.get("name") or ""
+                rev = tk.works_rev(con, [tm, S.short_name(r.get("name") or tm, prefixes())], index) if tm else None
+                if rev:
+                    out[tm] = rev
+            return out
+        finally:
+            if con is not None:
+                con.close()
+    except Exception as e:   # noqa: BLE001 — un extra, mai la push persa
+        log(f"works: segno non calcolato ({e})")
+        return {}
+
+
+def results_sign():
+    """L'indice delle consegne senza l'ora della scansione, che cambia ogni 30 s: quante, l'ultima, quante viste."""
+    p = rdir() / "results.json"
+    mt = _mtime(p)
+    if _RESULTS_SIGN["mtime"] != mt:
+        items = (read_json(p, {}) or {}).get("items") or {}
+        _RESULTS_SIGN.update(mtime=mt, sign=(len(items), max((x.get("at") or 0 for x in items.values()), default=0),
+                                             sum(x.get("seen_at") is not None for x in items.values()), hash(frozenset((k, x.get("key")) for k, x in items.items()))))
+    return _RESULTS_SIGN["sign"]
+
+
+_RESULTS_SIGN = {"mtime": None, "sign": None}
 
 
 def fd_runs_op():
@@ -3207,7 +3260,7 @@ def commands_from(ev, payload):
     return {}
 
 
-PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato", "fd_runs", "handoffs")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
+PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato", "fd_runs", "handoffs", "works")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
 
 
 # 03/11/2026, misura del relay dal 02/11 (p95 dell'esecuzione): done 39 s, timeline 34 s, file 13 s, plugins 9 s, kpi
@@ -3830,7 +3883,7 @@ def offered_ops(duplicates=False):
     if night_report_latest() is None:
         off = off + ("night",)
     # 1.176: fav_add e fav_remove sempre, subito dopo OPS: le op che dipendono da qualcosa restano in coda
-    return ([o for o in OPS if o not in off] + list(FAV_OPS) + list(SHARE_OPS) + list(FD_OPS) + list(HANDOFF_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
+    return ([o for o in OPS if o not in off] + list(FAV_OPS) + list(SHARE_OPS) + list(FD_OPS) + list(HANDOFF_OPS) + list(WORKS_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
             + (list(DUP_OPS) if duplicates else []) + (list(PC_OPS) if pc_devices() else []))   # 1.174, 1.175
 
 

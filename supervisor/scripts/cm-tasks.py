@@ -346,7 +346,7 @@ def connect(create=True):
     con = sqlite3.connect(str(p), timeout=10)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
-    con.executescript(SQL)
+    con.executescript(SQL + WORKS_SQL)
     cols = {r[1] for r in con.execute("PRAGMA table_info(pauses)")}   # 1.77 (22/10): una pausa che aspetta la persona, dall'inizio vero
     if "waits" not in cols:
         con.execute("ALTER TABLE pauses ADD COLUMN waits TEXT")
@@ -521,7 +521,8 @@ def session_matches(stored, names, live=None):
 
 def add(con, contract, topic=None):
     """(id, errori). Il contratto entra solo se valido; i vincoli pertinenti si aggiungono a task.constraints."""
-    errs = validate(contract)
+    contract, area, errs = area_lift(contract)   # 1.184: l'area sta fuori dallo schema condiviso
+    errs = validate(contract) + errs
     if not errs:
         errs = outcome_errors(contract["task"])   # P1: un controllo che non tocca l'esito non entra
     if not errs:
@@ -532,6 +533,9 @@ def add(con, contract, topic=None):
     t["where"]["session"] = tmux_session(t["where"]["session"])
     if con.execute("SELECT 1 FROM tasks WHERE id=?", (t["id"],)).fetchone():
         return None, [f"$.task.id: {t['id']} already in the registry"]
+    area, err = area_check(con, t["where"]["session"], area)
+    if err:
+        return None, [f"$.task.area: {err}"]
     have = list(t.get("constraints") or [])
     t["constraints"] = have + [c for c in constraints_for(con, t["where"]["project"], topic) if c not in have]
     if not t["constraints"]:
@@ -540,6 +544,8 @@ def add(con, contract, topic=None):
     con.execute("INSERT INTO tasks VALUES (?,?,?,?,?,?,?,?,?,?)",
                 (t["id"], t["plan"], t["where"]["project"], t["where"]["session"], t["title"], t["lane"], state,
                  json.dumps(contract, ensure_ascii=False), now(), now()))
+    if area:
+        _meta(con, t["id"], area=area)
     con.commit()
     return t["id"], []
 
@@ -2400,6 +2406,9 @@ exec(compile(_PART_RESETTLE.read_text(encoding="utf-8"), str(_PART_RESETTLE), "e
 # 28/11/2026 (supervisor-autoclose-prova-28-11): la prova della persona prima di una chiusura da sola, e `task reopen`
 _PART_CLOSING = HERE / "cm-tasks-closing.py"
 exec(compile(_PART_CLOSING.read_text(encoding="utf-8"), str(_PART_CLOSING), "exec"))
+# 27/12/2026 (supervisor-lavori-per-aree-27-12): i lavori di una sessione per area, la fila, i file (contratto 1.184)
+_PART_WORKS = HERE / "cm-tasks-works.py"
+exec(compile(_PART_WORKS.read_text(encoding="utf-8"), str(_PART_WORKS), "exec"))
 
 
 PROVE_RANGE_RE = re.compile(r"#?(\d{1,12})(?:-#?(\d{1,12}))?")
@@ -3341,7 +3350,7 @@ def _flag(args, name):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"):
-        print(__doc__.strip())
+        print(__doc__.strip() + "\n\nLavori per area:" + WORKS_DOC.rstrip())
         return 0
     verb, args = argv[0], list(argv[1:])
     as_json = _flag(args, "--json")
@@ -3351,6 +3360,8 @@ def main(argv):
         print("no task registry", file=sys.stderr)
         return 3
     con = connect()
+    if verb in WORKS_VERBS:
+        return works_cli(con, verb, args, as_json)
     if verb == "pagella":
         print(json.dumps(pagella(con), ensure_ascii=False))
         return 0
@@ -3398,6 +3409,9 @@ def main(argv):
             old = silence_defect_hint(con, row_["project"], _contract_task(row_).get("type"))
             if old:
                 print(M("tasks.silence_defect_hint", task=tid, old=old))
+        hint = area_hint(con, tid)
+        if hint:
+            print(hint)
         orig = follows_apply(con, tid)
         if orig:
             print(f"{tid}: approved as a follow-up of {orig}")
@@ -3448,6 +3462,7 @@ def main(argv):
         out["prove"] = [dict(r) for r in con.execute("SELECT * FROM prove WHERE task=? ORDER BY n", (args[0],))]
         d = con.execute("SELECT defect_of FROM defects WHERE task=?", (args[0],)).fetchone()
         out["defect_of"] = d["defect_of"] if d else None
+        out["area"] = area_of(con, args[0])
         print(json.dumps(out, ensure_ascii=False, indent=None if as_json else 2))
         return 0
     if verb == "impegni":
@@ -3670,6 +3685,8 @@ def main(argv):
             sys.exit(f"task {args[0]}: already {row['state']}")
         if sess:
             con.execute("UPDATE tasks SET session=? WHERE id=?", (sess, args[0]))
+            if sess != row["session"]:
+                place(con, args[0], "last")   # il posto era nella fila dell'altra sessione
         # 11/11 (supervisor-carta-scelta-sparita-11-11): una scelta o un ok chiesti con wait-ok restano aperti finche' la
         # persona risponde o qualcuno li ritira, anche se la sessione intanto lavora al compito: start su awaiting_ok non
         # cambia lo stato (lo faceva running, e la carta spariva dall'app e da `task ok --choice`)
@@ -3975,7 +3992,7 @@ IMPORTANCE_LOW_TYPES = ("chore", "verify", "test", "tests", "test-fix")
 HIGH_STAKES_DEFAULT = ("clienti", "enti")
 # i verbi che non cambiano il registro: dopo di loro il file dell'importanza non si riscrive
 IMPORTANCE_READ_ONLY = ("show", "list", "impegni", "importance", "closed", "board", "check", "confirmed", "pagella", "unproven",
-                        "login-check", "prove", "decisioni", "stall-check", "silenzi", "silences", "help", "-h", "--help")
+                        "login-check", "prove", "decisioni", "stall-check", "silenzi", "silences", "works", "area", "areas", "place", "work-file", "works-import", "help", "-h", "--help")
 
 
 def importance_path():

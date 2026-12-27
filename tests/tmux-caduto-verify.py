@@ -89,6 +89,15 @@ with T.PrivateTmux(f"cm-guard-a-{os.getpid()}") as a, T.PrivateTmux(f"cm-guard-b
     r4 = run(["tmux", "display-message", "-p", "ok"], sock, pid, PATH=f"{two}:{GUARD}:{BASE['PATH']}")
     r5 = run(["tmux", "kill-server"], sock, pid, PATH=f"{two}:{GUARD}:{BASE['PATH']}")
     T.check("TG3 the guards of two versions of the plugin on PATH do not call each other", r4.stdout == "ok\n" and r5.returncode == 1 and up(a), str((r4, r5)))
+    lnk = tmp / "lnk"
+    lnk.mkdir()
+    (lnk / "tmux").symlink_to(GUARD / "tmux")
+    try:
+        r7 = subprocess.run(["timeout", "5", "tmux", "display-message", "-p", "ok"], capture_output=True, text=True, timeout=20,
+                            env=dict(BASE, TMUX=f"{sock},{pid},0", CLAUDECODE="1", PATH=f"{lnk}:{GUARD}:{BASE['PATH']}"))
+        T.check("TG3 a link to the guard elsewhere on PATH (ln -s of what «command -v tmux» says) does not call itself for ever", r7.stdout == "ok\n", f"{r7.returncode} {r7.stderr[:200]}")
+    finally:
+        (lnk / "tmux").unlink()
     r6 = run(["tmux", "kill-server"], sock, pid, claude=False)
     T.check("TG3 outside a Claude session (the person's own shell) nothing is refused", r6.returncode == 0 and not T.wait_until(lambda: up(a), 1), r6.stderr)
 

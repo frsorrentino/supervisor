@@ -64,6 +64,11 @@ def load_plan(path):
         sys.exit(f"plan: cannot read {path}: {e}")
 
 
+def _node_errors(n):
+    c, _, errs = TK.area_lift({"schema_version": 1, "task": n})   # 1.184: l'area di un nodo, fuori dallo schema condiviso
+    return TK.validate(c) + errs
+
+
 def check_plan(plan):
     """Gli errori del piano: forma, contratto di ogni nodo (plan = id del piano), archi, cicli, route script."""
     errs = []
@@ -76,7 +81,7 @@ def check_plan(plan):
     if len(ids) != len(set(ids)):
         errs.append("$.nodes: duplicate ids")
     for i, n in enumerate(nodes):
-        errs += [e.replace("$.task", f"$.nodes[{i}]") for e in TK.validate({"schema_version": 1, "task": n})]
+        errs += [e.replace("$.task", f"$.nodes[{i}]") for e in _node_errors(n)]
         if isinstance(n, dict):
             if n.get("plan") != plan.get("id"):
                 errs.append(f"$.nodes[{i}].plan: must be {plan.get('id')}")

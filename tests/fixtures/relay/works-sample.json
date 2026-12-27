@@ -1,0 +1,278 @@
+{
+ "with_areas": {
+  "at": 1798390000,
+  "session": "orbit-docs",
+  "counts": {
+   "done": 3,
+   "now": 1,
+   "queued": 3,
+   "waiting": 2,
+   "failed": 1
+  },
+  "areas": [
+   {
+    "name": "Search",
+    "done": 2,
+    "now": 0,
+    "queued": 1,
+    "waiting": 1,
+    "failed": 0
+   },
+   {
+    "name": "Pages",
+    "done": 1,
+    "now": 1,
+    "queued": 1,
+    "waiting": 1,
+    "failed": 1
+   },
+   {
+    "name": "Other",
+    "done": 0,
+    "now": 0,
+    "queued": 1,
+    "waiting": 0,
+    "failed": 0
+   }
+  ],
+  "works": [
+   {
+    "id": "past-0a1b2c3d4e5f",
+    "area": "Search",
+    "short": "Words in any order",
+    "text": null,
+    "state": "done",
+    "place": null,
+    "at": 1796490000,
+    "since": null,
+    "waits": null,
+    "chat_at": null,
+    "files": [
+     {
+      "id": "a100000000000001",
+      "kind": "image",
+      "duration_s": null,
+      "seen": true
+     }
+    ]
+   },
+   {
+    "id": "orbit-index-20-12",
+    "area": "Search",
+    "short": "Index in one pass",
+    "text": "the search answers while the index is being built",
+    "state": "done",
+    "place": null,
+    "at": 1797790000,
+    "since": null,
+    "waits": null,
+    "chat_at": null,
+    "files": [
+     {
+      "id": "a100000000000002",
+      "kind": "image",
+      "duration_s": null,
+      "seen": true
+     },
+     {
+      "id": "a100000000000003",
+      "kind": "video",
+      "duration_s": 15.0,
+      "seen": true
+     }
+    ]
+   },
+   {
+    "id": "orbit-cover-26-12",
+    "area": "Pages",
+    "short": "New cover",
+    "text": "the first page opens in one second",
+    "state": "done",
+    "place": null,
+    "at": 1798300000,
+    "since": null,
+    "waits": null,
+    "chat_at": 1798300000,
+    "files": [
+     {
+      "id": "a100000000000004",
+      "kind": "mockup",
+      "duration_s": null,
+      "seen": false
+     }
+    ]
+   },
+   {
+    "id": "orbit-print-27-12",
+    "area": "Pages",
+    "short": "Print sheet",
+    "text": "a page prints on one sheet",
+    "state": "now",
+    "place": null,
+    "at": null,
+    "since": 1798386400,
+    "waits": null,
+    "chat_at": 1798386400,
+    "files": [
+     {
+      "id": "a100000000000005",
+      "kind": "document",
+      "duration_s": null,
+      "seen": true
+     }
+    ]
+   },
+   {
+    "id": "orbit-typos-27-12",
+    "area": "Search",
+    "short": "Typos forgiven",
+    "text": "a word with a wrong letter is found",
+    "state": "queued",
+    "place": 1,
+    "at": null,
+    "since": null,
+    "waits": null,
+    "chat_at": null,
+    "files": []
+   },
+   {
+    "id": "orbit-dark-27-12",
+    "area": "Pages",
+    "short": "Dark pages",
+    "text": "the pages follow the phone's theme",
+    "state": "queued",
+    "place": 2,
+    "at": null,
+    "since": null,
+    "waits": null,
+    "chat_at": null,
+    "files": []
+   },
+   {
+    "id": "orbit-names-27-12",
+    "area": "Other",
+    "short": "Shorter names",
+    "text": null,
+    "state": "queued",
+    "place": 3,
+    "at": null,
+    "since": null,
+    "waits": null,
+    "chat_at": null,
+    "files": []
+   },
+   {
+    "id": "orbit-domain-26-12",
+    "area": "Pages",
+    "short": "New address",
+    "text": "the old address leads to the new one",
+    "state": "waiting",
+    "place": null,
+    "at": null,
+    "since": null,
+    "waits": {
+     "on": "person",
+     "who": "orbit-docs",
+     "until": null,
+     "text": "Move the address tonight?"
+    },
+    "chat_at": 1798382800,
+    "files": []
+   },
+   {
+    "id": "orbit-stats-26-12",
+    "area": "Search",
+    "short": "Yearly numbers",
+    "text": "the page shows the whole year",
+    "state": "waiting",
+    "place": null,
+    "at": null,
+    "since": null,
+    "waits": {
+     "on": "external",
+     "who": "orbit-docs",
+     "until": 1798758000,
+     "text": "Not before the new year"
+    },
+    "chat_at": 1798303600,
+    "files": []
+   },
+   {
+    "id": "orbit-map-25-12",
+    "area": "Pages",
+    "short": "Map of the pages",
+    "text": "one page lists all the others",
+    "state": "failed",
+    "place": null,
+    "at": 1798220000,
+    "since": null,
+    "waits": null,
+    "chat_at": 1798220000,
+    "files": []
+   }
+  ],
+  "files_total": 9,
+  "more": false
+ },
+ "under_six": {
+  "at": 1798390000,
+  "session": "field-notes",
+  "counts": {
+   "done": 1,
+   "now": 1,
+   "queued": 0,
+   "waiting": 0,
+   "failed": 0
+  },
+  "areas": [],
+  "works": [
+   {
+    "id": "notes-tags-26-12",
+    "area": null,
+    "short": "Tags on the notes",
+    "text": "a note can have three tags",
+    "state": "done",
+    "place": null,
+    "at": 1798310000,
+    "since": null,
+    "waits": null,
+    "chat_at": 1798310000,
+    "files": []
+   },
+   {
+    "id": "notes-share-27-12",
+    "area": null,
+    "short": "Share a note",
+    "text": "a note opens from a link",
+    "state": "now",
+    "place": null,
+    "at": null,
+    "since": 1798389400,
+    "waits": null,
+    "chat_at": 1798389400,
+    "files": []
+   }
+  ],
+  "files_total": 0,
+  "more": false
+ },
+ "no_works": {
+  "at": 1798390000,
+  "session": "atlas-shop",
+  "counts": {
+   "done": 0,
+   "now": 0,
+   "queued": 0,
+   "waiting": 0,
+   "failed": 0
+  },
+  "areas": [],
+  "works": [],
+  "files_total": 4,
+  "more": false
+ },
+ "session_row": {
+  "name": "orbit-docs",
+  "works_rev": "0a1b2c3d"
+ }
+}

@@ -48,7 +48,8 @@ minibin = tmp / "minibin"
 minibin.mkdir()
 for tool in ("bash", "env", "python3", "readlink", "dirname", "sed", "awk", "sort", "cut", "printf", "setsid", "tmux",
              "timeout", "seq", "sleep", "id", "cat", "tr", "head", "grep", "date", "mkdir", "basename"):
-    real = shutil.which(tool)
+    # il tmux vero: in una sessione di Claude il primo del PATH e' la guardia, che cercherebbe il suo in questo PATH minimo
+    real = shutil.which(tool, path=os.pathsep.join(d for d in os.environ["PATH"].split(os.pathsep) if Path(d).name != "tmux-guard"))
     if real:
         os.symlink(real, minibin / tool)
 
