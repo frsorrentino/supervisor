@@ -2,6 +2,20 @@
 
 ## 0.3.x
 
+- **0.8.284 — 2026-12-27: `supervisor dates`, everything with a date, the nearest first (supervisor-date-27-12).**
+  - `supervisor dates --json` gives the rechecks of the paused tasks, the logins about to expire and the suggestions with a deadline, each with its time, its text and whether it is for the person or for the sessions. For the calendar of the desktop.
+  - A suggestion keeps its deadline in a field: `suggest add --due 2026-12-31`, with the time if there is one, up to four dates. `--kind deadline` now needs it. `suggest due ID DATE` writes it on one already in the queue.
+  - Tests: `dates-verify.py` DA1-DA5.
+- **0.8.284 — 2026-12-27: after an ok that publishes, the state says how far each exit is; contract 1.185 (supervisor-uscita-dopo-ok-27-12).**
+  - `state.exits` has one entry for each card with an ok that says where it goes: one step for each GitHub workflow that started after the ok, or the release, each one running, done or failed, with its time and its page.
+  - The entry is born with the ok, leaves 10 minutes after the end and stays while it is red. A second attempt goes on in the same entry.
+  - Before, `sessions[].steps` had one «CI» step for all the runs, and only if the task's proof named it.
+  - Light: absent when nothing is going out; `gh` once a minute at most for each project, only after the push.
+  - Tests: `uscita-dopo-ok-verify.py` UO1-UO8.
+- **0.8.284 — 2026-12-27: the relay keeps its connections to Firebase open and uses them again (supervisor-firebase-sotto-10gb-27-12).**
+  - Every call opened a new connection, and each one made Firebase send about 5 KB of certificates: with some 29,000 calls a day, 100-145 MB of the 10 GB a month of the free plan. A call on an open connection costs 0.6 KB instead of 5.6.
+  - Nothing changes for the apps. A connection the server closed while idle is opened again and the call repeated once. Behind a proxy the calls go as before.
+  - Tests: `firebase-connessioni-verify.py` FC1-FC6; `relay-verify.py` R56.
 - **0.8.283 — 2026-12-27: all the works of a session in one place, by area, with the queue and the files of each one; contract 1.184 (supervisor-lavori-per-aree-27-12).**
   - `supervisor task works SESSION` and the op `works` give every task of a session: done, under way, queued with its place, waiting for the person or for a date, failed. A task that the registry calls running but that waits for an ok or a test is «waiting». It answers for closed sessions and for those on another host.
   - A task can have an area, at most eight per session: `task.area` in the contract of `task add`, or `supervisor task area`, on a closed task too. `task areas` orders and renames them. The queue is one per session: `task place` moves a task first, last, before or after another.

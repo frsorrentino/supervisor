@@ -33,7 +33,9 @@ import glob
 import copy
 import datetime as dt
 import hashlib
+import http.client
 import importlib.util
+import io
 import json
 import mimetypes
 import os
@@ -547,6 +549,89 @@ def ssl_ctx():
     return _SSL_CTX[0]
 
 
+# 27/12/2026 (supervisor-firebase-sotto-10gb-27-12): le connessioni a RTDB si riusano. urlopen ne apre una per chiamata, e
+# ogni apertura fa scendere da Firebase circa 5 KB di certificati (misurato: 5,6 KB la prima richiesta, 0,6 le altre): a
+# 29.000 chiamate al giorno erano 100-145 MB dei 10 GB al mese del piano gratuito. L'ultima usata e' la prima ripresa.
+HTTP_IDLE_S = 50   # ferma da piu' di cosi' non si riusa; con l'orologio di sistema, che conta anche la sospensione del PC
+HTTP_POOL_MAX = 6
+_HTTP_POOL = []   # [(scheme, netloc), connessione, ultimo uso]
+_HTTP_LOCK = threading.Lock()
+
+
+def _http_take(key_):
+    """Una connessione gia' aperta verso key_, o None; quelle ferme da troppo si chiudono qui."""
+    now, stale, found = time.time(), [], None
+    with _HTTP_LOCK:
+        for e in reversed(list(_HTTP_POOL)):
+            if not 0 <= now - e[2] <= HTTP_IDLE_S:
+                _HTTP_POOL.remove(e); stale.append(e[1])
+            elif found is None and e[0] == key_:
+                _HTTP_POOL.remove(e); found = e[1]
+    for c in stale:
+        c.close()
+    return found
+
+
+def _http_give(key_, conn):
+    with _HTTP_LOCK:
+        _HTTP_POOL.append((key_, conn, time.time()))
+        old = [_HTTP_POOL.pop(0)[1] for _ in range(len(_HTTP_POOL) - HTTP_POOL_MAX)]
+    for c in old:
+        c.close()
+
+
+def _http_clear():
+    with _HTTP_LOCK:
+        old = [e[1] for e in _HTTP_POOL]
+        _HTTP_POOL.clear()
+    for c in old:
+        c.close()
+
+
+def http_call(method, url, data=None, headers=None, timeout=20):
+    """I byte della risposta, su una connessione riusata quando c'e'. Gli errori sono quelli di urlopen: HTTPError da 400 in
+    su, URLError per la rete. Una connessione riusata che cade si ritenta una volta su una nuova: le chiamate a RTDB
+    (GET, PUT, PATCH, DELETE) ripetute danno lo stesso risultato. Dietro un proxy, o con un rinvio 3xx, resta urlopen."""
+    u = urllib.parse.urlsplit(url)
+    key_, target = (u.scheme, u.netloc), (u.path or "/") + (f"?{u.query}" if u.query else "")
+
+    def plain():
+        req = urllib.request.Request(url, data=data, method=method, headers=headers or {})
+        with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx()) as r:
+            return r.read()
+    if urllib.request.getproxies().get(u.scheme) and not urllib.request.proxy_bypass(u.hostname or ""):
+        return plain()
+    while True:
+        conn = _http_take(key_)
+        reused = conn is not None
+        try:
+            if reused:
+                conn.sock.settimeout(timeout)
+            elif u.scheme == "https":
+                conn = http.client.HTTPSConnection(u.netloc, timeout=timeout, context=ssl_ctx())
+            else:
+                conn = http.client.HTTPConnection(u.netloc, timeout=timeout)
+            conn.request(method, target, body=data, headers=headers or {})
+            r = conn.getresponse()
+            raw = r.read()
+        except (http.client.HTTPException, OSError, AttributeError) as e:   # AttributeError: sock None, chiusa dall'altro capo
+            if conn is not None:
+                conn.close()
+            if reused:
+                _http_clear()   # se una e' caduta (rete cambiata) lo sono anche le altre
+                continue
+            raise urllib.error.URLError(e) from e
+        if r.will_close:
+            conn.close()
+        else:
+            _http_give(key_, conn)
+        if 300 <= r.status < 400:
+            return plain()
+        if r.status >= 400:
+            raise urllib.error.HTTPError(url, r.status, r.reason, r.headers, io.BytesIO(raw))
+        return raw
+
+
 def rtdb(method, path, obj=None, query=None, timeout=20):
     """Una chiamata REST a RTDB: GET/PUT/PATCH/DELETE su /<path>.json?access_token=… Torna il JSON (o None)."""
     q = {"access_token": token()}
@@ -554,10 +639,8 @@ def rtdb(method, path, obj=None, query=None, timeout=20):
     path = guest_path(path)   # 12/12/2026: a guest's command writes share/, file/, result/ under g/<gid>/ (cm-relay-guest)
     url = f"{base_url()}/{path.strip('/')}.json?{urllib.parse.urlencode(q)}"
     data = json.dumps(obj, ensure_ascii=False).encode() if obj is not None or method in ("PUT", "PATCH") else None
-    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout, context=ssl_ctx()) as r:
-        raw = r.read().decode()
-        return json.loads(raw) if raw else None
+    raw = http_call(method, url, data, {"Content-Type": "application/json"}, timeout).decode()
+    return json.loads(raw) if raw else None
 
 
 def key():
@@ -1602,6 +1685,7 @@ def collect_sources(now=None):
         "results": results_summary(live),   # 1.106
         "tocca": tocca_summary(),   # 1.111
         "steps": steps_summary(),   # 1.162
+        "exits": exits_summary(),   # 1.185
         "tocca_state": tocca_state(),   # 1.113
         # 1.12: le scelte valide per il polso, dalla config (tune.models / tune.efforts)
         "choices": {"models": [{"id": m["id"], "label": m.get("label") or m["id"]} for m in ((CFG.get("tune") or {}).get("models") or []) if m.get("id")],
@@ -2276,6 +2360,9 @@ def sources_print():
         pass
     out.append("tasks:" + str(tv))
     out.append("suggestions:" + live_ids)
+    ex = exits_summary()   # 1.185: una run che finisce non passa da un hook; senza uscite in corso non aggiunge niente
+    if ex:
+        out.append("exits:" + etag_of(json.dumps(ex, sort_keys=True)))
     return ";".join(out)
 
 

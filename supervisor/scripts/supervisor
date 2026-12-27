@@ -124,6 +124,7 @@ case "$cmd" in
   queue|coda)             exec python3 "$S/cm-queue.py" "$@" ;;
   next|prossima)          exec python3 "$S/cm-next.py" "$@" ;;
   calendar|calendario)    exec python3 "$S/cm-calendar.py" "$@" ;;   # 16/10: scadenze da un calendario .ics
+  dates|date)             exec python3 "$S/cm-dates.py" "$@" ;;   # 27/12: tutto quello che ha una data, per il calendario del desktop
   park|parcheggia)        exec python3 "$S/cm-park.py" park "$@" ;;
   unpark|riprendi)        exec python3 "$S/cm-park.py" unpark "$@" ;;
   cloud|nuvola)           CM_SUBCOMMAND=cloud exec "$S/cm-cloud.sh" "$@" ;;

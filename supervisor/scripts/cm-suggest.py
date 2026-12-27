@@ -2,7 +2,8 @@
 """supervisor suggest — i suggerimenti della master per la home dell'app (contratto 1.84, 24/10/2026; coda 1.88, 27/10).
 
   supervisor suggest add --kind K --key KEY --text T --prompt P [--ttl 12h] [--rank 0-9] [--source script|master]
-                         [--options "A|B"] [--after AAAA-MM-GG]
+                         [--options "A|B"] [--after AAAA-MM-GG] [--due "AAAA-MM-GG[THH:MM][,…]"]
+  supervisor suggest due ID "AAAA-MM-GG[THH:MM][,…]"|--none     la scadenza vera di una voce gia' in coda
   supervisor suggest list [--json]
   supervisor suggest clear [--kind K]
   supervisor suggest reshow                 rimette in vista le voci in «Non ora» (all'inizio del giro della master)
@@ -18,6 +19,8 @@ quella sessione). key: stabile per lo stesso suggerimento, serve per «Mai». te
 se la persona accetta. --ttl (s, m, h, d; senza: 12 h): poi scade da solo. --rank: 0 in cima, 9 in fondo (senza: dal
 tipo; una voce di prima vale 5). --options: da 2 a 4 etichette, solo per choice (il prompt puo' avere {choice}).
 --after: la voce resta nel file e va nello stato da quel giorno; la durata conta da li'.
+--due (27/12/2026): il giorno, con l'ora se c'e', in cui la cosa scade; fino a 4, separate da virgola. Obbligatoria con
+--kind deadline: prima la data stava solo nel testo o nella key, e `supervisor dates` non la poteva leggere.
 
 Un add della master con una key che c'e' gia' sostituisce la voce: id nuovo, di nuovo in vista. Un add --source script
 la aggiorna: stesso id, stesso at, e una voce in «Non ora» resta nascosta fino a `reshow`. `fill` scrive solo voci sue
@@ -309,14 +312,35 @@ def restore(hit, now=None):
     return True
 
 
-def upsert(d, now, kind, key, text, prompt, ttl_s, source="master", rank=None, options=None, after=None):
+DUE_MAX = 4
+
+
+def parse_due(v):
+    """«2026-12-31,2027-01-09T09:30» → [epoch] in ordine, un giorno senza ora = la sua mezzanotte; None se non si legge."""
+    out = []
+    for p in str(v or "").split(","):
+        for f in ("%Y-%m-%d", "%Y-%m-%dT%H:%M"):
+            try:
+                out.append(int(time.mktime(time.strptime(p.strip(), f))))
+                break
+            except (ValueError, OverflowError):
+                continue
+        else:
+            return None
+    return sorted(set(out)) if len(out) <= DUE_MAX else None
+
+
+DUE_USAGE = f"--due wants 1..{DUE_MAX} dates like 2026-12-31 or 2026-12-31T09:00, separated by commas"
+
+
+def upsert(d, now, kind, key, text, prompt, ttl_s, source="master", rank=None, options=None, after=None, due=None):
     """Una voce nella coda; l'id. Da script, con la stessa key: aggiornata sul posto (id, at e hidden restano)."""
     rank = RANK_OF.get(kind, RANK_NONE) if rank is None else rank
     expires = max(now, int(after or 0)) + ttl_s
     old = next((x for x in d["items"] if x.get("key") == key), None)
     if old and source == "script":
         old.update(kind=kind, text=text, prompt=prompt, expires_at=expires, rank=rank, source=source)
-        for k, v in (("options", options), ("after", after)):
+        for k, v in (("options", options), ("after", after), ("due", due)):
             if v:
                 old[k] = v
             else:
@@ -329,6 +353,8 @@ def upsert(d, now, kind, key, text, prompt, ttl_s, source="master", rank=None, o
         x["options"] = options
     if after:
         x["after"] = int(after)
+    if due:
+        x["due"] = due
     d["items"].append(x)
     return sid
 
@@ -686,8 +712,9 @@ def main(argv):
     if verb == "add":
         kind, key, text, prompt, ttl = opt("--kind"), opt("--key"), opt("--text"), opt("--prompt"), opt("--ttl")
         rank, source, options, after = opt("--rank"), opt("--source") or "master", opt("--options"), opt("--after")
+        due = opt("--due")
         if args or not kind or not key or not text or not prompt:
-            sys.exit("usage: suggest add --kind K --key KEY --text T --prompt P [--ttl 12h] [--rank 0-9] [--source script|master] [--options \"A|B\"] [--after AAAA-MM-GG]")
+            sys.exit("usage: suggest add --kind K --key KEY --text T --prompt P [--ttl 12h] [--rank 0-9] [--source script|master] [--options \"A|B\"] [--after AAAA-MM-GG] [--due AAAA-MM-GG[THH:MM]]")
         if kind not in KINDS:
             sys.exit(f"suggest: --kind is one of {', '.join(KINDS)}")
         if kind == "heads_up":   # 1.172: vengono dai riquadri, le scrive il relay
@@ -717,14 +744,33 @@ def main(argv):
                 after_at = int(time.mktime(time.strptime(after, "%Y-%m-%d")))
             except ValueError:
                 sys.exit(f"suggest: --after wants a day as AAAA-MM-GG (not «{after}»)")
+        dues = parse_due(due) if due is not None else None
+        if due is not None and not dues:
+            sys.exit(f"suggest: {DUE_USAGE} (not «{due}»)")
+        if kind == "deadline" and not dues:
+            sys.exit(f"suggest: a deadline needs its date. {DUE_USAGE}")
         d = load()
         rows = []
         sweep(d, now, rows)
         if key in d["never"] or kind in kind_off(d, now):
             return 0   # «Mai» dall'app, o un tipo spento: saltato in silenzio
-        print(upsert(d, now, kind, key, text, prompt, ttl_s, source=source, rank=None if rank is None else int(rank), options=opts, after=after_at))
+        print(upsert(d, now, kind, key, text, prompt, ttl_s, source=source, rank=None if rank is None else int(rank), options=opts, after=after_at, due=dues))
         save(d, now)
         ledger_write(rows)
+        return 0
+    if verb == "due":
+        none = args[1:] == ["--none"]
+        dues = parse_due(args[1]) if len(args) == 2 and not none else None
+        if len(args) != 2 or not (dues or none):
+            sys.exit(f"usage: suggest due ID DATE|--none. {DUE_USAGE}")
+        d = load()
+        x = next((x for x in d["items"] if x.get("id") == args[0]), None)
+        if x is None:
+            sys.exit(f"suggest: unknown suggestion «{args[0]}»")
+        x.pop("due", None)
+        if dues:
+            x["due"] = dues
+        save(d, now)
         return 0
     if verb == "list":
         d = load()

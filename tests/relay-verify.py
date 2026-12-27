@@ -38,6 +38,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 import urllib.request
 from pathlib import Path
 
@@ -3571,26 +3572,29 @@ T.check("R56 live_row: one `sessions --json --no-screen` for repeated reads with
 
 # R56: ogni chiamata HTTPS creava un contesto SSL nuovo (i certificati riletti: ~100 ms di CPU su questo PC): uno solo
 import ssl as _ssl56
-_uo56, _tk56, _bu56, _ctx56 = RL.urllib.request.urlopen, RL.token, RL.base_url, []
+_hc56, _tk56, _bu56, _ctx56 = RL.http.client.HTTPSConnection, RL.token, RL.base_url, []
 
 
-class _Resp56:
-    def __enter__(self):
-        return self
+class _Conn56:   # 27/12: rtdb passa da http.client; will_close, cosi' ogni chiamata apre la sua
+    def __init__(self, host, timeout=None, context=None):
+        _ctx56.append(context)
 
-    def __exit__(self, *a):
-        return False
+    def request(self, *a, **k):
+        pass
 
-    def read(self):
-        return b"null"
+    def getresponse(self):
+        return types.SimpleNamespace(read=lambda: b"null", will_close=True, status=200)
+
+    def close(self):
+        pass
 
 
-RL.urllib.request.urlopen = lambda req, timeout=None, context=None: (_ctx56.append(context), _Resp56())[1]
+RL.http.client.HTTPSConnection = _Conn56
 RL.token, RL.base_url = (lambda: "t"), (lambda: "https://rtdb.example")
 try:
     RL.rtdb("GET", "state"); RL.rtdb("PUT", "state", {"a": 1})
 finally:
-    RL.urllib.request.urlopen, RL.token, RL.base_url = _uo56, _tk56, _bu56
+    RL.http.client.HTTPSConnection, RL.token, RL.base_url = _hc56, _tk56, _bu56
 T.check("R56 rtdb: the same SSLContext for every call", len(_ctx56) == 2 and isinstance(_ctx56[0], _ssl56.SSLContext) and _ctx56[0] is _ctx56[1], str(_ctx56))
 
 # R57 (16/10, dal telefono: «master: turno fallito» con Continua sotto una risposta riuscita, tornato dopo tre Continua):

@@ -1182,3 +1182,198 @@ def steps_summary():
     raw = _memo("steps_summary", read, ttl=STEPS_CI_TTL_S, deps=[tasks_version])
     alias = state_alias()
     return {alias.get(str(s), S.short_name(str(s), prefixes())): v for s, v in raw.items()}
+
+
+# ------------------------------------------------------------------ 1.185: le uscite dopo un ok (27/12/2026,
+# supervisor-uscita-dopo-ok-27-12, scelta del maintainer delle 19:20). Dopo un ok che pubblica, una voce per scheda dice a
+# che punto e' ogni uscita: le run dei workflow di GitHub e la release (un tag che contiene il commit del compito).
+EXIT_LOOK_S = 86400        # un ok piu' vecchio non apre piu' una voce; una rossa resta fino a EXIT_RED_S
+EXIT_RED_S = 7 * 86400
+EXIT_WAIT_S = 7200         # niente ancora spinto: la voce aspetta due ore, poi esce
+EXIT_KEEP_S = 600          # finita bene, resta dieci minuti
+EXIT_MAX = 6
+EXIT_EVENTS = ("push", "release", "workflow_dispatch", "workflow_run")
+EXIT_NAMES = {"Deploy web": "relay.exit_web", "Build Android APKs": "relay.exit_phone"}   # gli altri: il nome del workflow
+_EXIT_RUNS = {}            # cartella del progetto → (letto alle, [run])
+
+
+def exits_over_path():
+    """Gli ok la cui uscita e' finita, {compito: ora dell'ok}: per loro niente git ne' gh, anche dopo un riavvio."""
+    return rdir() / "exits-over.json"
+
+
+def exit_commits(project, tid):
+    """Gli hash dei commit che nominano il compito, anche nel corpo del messaggio: un repository con una storia pubblica
+    a parte ne ha due per lo stesso lavoro."""
+    out = []
+    for ln in _steps_git(project, "log", "--all", "-n", "20", "-F", f"--grep={tid}", "--format=%H%x09%B%x00").split("\0"):
+        h, _, body = ln.strip().partition("\t")
+        if h and re.search(r"(?<![\w-])" + re.escape(tid) + r"(?![\w-])", body):
+            out.append(h)
+    return out
+
+
+def exit_runs(project, now):
+    """Le ultime run del repository, una chiamata a gh al piu' ogni STEPS_CI_TTL_S per progetto; None se gh non risponde."""
+    hit = _EXIT_RUNS.get(project)
+    if hit and now - hit[0] < STEPS_CI_TTL_S:
+        return hit[1]
+    runs, gh = None, shutil.which(str((CFG.get("relay") or {}).get("gh_bin") or "gh"))
+    if gh:
+        try:
+            p = subprocess.run([gh, "run", "list", "--limit", "50", "--json", "workflowName,event,status,conclusion,createdAt,updatedAt,headSha,url"],
+                               cwd=str(project), capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+            got = json.loads(p.stdout) if p.returncode == 0 else None
+            runs = got if isinstance(got, list) else None
+        except (OSError, subprocess.SubprocessError, ValueError):
+            runs = None
+    if runs is None and hit:
+        runs = hit[1]   # una lettura fallita non cancella quello che si sapeva
+    _EXIT_RUNS[project] = (now, runs)
+    return runs
+
+
+_EXIT_WHY = {}             # (pagina della run, ora della fine) → il passo fallito
+
+
+def exit_why(project, url, at):
+    """Il nome del primo passo fallito di una run («Unit tests»), chiesto a gh una volta per ogni fine; None se non si sa."""
+    m = re.search(r"/actions/runs/(\d+)", str(url or ""))
+    gh = shutil.which(str((CFG.get("relay") or {}).get("gh_bin") or "gh"))
+    if not m or not gh:
+        return None
+    if (url, at) not in _EXIT_WHY:
+        try:
+            p = subprocess.run([gh, "run", "view", m.group(1), "--json", "jobs"], cwd=str(project), capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+            jobs = json.loads(p.stdout)["jobs"] if p.returncode == 0 else None
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+            jobs = None
+        if jobs is None:
+            return None   # non letto: si riprova al giro dopo
+        bad = [j for j in jobs if j.get("conclusion") not in ("success", "skipped", "neutral")]
+        names = [s.get("name") for j in bad for s in j.get("steps") or [] if s.get("conclusion") == "failure"] + [j.get("name") for j in bad]
+        _EXIT_WHY[(url, at)] = next((" ".join(str(n).split())[:60] for n in names if n), None)
+    return _EXIT_WHY[(url, at)]
+
+
+def exit_steps(runs, tags, ok_at, contains):
+    """[{name, state: run|ok|ko, at, url}] e l'ora della fine (None finche' qualcosa corre o e' rosso).
+
+    Le run nate dopo l'ok, dalla piu' vecchia: di ogni workflow vale l'ultima, cosi' un secondo tentativo riparte sulla
+    stessa voce. Finite tutte bene, un commit dopo e' un altro lavoro: si aggiunge solo cio' che nasce dallo stesso commit
+    entro EXIT_KEEP_S (un workflow che parte dal primo) e la release."""
+    items, end, last = {}, None, None
+    todo = [(_utc_epoch(r.get("createdAt")), "run", r) for r in runs or [] if isinstance(r, dict) and r.get("event") in EXIT_EVENTS]
+    todo += [(int(t["at"]), "tag", t) for t in tags]
+    for at, kind, r in sorted(todo, key=lambda x: x[0]):
+        if at < ok_at:
+            continue
+        head = None if kind == "tag" else str(r.get("headSha") or "")
+        if end is not None and at > end and (at > end + EXIT_KEEP_S or (kind == "run" and head != last)):
+            break
+        if kind == "tag" and any(n in EXIT_NAMES for n in items):
+            continue   # sito e telefono sono gia' le uscite: la pre-release che ne nasce non e' una terza
+        if kind == "tag":
+            items["release"] = {"name": M("relay.exit_release", tag=r["tag"]), "state": "ok", "at": at, "url": r["url"]}
+        elif contains(head):
+            name = str(r.get("workflowName") or "?")
+            done = r.get("status") == "completed"
+            good = r.get("conclusion") in ("success", "skipped", "neutral")
+            items[name] = {"name": M(EXIT_NAMES[name]) if name in EXIT_NAMES else name[:40], "state": "run" if not done else "ok" if good else "ko",
+                           "at": (_utc_epoch(r.get("updatedAt")) if done else at) or at, "url": r.get("url") or None}
+            last = head
+        end = max(i["at"] for i in items.values()) if items and all(i["state"] == "ok" for i in items.values()) else None
+    return list(items.values()), end
+
+
+def exit_entry(row, now, over):
+    """La voce di un ok, o None. `row`: task, session, project, state, title, contract, ok_at; `over` si riempie qui."""
+    project, tid, ok_at = str(row["project"] or ""), row["task"], int(row["ok_at"])
+    if over.get(tid) == ok_at or not project or not os.path.isdir(project):
+        return None
+    items, end = [], None
+    commits = exit_commits(project, tid)
+    # prima del push nessuna chiamata a gh: il commit non sta ancora su un ramo remoto
+    if any(_steps_git(project, "branch", "-r", "--contains", c, "--format=%(refname)").strip() for c in commits):
+        seen = {}
+
+        def contains(h):
+            if h not in seen:
+                seen[h] = h in commits
+                for c in () if seen[h] else commits:
+                    try:
+                        if subprocess.run(["git", "-C", project, "merge-base", "--is-ancestor", c, h], capture_output=True, timeout=10).returncode == 0:
+                            seen[h] = True
+                            break
+                    except (OSError, subprocess.SubprocessError):
+                        pass
+            return seen[h]
+        web, tags = None, {}
+        refs = os.path.join(_steps_git(project, "rev-parse", "--path-format=absolute", "--git-common-dir").strip(), "refs", "tags")
+        for c in commits:
+            for ln in _steps_git(project, "for-each-ref", "--contains", c, "--format=%(refname:short)%09%(creatordate:unix)", "refs/tags").splitlines():
+                tag, _, at = ln.partition("\t")
+                # un tag leggero (`gh release create`) porta la data del commit: vale l'ora in cui e' comparso qui
+                try:
+                    seen_at = int(os.stat(os.path.join(refs, tag)).st_mtime)
+                except OSError:   # nei packed-refs: e' li' da tempo
+                    seen_at = 0
+                at = max(int(at) if at.isdigit() else 0, seen_at)
+                if at >= ok_at:
+                    tags[tag] = at
+        if tags:   # la prima release che lo contiene
+            web = _web_of(_steps_git(project, "remote", "get-url", "origin").strip())
+            tag = min(tags, key=lambda t: (tags[t], t))
+            tags = [{"tag": tag, "at": tags[tag], "url": f"{web}/releases/tag/{tag}" if web else None}]
+        items, end = exit_steps(exit_runs(project, now), tags or [], ok_at, contains)
+        for i in items:
+            why = exit_why(project, i["url"], i["at"]) if i["state"] == "ko" else None
+            if why:
+                i["why"] = why
+    states = {i["state"] for i in items}
+    red = "ko" in states and "run" not in states
+    if end is not None and now - end > EXIT_KEEP_S:
+        over[tid] = ok_at
+        return None
+    if not items and now - ok_at <= EXIT_LOOK_S and (now - ok_at > EXIT_WAIT_S or row["state"] not in STEPS_OPEN):
+        return None   # non spinto: se arriva un push entro il giorno la voce torna
+    if not red and now - ok_at > EXIT_LOOK_S:
+        over[tid] = ok_at
+        return None
+    state = "wait" if not items else "ko" if red else "run" if "run" in states else "ok"
+    try:
+        task = json.loads(row["contract"] or "{}")
+        task = task.get("task") if isinstance(task.get("task"), dict) else task
+    except (ValueError, AttributeError):
+        task = {}
+    return {"task": tid, "short": _load("cm-tasks").short_of({"short": task.get("short"), "title": row["title"]}), "session": row["session"], "ok_at": ok_at, "state": state, "end": end, "items": items}
+
+
+def exits_summary(now=None):
+    """1.185: le uscite in corso, dall'ok piu' recente. Un ok che pubblica e' quello di una scheda che dice dove esce
+    (`wait-ok --where`). Con nessun ok del genere negli ultimi giorni e' una lettura del registro e basta."""
+    def read():
+        at = time.time() if now is None else now
+
+        def rows(tk, con):
+            out = {}
+            for a in con.execute("SELECT a.task, a.by_, a.at, a.where_, a.what, t.session, t.project, t.state, t.title, t.contract FROM approvals a "
+                                 "JOIN tasks t ON t.id=a.task WHERE a.task IN (SELECT task FROM approvals WHERE at>=?) ORDER BY a.n", (int(at) - EXIT_RED_S,)):
+                if a["what"] and not a["by_"]:   # la scheda; una nuova domanda toglie la voce dell'ok di prima
+                    out[a["task"]] = {"card": str(a["where_"] or "").strip() not in ("", "-"), "ok": None}
+                elif a["by_"] and (out.get(a["task"]) or {}).get("card") and not out[a["task"]]["ok"]:
+                    out[a["task"]]["ok"] = dict(a, ok_at=a["at"])
+            return [x["ok"] for x in out.values() if x["ok"]]
+        try:
+            over = read_json(exits_over_path(), {}) or {}
+            old = dict(over)
+            got = [e for e in (exit_entry(r, at, over) for r in _tasks_read(rows) or []) if e]
+            if over != old:
+                write_json(exits_over_path(), {k: v for k, v in over.items() if v >= at - EXIT_RED_S})
+        except Exception as e:   # noqa: BLE001 — un extra: mai bloccare la push
+            log(f"exits: non calcolate ({str(e)[:120]})")
+            return []
+        return sorted(got, key=lambda e: (-e["ok_at"], e["task"]))[:EXIT_MAX]
+    raw = _memo("exits_summary", read, ttl=STEPS_CI_TTL_S, deps=[tasks_version])
+    alias = state_alias()
+    return [dict(e, session=alias.get(str(e["session"]), S.short_name(str(e["session"] or ""), prefixes())) or None) for e in raw]

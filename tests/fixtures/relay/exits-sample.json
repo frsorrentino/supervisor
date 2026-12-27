@@ -1,0 +1,86 @@
+{
+ "wait": [
+  {
+   "task": "alfa-lavori-01-01",
+   "short": "Lavori",
+   "session": "alfa",
+   "ok_at": 1798393961,
+   "state": "wait",
+   "end": null,
+   "items": []
+  }
+ ],
+ "run": [
+  {
+   "task": "alfa-lavori-01-01",
+   "short": "Lavori",
+   "session": "alfa",
+   "ok_at": 1798393961,
+   "state": "run",
+   "end": null,
+   "items": [
+    {
+     "name": "sito",
+     "state": "ok",
+     "at": 1798394171,
+     "url": "https://github.com/esempio/alfa/actions/runs/101"
+    },
+    {
+     "name": "telefono",
+     "state": "run",
+     "at": 1798394050,
+     "url": "https://github.com/esempio/alfa/actions/runs/102"
+    }
+   ]
+  }
+ ],
+ "ko": [
+  {
+   "task": "alfa-lavori-01-01",
+   "short": "Lavori",
+   "session": "alfa",
+   "ok_at": 1798393961,
+   "state": "ko",
+   "end": null,
+   "items": [
+    {
+     "name": "sito",
+     "state": "ok",
+     "at": 1798394171,
+     "url": "https://github.com/esempio/alfa/actions/runs/101"
+    },
+    {
+     "name": "telefono",
+     "state": "ko",
+     "at": 1798394700,
+     "url": "https://github.com/esempio/alfa/actions/runs/102",
+     "why": "Unit tests"
+    }
+   ]
+  }
+ ],
+ "ok": [
+  {
+   "task": "alfa-lavori-01-01",
+   "short": "Lavori",
+   "session": "alfa",
+   "ok_at": 1798393961,
+   "state": "ok",
+   "end": 1798397200,
+   "items": [
+    {
+     "name": "sito",
+     "state": "ok",
+     "at": 1798394171,
+     "url": "https://github.com/esempio/alfa/actions/runs/101"
+    },
+    {
+     "name": "telefono",
+     "state": "ok",
+     "at": 1798397200,
+     "url": "https://github.com/esempio/alfa/actions/runs/103"
+    }
+   ]
+  }
+ ]
+}
