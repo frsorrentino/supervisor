@@ -96,7 +96,7 @@ FCM = []
 DB = {}
 RL.fcm_send = lambda data, topic=None: FCM.append({k: str(v) for k, v in data.items() if v is not None}) or True
 RL.key = lambda *a_, **k: b"k" * 32
-RL.C.encrypt = lambda doc, k: {"v": 1, "enc": json.dumps(doc)}
+RL.C.encrypt = lambda doc, k, z=False: {"v": 1, "enc": json.dumps(doc)}
 RL.rtdb = lambda method, path, doc=None, params=None, **k: DB.update({path: doc})
 RL.log = lambda *a_, **k: None
 RL.collect_sources = lambda now: {"rows": [], "prefixes": (), "state_max_kb": 8}

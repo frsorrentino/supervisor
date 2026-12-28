@@ -2,6 +2,23 @@
 
 ## 0.3.x
 
+- **0.8.295 — 2026-12-28: fewer bytes from Firebase for the devices that ask for it (supervisor-firebase-sotto-10gb-27-12, contract 1.195).**
+  - Results (`z: 1` in the command), state (`/tail/~z/state`) and fresh chat (`/tail/~z/<id>`) compressed before they are encrypted: 25-33% of the weight. No new database rule.
+  - Op `file` with `webp: true`: a PNG comes as WebP without loss, the same points, checked after the conversion; heavier or not convertible, the PNG comes. Without `webp`, always the original.
+  - A device that asks for nothing receives the same documents as before: the saving starts with the version of the app that asks.
+  - Tests: `peso-bus-verify.py` PB1-PB7.
+- **0.8.294 — 2026-12-28: a video arrives with its words and the right frames (supervisor-filmati-parole-28-12, contract 1.194).**
+  - From the phone, the web and `supervisor report`: next to the video, the sentences with their time and a sheet with one or two frames for each, cropped where most of the movement is. The message has the sentences and the path of the sheet, and says that the transcription can be wrong. No voice: only the moments when something changes.
+  - The words come from Whisper on this PC (`film.python`, `film.model`), never two models at once, and nothing leaves it. Without a model, frames only; without ffmpeg, as before. Over 20 seconds, or if it fails, the video arrives as before and the message says so.
+  - Op `film_words`: the words of a video before sending it; `words` in `report`: the ones the person corrected.
+  - `supervisor report` with a video puts it in `.claude-master-inbox/` of the session. Before, it was filed among the images as a `.png`.
+  - Tests: `filmati-parole-verify.py` FP1-FP11.
+- **0.8.294 — 2026-12-28: a card can be urgent, for three reasons only, and its notice does not stop (supervisor-schede-urgenti-28-12, contract 1.193).**
+  - `supervisor task wait-ok ID … --urgente falla|fermo|scadenza --intanto T`: an open security hole or exposed data, a site or a service down, a deadline by today; with what happens meanwhile in plain words, at most 90 characters. Any other reason is refused. On an open card: `task urgente ID R --intanto T`, `task urgente ID --togli`.
+  - It reminds after 1 hour and then every 3 hours until the answer, also with the person at the PC; never in `tasks.quiet_hours`, once when they end. The other cards remind twice, as before. Before, two open holes waited 42 and 47 hours, silent after the third.
+  - `urgency` on the card in `state.attention` and in `attese`, in the event and in the wake-up. On top of the evening recap and of the morning notice.
+  - The rule every session gets at startup names the three reasons.
+  - Tests: `schede-urgenti-verify.py` SU1-SU8.
 - **0.8.293 — 2026-12-28: what a session is doing reaches the app also when the state is over its cap (supervisor-tool-note-tetto-22-12).**
   - `tool_note` of the sessions at work and the text of an open permission question leave the state last, and only if that brings it under the cap. With several sessions the state is always over it, so they never arrived.
   - Tests: `tetto-stato-verify.py` TS1-TS4.

@@ -1,0 +1,101 @@
+{
+ "_": "Contract 1.195. key: 32 bytes in hex, a test key. doc: what is on the bus. plain: the JSON inside, compressed with zlib (RFC 1950) before AES-GCM.",
+ "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+ "cmd": {
+  "id": "6f1c2d3e-1950-4000-8000-000000000001",
+  "op": "transcript",
+  "session": "atlas",
+  "arg": "",
+  "z": 1
+ },
+ "result": {
+  "doc": {
+   "v": 1,
+   "enc": "5B6L+YQUfCkqT2rXIQOCz8qqag+PKdxeOrHralSVxbryzfqmjOTGQixinZMtEI6LIH9AibVEgOHYDl4zo9ib1KPzQGj+ZwECCwsAFukWkLu1zq1uXoUWDNz4f/f+VsJZ+faPlT1P2/7qi7E+sicritsPDE1RmTpUWGWOjon9XqHfL85hc95439xCdaEabQ==",
+   "z": 1
+  },
+  "plain": {
+   "id": "6f1c2d3e-1950-4000-8000-000000000001",
+   "ok": true,
+   "text": "voce della chat, perché è lunga. voce della chat, perché è lunga. voce della chat, perché è lunga. voce della chat, perché è lunga. voce della chat, perché è lunga. voce della chat, perché è lunga. voce della chat, perché è lunga. voce della chat, perché è lunga. voce della chat, perché è lunga. voce della chat, perché è lunga. voce della chat, perché è lunga. voce della chat, perché è lunga. ",
+   "at": 1798480000
+  }
+ },
+ "state": {
+  "path": "tail/~z/state",
+  "doc": {
+   "v": 1,
+   "enc": "vQAKk6qxdVaKtNk4HyaniegS+j7dKzpEAgC+cY+ASOB9pbQNCiQlfDzN2dbHhdYuZIx5X8R24NyDahc9+UndgqqN3a2OJeBfQcdGgTy+GY1Y2pnQnPyBYgP/DxLAlGDEuTsZht9c8IzL/IoJPPRzz9kZSgsuFANeZmL6Urz9NmrIJQ22PlfGcn3KrIPjyfva0RJ3XA==",
+   "z": 1,
+   "etag": "0123456789abcdef"
+  },
+  "plain": {
+   "v": 1,
+   "ts": 1798480000,
+   "sessions": [
+    {
+     "name": "atlas-0",
+     "id": "S-0",
+     "state": "idle"
+    },
+    {
+     "name": "atlas-1",
+     "id": "S-1",
+     "state": "idle"
+    },
+    {
+     "name": "atlas-2",
+     "id": "S-2",
+     "state": "idle"
+    },
+    {
+     "name": "atlas-3",
+     "id": "S-3",
+     "state": "idle"
+    },
+    {
+     "name": "atlas-4",
+     "id": "S-4",
+     "state": "idle"
+    },
+    {
+     "name": "atlas-5",
+     "id": "S-5",
+     "state": "idle"
+    },
+    {
+     "name": "atlas-6",
+     "id": "S-6",
+     "state": "idle"
+    },
+    {
+     "name": "atlas-7",
+     "id": "S-7",
+     "state": "idle"
+    }
+   ]
+  }
+ },
+ "tail": {
+  "path": "tail/~z/<id>"
+ },
+ "file_cmd": {
+  "id": "6f1c2d3e-1950-4000-8000-000000000002",
+  "op": "file",
+  "session": "atlas",
+  "arg": "/home/user/atlas/shot.png",
+  "parts": true,
+  "webp": true
+ },
+ "file_meta": {
+  "n": 1,
+  "size": 61200,
+  "sha256": "a57bb082e728a0cdce930ecfcccf4510a3a247be5f322b09b3a971a3f5ed34f8",
+  "mime": "image/webp",
+  "name": "shot.png",
+  "original": {
+   "mime": "image/png",
+   "size": 98400
+  }
+ }
+}

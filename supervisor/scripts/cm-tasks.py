@@ -388,6 +388,9 @@ def connect(create=True):
     if "silence_until" not in cols:   # 1.159 (23/11): silenzio assenso, la scadenza della carta
         con.execute("ALTER TABLE approvals ADD COLUMN silence_until INTEGER")
         con.commit()
+    if "urgent" not in cols:   # 1.193 (28/12): la scheda urgente, {reason, meanwhile, at}
+        con.execute("ALTER TABLE approvals ADD COLUMN urgent TEXT")
+        con.commit()
     if "silence_until" not in {r[1] for r in con.execute("PRAGMA table_info(prove)")}:   # 1.159: e quella di una prova
         con.execute("ALTER TABLE prove ADD COLUMN silence_until INTEGER")
         con.commit()
@@ -2417,6 +2420,9 @@ exec(compile(_PART_WORKS.read_text(encoding="utf-8"), str(_PART_WORKS), "exec"))
 # 28/12/2026 (supervisor-rimisura-28-12): un controllo con una data su un lavoro chiuso (contratto 1.191)
 _PART_REMEASURE = HERE / "cm-tasks-remeasure.py"
 exec(compile(_PART_REMEASURE.read_text(encoding="utf-8"), str(_PART_REMEASURE), "exec"))
+# 28/12/2026 (supervisor-schede-urgenti-28-12): la scheda urgente (contratto 1.193)
+_PART_URGENT = HERE / "cm-tasks-urgent.py"
+exec(compile(_PART_URGENT.read_text(encoding="utf-8"), str(_PART_URGENT), "exec"))
 
 
 PROVE_RANGE_RE = re.compile(r"#?(\d{1,12})(?:-#?(\d{1,12}))?")
@@ -2854,7 +2860,7 @@ def decisions(con, now_=None, snoozed=False):
                                                  options=json.loads(a["options"]) if a and a["options"] else None, since=int(a["at"]) if a else int(r["updated_at"]),
                                                  where="here", untested=a["untested"] if a else None, undo=a["undo"] if a else None, undo_how=a["undo_how"] if a else None,
                                                  precedent=precedent_of(con, tid), also=also_view(con, json.loads(a["also"]), mask) if a and a["also"] else None, needs_you=None,
-                                                 files=files_of(a["files"]) if a else None, advice=advice_of(a["advice"]) if a else None,
+                                                 files=files_of(a["files"]) if a else None, advice=advice_of(a["advice"]) if a else None, urgency=urgent_of(a["urgent"]) if a else None,
                                                  silence_until=int(a["silence_until"]) if a and a["silence_until"] else None,
                                                  silence_ok=silence_ok(t, approval=a) if a else False)))
             continue
@@ -3358,7 +3364,7 @@ def _flag(args, name):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"):
-        print(__doc__.strip() + "\n\nLavori per area:" + WORKS_DOC.rstrip() + "\n\nRimisure:" + REMEASURE_DOC.rstrip())
+        print(__doc__.strip() + "\n\nLavori per area:" + WORKS_DOC.rstrip() + "\n\nRimisure:" + REMEASURE_DOC.rstrip() + "\n\nSchede urgenti:" + URGENT_DOC.rstrip())
         return 0
     verb, args = argv[0], list(argv[1:])
     as_json = _flag(args, "--json")
@@ -3758,6 +3764,7 @@ def main(argv):
         adv_text = _opt(args, "--consiglio") if "--consiglio" in args else _opt(args, "--advice")
         adv_pick = _opt(args, "--consigliata") if "--consigliata" in args else _opt(args, "--recommended")
         undo, undo_how = parse_undo(args, "wait-ok")
+        urgency = pop_urgent(args)   # 1.193
         silence = parse_silence(args, "wait-ok")   # 1.159: prima di leggere l'ID (--silenzio senza valore)
         if silence and (option_raws or options is not None):
             sys.exit(M("tasks.silence_no_choice"))
@@ -3796,6 +3803,7 @@ def main(argv):
                      json.dumps(advice, ensure_ascii=False), silence))   # la richiesta: by NULL finche' nessuno approva
         if silence:
             print(M("tasks.silence_set", task=args[0], until=_dmhm(silence)))
+        urgent_new(con, args[0], cur.lastrowid, urgency)
         set_state(con, args[0], "awaiting_ok")
         con.commit()
         r = standing_apply(con, args[0])   # 23/10 20:00: un ok permanente della persona copre il compito?
@@ -3822,6 +3830,8 @@ def main(argv):
         print(f"{args[0]}: advice " + ("changed" if advice_of(a["advice"]) else "added") + " — "
               + (f"{advice['option']}: " if advice["option"] else ("" if advice["approve"] else "not to approve: ")) + advice["text"])
         return 0
+    if verb in ("urgente", "urgent"):   # 1.193
+        return urgent_cli(con, args)
     if verb == "redo":   # 1.137: «nessuna, rifare» dal terminale, come approval_redo dal telefono
         by, reason = _opt(args, "--by"), _opt(args, "--reason")
         reason = " ".join(str(reason or "").split())[:INFO_MAX]

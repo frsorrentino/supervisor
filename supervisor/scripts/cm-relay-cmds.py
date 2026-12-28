@@ -110,6 +110,9 @@ def report_origin(cmd):
 
 def share_drop(cmd, sid):
     """/share/<sid> (o l'allegato della web locale) si cancella dopo l'uso, riuscito o no."""
+    if re.fullmatch(r"[A-Za-z0-9_-]{1,80}", sid or ""):
+        for f in film_dir().glob(f"{sid}.*"):
+            f.unlink(missing_ok=True)
     if sid and cmd.get("_local"):
         if re.fullmatch(r"[A-Za-z0-9_-]{1,80}", sid):
             for ext in (".bin", ".json"):
@@ -130,6 +133,8 @@ def share_fetch(cmd, sid):
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", sid):
         return False, M("relay.cmd_report_no_image")
     blob = None
+    if (kept := film_kept(sid)):   # 1.194: un filmato gia' preso da film_words non si scarica due volte
+        return True, (kept[0]["mime"], None, kept[1].read_bytes(), {"name": kept[0].get("name")})
     if cmd.get("_local"):
         # 1.35: l'allegato della web app locale, posato in chiaro da POST /api/share/<id>
         blob = read_json(local_dir("share") / f"{sid}.json", None)
@@ -183,7 +188,7 @@ def _share_report(cmd, tm, session, sid):
             return False, got
         mime, ext, data, blob = got
         if not ext:
-            return share_file(cmd, tm, session, row, mime, data, blob.get("name"), text)
+            return share_file(cmd, tm, session, row, mime, data, blob.get("name"), text, sid)
         tmpd = rdir() / "share-tmp"
         tmpd.mkdir(parents=True, exist_ok=True)
         img = tmpd / f"{sid}.{ext}"
@@ -329,6 +334,93 @@ def report_image_save(place, text, ext, data):
     return dest
 
 
+# ------------------------------------------------------------------ 1.194 (28/12/2026, supervisor-filmati-parole-28-12): i filmati
+# Un filmato arriva alla sessione con le parole col minuto e i fotogrammi dei momenti giusti (cm-film.py), accanto al file.
+# L'op film_words le da' prima di mandare: la persona le rilegge, le corregge e le rimanda nel report (`words`).
+FILM_KEEP_S = 1800
+
+
+def film_mod():
+    return _load("cm-film")
+
+
+def film_dir():
+    d = rdir() / "film"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def film_kept(sid):
+    """(cio' che film_words ha letto, il filmato) di /share/<sid>, o None."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", sid or ""):
+        return None
+    doc, f = read_json(film_dir() / f"{sid}.json", None), film_dir() / f"{sid}.bin"
+    return (doc, f) if isinstance(doc, dict) and doc.get("mime") and f.is_file() else None
+
+
+def film_words_op(cmd, sid):
+    """1.194: op film_words, `arg` = l'id di /share: le parole di un filmato caricato e non ancora mandato. Il filmato resta: lo manda
+    poi `report` con lo stesso id. {id, duration, voice, words: [{from, to, text}], why}; why null, o no_model, busy, memory, failed
+    (le parole non ci sono), late, no_ffmpeg (il filmato si manda come prima)."""
+    sid = str(sid or "").strip()
+    kept = film_kept(sid)
+    if not kept:
+        ok_f, got = share_fetch(cmd, sid)
+        if not ok_f:
+            return False, got
+        mime, ext, data, blob = got
+        if ext or not film_mod().is_film(blob.get("name"), mime):
+            return False, M("relay.cmd_film_not_film")
+        f = film_dir() / f"{sid}.bin"
+        f.write_bytes(data)
+        os.chmod(f, 0o600)
+        r = film_mod().prepare(f, frames=False)
+        doc = {"mime": mime, "name": blob.get("name"), "duration": r["duration"], "voice": r["voice"], "words": r["words"], "words_why": r["words_why"] or r["why"]}
+        write_json(film_dir() / f"{sid}.json", doc)
+        kept = (doc, f)
+    d = kept[0]
+    return True, json.dumps({"id": sid, "duration": d["duration"], "voice": d["voice"], "words": d["words"], "why": d["words_why"]}, ensure_ascii=False)
+
+
+def film_known(cmd, sid, one=True):
+    """Le parole gia' lette di questo filmato: quelle rilette dalla persona (`words` del report, con un solo filmato), quelle di
+    film_words, o None."""
+    if one and isinstance(cmd.get("words"), list):
+        return {"words": cmd["words"], "voice": None, "read": True}
+    kept = film_kept(sid)
+    if not kept or kept[0].get("words_why") in ("late", "failed", "busy", "memory"):   # si riprova: adesso puo' riuscire
+        return None
+    return dict(kept[0], read=False)
+
+
+def film_save(place, clean, mime, data, known=None, max_s=None):
+    """(percorso, righe del messaggio): il filmato nella casella della sessione, e accanto parole e momenti. Il filmato prima di
+    tutto: se la preparazione fallisce arriva come ogni file."""
+    dest = inbox_save(place, clean, data)
+    rows = [M("relay.share_file", name=clean, mime=mime, size=_human_size(len(data)), path=str(dest))]
+    tmp = None
+    try:
+        FM, src = film_mod(), Path(dest) if not place.host else None
+        if src is None:
+            tmpd = rdir() / "share-tmp"
+            tmpd.mkdir(parents=True, exist_ok=True)
+            src = tmp = tmpd / f"film-{os.getpid()}-{time.time_ns()}{os.path.splitext(clean)[1]}"
+            tmp.write_bytes(data)
+        folder, base = str(dest)[:-len(os.path.basename(str(dest).replace("\\", "/")))], os.path.basename(str(dest).replace("\\", "/"))
+
+        def save(name, blob):
+            place.write(folder + name, blob, 0o600)
+            return folder + name
+        rows += FM.lines(FM.prepare(src, known=known, max_s=max_s), save, os.path.splitext(base)[0])
+    except Exception as e:   # noqa: BLE001 — il filmato c'e': il messaggio parte
+        log(f"film: {e}")
+        rows.append(M("film.not_ready_failed"))
+    finally:
+        if tmp:
+            tmp.unlink(missing_ok=True)
+    return dest, rows
+
+
 def share_multi(cmd, tm, session, sids, row=None):
     """1.50 (10/10, chiesto dall'app: «due allegati insieme vengono mostrati ancora su 2 post»): un report con 2..5
     allegati. Si leggono tutti prima di salvare qualcosa: uno mancante o rotto rifiuta il report intero con la sua
@@ -357,12 +449,17 @@ def share_multi(cmd, tm, session, sids, row=None):
             return False, M("relay.cmd_report_bad_name")
         got.append((mime, ext, data, clean))
     lines, shown = [], []
+    films = [i for i, (mime, ext, _d, clean) in enumerate(got) if not ext and film_mod().is_film(clean, mime)]
+    film_end = time.monotonic() + float(film_mod().conf()["max_s"]) if films else 0   # il tempo e' uno per tutto il messaggio
     try:
-        for mime, ext, data, clean in got:
+        for i, (mime, ext, data, clean) in enumerate(got):
             if ext:
                 dest = report_image_save(place, text, ext, data)
                 lines.append(M("report.prompt_image", path=str(dest)))
                 shown.append(place.rel(dest))
+            elif i in films:   # 1.194
+                lines += film_save(place, clean, mime, data, film_known(cmd, sids[i], len(films) == 1), max(0, film_end - time.monotonic()))[1]
+                shown.append(clean)
             else:
                 dest = inbox_save(place, clean, data)
                 lines.append(M("relay.share_file", name=clean, mime=mime, size=_human_size(len(data)), path=str(dest)))
@@ -385,7 +482,7 @@ def share_multi(cmd, tm, session, sids, row=None):
     return True, M("relay.cmd_report_sent_file", name=session, file=", ".join(shown))
 
 
-def share_file(cmd, tm, session, row, mime, data, name, text):
+def share_file(cmd, tm, session, row, mime, data, name, text, sid=""):
     """1.28 (03/10, chiesto dalla sessione dell'app, approvato dal maintainer): un file di qualunque formato dal
     telefono. I byte vanno nella cartella della sessione, in .claude-master-inbox/ (con un .gitignore «*»: mai in un
     commit), e la sessione riceve, con il prefisso del dispositivo, «ti ho mandato il file …: <percorso>» e il testo.
@@ -393,8 +490,11 @@ def share_file(cmd, tm, session, row, mime, data, name, text):
     clean = clean_name(name, mime)
     if not clean:
         return False, M("relay.cmd_report_bad_name")
-    dest = inbox_save(Place(row), clean, data)
-    msg = M("relay.share_file", name=clean, mime=mime, size=_human_size(len(data)), path=str(dest))
+    if film_mod().is_film(clean, mime):   # 1.194: con parole e momenti
+        msg = "\n".join(film_save(Place(row), clean, mime, data, film_known(cmd, sid))[1])
+    else:
+        dest = inbox_save(Place(row), clean, data)
+        msg = M("relay.share_file", name=clean, mime=mime, size=_human_size(len(data)), path=str(dest))
     block, rid = person_cards(session, tm)   # 02/12 (sup-scheda-aperta-in-sessione-02-12): anche qui scrive la persona
     rc, out = talk_with_cards(tm, prefix_for(cmd, tm) + " " + msg + ("\n\n" + text if text else "") + block, rid, "--no-wait")
     if rc != 0:
@@ -407,7 +507,13 @@ def share_file(cmd, tm, session, row, mime, data, name, text):
 def prune_share(now, node="share"):
     """Via i /share/<id> che nessun comando ha letto entro SHARE_TTL_S: le chiavi sono uuid senza istante, quindi si
     ricorda quando il relay li ha visti la prima volta (share-seen.json). 1.24: lo stesso per /file/<id> che il
-    dispositivo non ha letto (e quindi non ha cancellato)."""
+    dispositivo non ha letto (e quindi non ha cancellato). 1.194: e i filmati letti da film_words e mai mandati."""
+    for f in film_dir().glob("*") if node == "share" else ():
+        try:
+            if now - f.stat().st_mtime > FILM_KEEP_S:
+                f.unlink()
+        except OSError:   # gia' tolto da chi l'ha mandato
+            pass
     try:
         keys = rtdb("GET", node, None, {"shallow": "true"}) or {}
     except (urllib.error.URLError, OSError, ValueError):
@@ -478,6 +584,35 @@ def fit_image(data, fits):
     return None, M("relay.fit_why_never_fits", px=FIT_STEPS[-1][0])
 
 
+WEBP_MIN = 8 * 1024
+WEBP_SIDE_MAX = 16383
+
+
+def webp_exact(data):
+    """1.195: una PNG in WebP senza perdita, gli stessi punti (riletta e confrontata), o None se non si puo' o non pesa meno: piu'
+    fotogrammi, 16 bit, oltre i lati di WebP, PIL che manca. Le PNG di un giorno pesano cosi' il 62%."""
+    from io import BytesIO
+    if len(data) < WEBP_MIN:
+        return None
+    try:
+        from PIL import Image
+        im = Image.open(BytesIO(data))
+        if im.format != "PNG" or getattr(im, "is_animated", False) or im.mode not in ("1", "L", "LA", "P", "RGB", "RGBA") or max(im.size) > WEBP_SIDE_MAX \
+                or im.size[0] * im.size[1] > FIT_PIXELS_MAX:
+            return None
+        meta = {k: im.info[k] for k in ("icc_profile", "exif") if im.info.get(k)}
+        mode = "RGBA" if im.mode in ("LA", "RGBA") or "transparency" in im.info else "RGB"
+        im = im.convert(mode)
+        buf = BytesIO()
+        im.save(buf, "WEBP", lossless=True, exact=True, quality=60, method=3, **meta)
+        out = buf.getvalue()
+        if len(out) >= len(data) or Image.open(BytesIO(out)).convert(mode).tobytes() != im.tobytes():
+            return None
+        return out
+    except Exception:   # noqa: BLE001 — PIL che manca o non la sa leggere: va la PNG
+        return None
+
+
 def _too_large(size, cap, mime):
     """1.34: «too large: <byte> max <byte>», uguale in tutte le lingue (l'app ne legge le cifre). 1.171: il rifiuto di
     un'immagine che il relay sa ridurre porta `fit: true`, cosi' l'app propone la riduzione solo a un relay che la fa, e
@@ -486,10 +621,11 @@ def _too_large(size, cap, mime):
     return (False, text, {"fit": True}) if mime in FIT_MIMES and size <= FIT_SOURCE_MAX else (False, text)
 
 
-def _envelope(mime, data, k_, fitted=None):
+def _envelope(mime, data, k_, fitted=None, original=None):
     """1.24: il doc di /file/<id> in un solo {v, enc}: in chiaro {mime, data base64}, e dalla 1.171 `fitted` quando il
-    relay l'ha ridotta su richiesta."""
-    return C.encrypt(dict({"mime": mime, "data": base64.b64encode(data).decode()}, **({"fitted": fitted} if fitted else {})), k_)
+    relay l'ha ridotta su richiesta; dalla 1.195 `original` quando e' la stessa immagine in WebP."""
+    return C.encrypt(dict({"mime": mime, "data": base64.b64encode(data).decode()}, **({"fitted": fitted} if fitted else {}),
+                          **({"original": original} if original else {})), k_)
 
 
 FILE_PART_BYTES = 1024 * 1024        # 1.34: un pezzo, prima della cifratura (in /file circa 1,4 MB di base64)
@@ -606,7 +742,9 @@ def file_open(cmd, session, tm, arg):
         return False, M("relay.cmd_file_gone", name=name)
     except OSError:
         return False, M("relay.cmd_file_unreadable")
-    k_, fitted = key(), None
+    k_, fitted, original = key(), None, None
+    if cmd.get("webp") is True and mime == "image/png" and (exact := webp_exact(data)):   # 1.195: stessi punti, meno byte
+        original, data, mime = {"mime": mime, "size": len(data)}, exact, "image/webp"
     if parts:
         # 1.34: a pezzi, fino a FILE_PARTS_MAX; senza `parts` (un'app vecchia) una busta sola
         if len(data) > FILE_PARTS_MAX:
@@ -619,12 +757,12 @@ def file_open(cmd, session, tm, arg):
             data, mime, name = small, "image/jpeg", os.path.splitext(name)[0] + ".jpg"
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", cid):
             return False, M("relay.cmd_file_unreadable")
-        meta, chunks = file_parts(data, mime, name, k_, extra={"fitted": fitted} if fitted else None)
+        meta, chunks = file_parts(data, mime, name, k_, extra=dict({"fitted": fitted} if fitted else {}, **({"original": original} if original else {})))
         for i, part in enumerate(chunks):
             rtdb("PUT", f"file/{cid}/parts/{i}", part, {"print": "silent"})
         rtdb("PUT", f"file/{cid}/meta", meta, {"print": "silent"})   # per ultimo: con meta i pezzi ci sono gia' tutti
     else:
-        doc = _envelope(mime, data, k_)
+        doc = _envelope(mime, data, k_, original=original)
         if len(str(doc.get("enc") or "")) > S.FILE_ENC_MAX:
             if not fit:
                 return _too_large(len(data), FILE_ONE_MAX, mime)
@@ -3138,7 +3276,7 @@ def execute(cmd):
     op = str(cmd.get("op") or "")
     session = str(cmd.get("session") or "")
     arg = cmd.get("arg")
-    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS and op not in FAV_OPS and op not in SHARE_OPS and op not in FD_OPS and op not in HANDOFF_OPS and op not in WORKS_OPS:   # 1.184 works; 1.179 handoffs; 1.178 fd_runs; 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url; 1.176 fav_add, fav_remove
+    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS and op not in FAV_OPS and op not in SHARE_OPS and op not in FD_OPS and op not in FILM_OPS and op not in HANDOFF_OPS and op not in WORKS_OPS:   # 1.184 works; 1.179 handoffs; 1.178 fd_runs; 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url; 1.176 fav_add, fav_remove
         return False, M("relay.cmd_not_allowed", op=op or "?")
     tm = tmux_of(session)
     info = last_sessions().get(session) or {}
@@ -3410,6 +3548,8 @@ def execute(cmd):
             return kpi_op()
         if op == "fd_runs":   # 1.178
             return fd_runs_op()
+        if op == "film_words":   # 1.194
+            return film_words_op(cmd, arg)
         if op == "handoffs":   # 1.179
             return handoffs_op(tm)
         if op == "works":   # 1.184

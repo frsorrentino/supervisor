@@ -115,6 +115,8 @@ def registry_items(now_):
                         a["silence_until"] = int(it["silence_until"])
                     a["silence_ok"] = kind == "ok" and it.get("silence_ok") is True   # 1.160: la regola del registro
                     a["_advice"] = it.get("advice")   # 1.149: il consiglio di chi chiede
+                    if it.get("urgency"):   # 1.193: {reason, meanwhile, at}, solo se chi chiede l'ha segnata
+                        a["urgency"] = it["urgency"]
                     a["_card"] = tk.card_of(con, it["task"])   # 1.137: la scheda e i suoi giri
                     out.append(a)
                 elif k == "pause":
@@ -181,8 +183,9 @@ def held_tasks():
 
 
 def blocking_cards(items, held):
-    """1.160: le voci di attese che sono una carta di ok, di scelta o di prova di un compito non in pausa."""
-    return [a for a in items if a.get("type") == "carta" and a.get("kind") in CARD_KINDS and a.get("task") and a["task"] not in held]
+    """1.160: le voci di attese che sono una carta di ok, di scelta o di prova di un compito non in pausa. 1.193: una
+    urgente anche se il compito e' in pausa: tace solo quando la persona risponde."""
+    return [a for a in items if a.get("type") == "carta" and a.get("kind") in CARD_KINDS and a.get("task") and (a["task"] not in held or a.get("urgency"))]
 
 
 def raccolta_items(now_):

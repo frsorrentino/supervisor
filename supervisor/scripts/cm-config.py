@@ -142,6 +142,10 @@ DEFAULTS = {
     "talk": {"quiet_s": 6, "max_wait_s": 240, "warn_native_channel": True,
              "from_name": "supervisor", "from_mode": "bypass"},
     "report": {"subdir": "docs/reports", "image_exts": ["png", "jpg", "jpeg", "webp", "gif"]},
+    # 28/12/2026 (supervisor-filmati-parole-28-12): parole e fotogrammi di un filmato (cm-film.py). python = un Python con
+    # openvino_genai e numpy, model = la cartella di un modello Whisper per OpenVINO: senza, solo i fotogrammi. busy = pezzi
+    # della riga di comando dei programmi che tengono un modello in memoria: se uno gira, niente parole
+    "film": {"python": "", "model": "", "device": "NPU", "cache_dir": "", "busy": [], "min_free_mb": 5000, "max_s": 20},
     "sessions": {"stall_min": 20, "recent_min": 5, "max_sessions": 5, "idle_hours": 2, "orphan_grace_s": 120, "orphan_wait_s": 3},
     # 1.90 (28/10/2026): il monitoraggio della macchina nel relay (cm-system.py) — soglie del livello e dei consigli;
     # kill_patterns = i soli processi senza padre che il pulsante «Chiudi» puo' chiudere

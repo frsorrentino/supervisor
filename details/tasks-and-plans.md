@@ -253,6 +253,13 @@ A choice card takes `--desc "what to decide and why"` and two to four `--option
 "label|one line of pros and cons|a.png,b.png"`; a new `wait-ok` on the same task is a
 new round of the same card. `task redo ID --by B --reason T` (or «None, redo» in the
 app) discards the round with its reason and tells the session.
+An urgent card (28/12/2026, contract 1.193): `task wait-ok … --urgente
+falla|fermo|scadenza --intanto T`, only for an open security hole or exposed data, a
+site or a service down, a deadline by today; `--intanto` says what happens meanwhile in
+plain words, at most 90 characters. `task urgente ID R --intanto T` marks a card already
+open, `task urgente ID --togli` makes it normal again. It reminds after 1 hour, then
+every 3 until the answer, never in `tasks.quiet_hours` and once when they end; a normal
+card reminds after 1 and 3 hours. Nothing deduces it from the words of the card.
 `task wait-ok ID … --also ID2,ID3` lists on the
 card the separate tasks a plan foresees: the ok of that card reaches them, quoting
 it; a task not declared, or declared after the ok, gets nothing, and declaring

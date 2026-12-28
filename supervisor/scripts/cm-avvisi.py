@@ -236,6 +236,11 @@ def need_of(a):
     return own or M("avvisi.need_other")
 
 
+def urgency_of(a):
+    """28/12/2026 (supervisor-schede-urgenti-28-12): che cosa succede intanto, di una scheda urgente; None se non lo e'."""
+    return str((a.get("urgency") or {}).get("meanwhile") or "") or None
+
+
 def waiting():
     """Le voci aperte che aspettano la persona (Tocca a te), col link dell'app."""
     try:
@@ -248,7 +253,8 @@ def waiting():
         first = {a["id"] for a in AT.blocking_cards(items, AT.held_tasks())}
     except Exception:   # noqa: BLE001
         first = set()
-    return [a for a in items if a["id"] in first] + [a for a in items if a["id"] not in first]
+    # 28/12/2026: le urgenti prima di tutte
+    return sorted(items, key=lambda a: (not urgency_of(a), a["id"] not in first))
 
 
 def night_queue():
@@ -278,12 +284,13 @@ def evening_text(day=None):
         priv = cm.private_sessions(CFG)["names"]
         for a in waits[:WAIT_SHOW]:
             proj = a.get("session") or ((a.get("decision") or {}).get("where")) or "supervisor"   # la Prima raccolta non ha sessione
-            what = cut_words(a.get("title") or a.get("text") or a.get("kind"), WAIT_TITLE_MAX)
+            what, urg = cut_words(a.get("title") or a.get("text") or a.get("kind"), WAIT_TITLE_MAX), urgency_of(a)
             if a.get("session") in priv:   # 12/12/2026 (supervisor-sessioni-locali-recap-12-12): niente testo su Telegram
-                what = M("avvisi.private_wait")
+                what, urg = M("avvisi.private_wait"), urg and M("avvisi.private_urgent")
             link = a.get("link")
             tail = f' <a href="{html.escape(link)}">{esc(M("avvisi.open"))}</a>' if link else ""
-            lines.append(f"• {esc(proj)}: {esc(what)}, {esc(need_of(a))}{tail}")
+            mark = f"<b>{esc(M('avvisi.urgent'))}</b> " if urg else ""
+            lines.append(f"• {mark}{esc(proj)}: {esc(what)}, {esc(need_of(a))}{esc('. ' + urg.rstrip('.') + '.') if urg else ''}{tail}")
         if len(waits) > WAIT_SHOW:
             more = esc(M("avvisi.wait_more_app", n=len(waits) - WAIT_SHOW))
             lines.append(f'{more} <a href="{html.escape(app_url())}">{esc(M("avvisi.open_app"))}</a>' if app_url() else more)
@@ -681,6 +688,12 @@ def morning_text(now=None):
         if items or tail:
             blocks.append("\n".join([f"<b>{esc(title)}</b>"] + [f"• {x}" for x in items] + ([tail] if tail else [])))
 
+    # 28/12/2026 (supervisor-schede-urgenti-28-12): le schede urgenti prima di tutto
+    urgent, priv = [a for a in waiting() if urgency_of(a)], cm.private_sessions(CFG)["names"]
+    section(M("avvisi.urgent_title"),
+            [esc(M("avvisi.urgent_item", session=a.get("session") or "supervisor", h=max(0, int(now - int(a.get("at") or now)) // 3600),
+                   what=M("avvisi.private_wait") if a.get("session") in priv else cut_words(a.get("title") or a.get("text"), WAIT_TITLE_MAX),
+                   line=(M("avvisi.private_urgent") if a.get("session") in priv else urgency_of(a)).rstrip("."))) + a_open(a.get("link")) for a in urgent])
     q, n = quota_lines(now, "avvisi.quota_item", "avvisi.quota_none_item")
     near += n
     section(M("avvisi.quota_title"), [esc(x) for x in q])

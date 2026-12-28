@@ -51,8 +51,12 @@ CARTELLA="$CAND"
 NOME_CARTELLA=$(basename "$CARTELLA")
 
 # --- archivio dell'immagine -------------------------------------------------------
+# 28/12/2026 (supervisor-filmati-parole-28-12): un filmato va nella casella della sessione (.claude-master-inbox, mai in un
+# commit), con le parole col minuto e i fotogrammi dei momenti accanto (cm-film.py)
+FILM=no
+case "$(cm_lower "${IMG##*.}")" in mp4|m4v|mov|webm|mkv|3gp|avi) FILM=si; [ -f "$IMG" ] || { cm_msg report.no_image "path=$IMG" >&2; exit 4; } ;; esac
 PERCORSO_IMG=""
-if [ "$IMG" != "-" ]; then
+if [ "$IMG" != "-" ] && [ "$FILM" = no ]; then
   [ -f "$IMG" ] || { cm_msg report.no_image "path=$IMG" >&2; exit 4; }
   EXT="${IMG##*.}"; EXT="$(cm_lower "$EXT")"
   case " $CM_REPORT_IMAGE_EXTS " in *" $EXT "*) ;; *) EXT=png ;; esac
@@ -84,6 +88,7 @@ if [ -n "$SESSIONE" ]; then
 fi
 if ! esiste "$NOME"; then
   if [ "$LANCIO" = no ]; then
+    [ "$FILM" = no ] || PERCORSO_IMG="$(python3 "$CM_SCRIPTS/cm-film.py" deliver "$NOME" "$IMG" --cwd "$CARTELLA" | head -1)"
     cm_msg report.archived "path=${PERCORSO_IMG:-(-)}"
     cm_msg report.not_delivered "name=$NOME"
     exit 0
@@ -111,6 +116,11 @@ if [ -n "$PERCORSO_IMG" ]; then
   PROMPT="$PROMPT
 $RIGA_IMG"
 fi
+if [ "$FILM" = si ]; then
+  RIGHE_FILM="$(python3 "$CM_SCRIPTS/cm-film.py" deliver "$NOME" "$IMG" --cwd "$CARTELLA")" || exit 7
+  PROMPT="$PROMPT
+${RIGHE_FILM#*$'\n'}"
+fi
 NATIVO=no python3 "$CM_SCRIPTS/cm-talk.py" talk "$NOME" "$PROMPT" --no-wait --no-native-hint 2>"$CM_STATE_DIR/report-talk.err" || {
   cat "$CM_STATE_DIR/report-talk.err" >&2; exit 5; }
 VIA=$(grep -o 'via [a-z]*' "$CM_STATE_DIR/report-talk.err" | head -1)
@@ -123,5 +133,6 @@ if [ "$VIA" = "via tmux" ]; then
 fi
 cm_msg report.delivered "name=$NOME" "project=$NOME_CARTELLA" "via=${VIA#via }"
 [ -n "$PERCORSO_IMG" ] && echo "  $(cm_msg report.image_line "path=$PERCORSO_IMG")"
+[ "$FILM" = si ] && echo "  $(cm_msg report.film_line "path=${RIGHE_FILM%%$'\n'*}")"
 [ "$PERCORSO_PROMPT" != "$PERCORSO_IMG" ] && echo "  $(cm_msg report.host_image_line "path=$PERCORSO_PROMPT")"
 cm_msg report.followup "name=$NOME"

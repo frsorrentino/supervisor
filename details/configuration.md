@@ -61,6 +61,22 @@ lost. If it fails, `terminal.backend: none` keeps everything else working.
 Arranging windows exists only on ChromeOS through chrome-bridge, and Chrome
 only sees a monitor that has a window on it: `move` tells you to drag one there.
 
+## Videos
+
+A video sent to a session (from the phone, the web or `supervisor report`) arrives with
+one or two frames for each sentence, cropped where most of the movement is, and the
+sentences with their time (28/12/2026). The frames need `ffmpeg`; the words also a
+Whisper model on this computer. Nothing leaves it.
+
+| `film.` | default | |
+|---|---|---|
+| `python` | `""` | a Python with `openvino_genai` and `numpy`; empty = frames only |
+| `model` | `""` | the folder of a Whisper model for OpenVINO |
+| `device` · `cache_dir` | `NPU` · `""` | the OpenVINO device, and where it keeps the compiled model: a folder on disk, never `/tmp` (without it an NPU compiles for minutes at every start) |
+| `busy` | `[]` | pieces of the command line of the programs that keep a model in memory: while one runs, no words |
+| `min_free_mb` | 5000 | with less free memory, no words |
+| `max_s` | 20 | over these seconds the video arrives as it is, and the message says so |
+
 ## Requirements
 
 - tmux (tested with 3.3a), python3 ≥ 3.8, bash; Claude Code ≥ 2.1.263.

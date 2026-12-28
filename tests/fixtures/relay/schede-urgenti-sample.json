@@ -1,0 +1,50 @@
+{
+  "attention": {
+    "kind": "card",
+    "session": "atlas-shop",
+    "ref": "8f0c1d2e3a4b",
+    "wid": "8f0c1d2e3a4b",
+    "task": "atlas-login-aperto",
+    "card_kind": "ok",
+    "title": "Atlas: falla aperta",
+    "since": 1789210800,
+    "closes": "answer",
+    "urgency": {
+      "reason": "falla",
+      "meanwhile": "Chiunque può leggere il database, senza login",
+      "at": 1789210800
+    }
+  },
+  "attese_urgency": {
+    "reason": "falla",
+    "meanwhile": "Chiunque può leggere il database, senza login",
+    "at": 1789210800
+  },
+  "event": {
+    "key": "1789214400_007",
+    "kind": "attention_reminder",
+    "session": "atlas-shop",
+    "account": null,
+    "ts": 1789214400,
+    "title": "urgente, aperta da 1 h: Atlas: falla aperta",
+    "body": "Chiunque può leggere il database, senza login",
+    "ref": "8f0c1d2e3a4b",
+    "attention_kind": "card",
+    "wid": "8f0c1d2e3a4b",
+    "urgent": true,
+    "urgency": {
+      "reason": "falla",
+      "meanwhile": "Chiunque può leggere il database, senza login",
+      "at": 1789210800
+    }
+  },
+  "fcm": {
+    "kind": "attention_reminder",
+    "session": "atlas-shop",
+    "ts": 1789214400,
+    "key": "1789214400_007",
+    "urgent": "1",
+    "ref": "8f0c1d2e3a4b",
+    "wid": "8f0c1d2e3a4b"
+  }
+}

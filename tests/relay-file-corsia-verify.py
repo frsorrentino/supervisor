@@ -42,7 +42,7 @@ spec.loader.exec_module(RL)
 written = []
 RL.key = lambda: b"k" * 32
 RL.rtdb = lambda method, path, *a, **k: written.append((method, path))
-RL.C.encrypt = lambda doc, k: doc
+RL.C.encrypt = lambda doc, k, z=False: doc
 RL.result_written = lambda cid: None
 
 

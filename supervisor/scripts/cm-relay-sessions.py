@@ -983,7 +983,8 @@ def card_attention(full, items, held, now):
     for a in cards:
         a["blocking"] = True
         att.append({"kind": "card", "session": a.get("session"), "ref": a["id"], "wid": a["id"], "task": a["task"], "card_kind": a["kind"],
-                    "title": (a.get("title") or "")[:CARD_TITLE_MAX], "since": int(a.get("at") or now), "closes": "answer"})
+                    "title": (a.get("title") or "")[:CARD_TITLE_MAX], "since": int(a.get("at") or now), "closes": "answer",
+                    **({"urgency": a["urgency"]} if a.get("urgency") else {})})   # 1.193: perche' e' urgente, che cosa succede intanto
     if att:
         full["attention"] = sorted(att, key=lambda x: (int(x.get("since") or 0), x.get("session") or ""))
     else:

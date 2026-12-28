@@ -136,6 +136,15 @@
       "gif"
     ]
   },
+  "film": {
+    "python": "",
+    "model": "",
+    "device": "NPU",
+    "cache_dir": "",
+    "busy": [],
+    "min_free_mb": 5000,
+    "max_s": 20
+  },
   "sessions": {
     "stall_min": 20,
     "recent_min": 5,

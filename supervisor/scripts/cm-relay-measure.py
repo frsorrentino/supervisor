@@ -548,6 +548,8 @@ def attention_done(cmd, arg):
 REMIND_AFTER_S = (600, 1800)   # 1.68: promemoria di una voce di «Serve te» ancora aperta dopo 10 e dopo 30 minuti
 # 1.160 (23/11/2026, supervisor-promemoria-carte-23-11): le soglie per tipo; una carta di un compito dopo 1 e dopo 3 ore
 REMIND_AFTER_BY_KIND = {"card": (3600, 10800)}
+# 1.193 (28/12/2026, supervisor-schede-urgenti-28-12): una carta urgente dopo 1 ora, poi ogni 3 finche' la persona risponde
+URGENT_FIRST_S, URGENT_EVERY_S = 3600, 10800
 
 
 def remind_after(kind):
@@ -565,12 +567,28 @@ def quiet_now(t):
     return (a <= h < b) if a <= b else (h >= a or h < b)
 
 
+def urgent_reminder(x, mark, now, quiet):
+    """1.193: il promemoria di una carta urgente. Il primo un'ora dopo che e' stata segnata urgente, poi uno ogni 3 ore
+    dall'ultimo suonato; nelle ore di quiete niente, e quelli della notte sono uno solo, alla prima ora fuori. Mai quieto,
+    neanche con la persona al PC, come needs-you --now. Torna cio' che reminders.json tiene: {"last": l'ultimo suonato}."""
+    since, u = float(x.get("since") or now), x["urgency"]
+    last = mark.get("last") if isinstance(mark, dict) else None
+    due = last + URGENT_EVERY_S if last else max(since, float(u.get("at") or since)) + URGENT_FIRST_S
+    if quiet or now < due:
+        return {"last": last}
+    emit("attention_reminder", M("relay.event_attention_urgent", h=int((now - since) // 3600), title=S.one_line(x.get("title") or "")[:120]),
+         str(u.get("meanwhile") or ""), ref=x.get("ref"), session=x.get("session"),
+         extra={"attention_kind": x.get("kind"), "wid": x.get("wid"), "urgent": True, "urgency": u})
+    return {"last": int(now)}
+
+
 def attention_reminders(full, now):
     """1.68 (14/10): per ogni voce di state.attention ancora aperta, un evento attention_reminder dopo 10 e dopo 30
     minuti, una volta ciascuno (reminders.json); le voci chiuse escono dal file. 1.160: le soglie per tipo
     (remind_after: una carta dopo 1 e dopo 3 ore) e, per ogni voce che c'era al giro di prima e ora no (chiusa da un
     dispositivo, dal terminale, dalla master o da sola), un evento attention_closed quieto con ref, wid e
-    attention_kind: telefono e orologio tolgono la notifica gia' mostrata."""
+    attention_kind: telefono e orologio tolgono la notifica gia' mostrata. 1.193: una carta con `urgency` ha il suo conto
+    (urgent_reminder)."""
     items = full.get("attention") or []
     p = rdir() / "reminders.json"
     sent = read_json(p, {})
@@ -578,8 +596,11 @@ def attention_reminders(full, now):
     quiet = quiet_now(now)
     for x in items:
         key = f"{x.get('kind')}|{x.get('ref')}|{x.get('since')}"
+        if isinstance(x.get("urgency"), dict):
+            live[key] = urgent_reminder(x, sent.get(key), now, quiet)
+            continue
         steps = remind_after(x.get("kind"))
-        if key not in sent:
+        if not isinstance(sent.get(key), list):   # mai vista, o era urgente e non lo e' piu'
             # vista ora per la prima volta (dopo un riavvio, o una voce nata gia' vecchia): le soglie gia' passate non
             # suonano tutte insieme, contano solo quelle che si passano da qui in poi
             live[key] = [a for a in steps if now - float(x.get("since") or now) >= a]

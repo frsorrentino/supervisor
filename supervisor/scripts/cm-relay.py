@@ -110,6 +110,8 @@ HANDOFF_OPS = ("handoffs",)
 # 27/12/2026 (1.184, i lavori per aree): works, tutti i lavori di una sessione (cm-tasks-works), subito dopo handoffs
 # 28/12/2026 (1.188, i lavori d'insieme): works_all, quelli aperti e di oggi di tutte le sessioni, subito dopo works
 WORKS_OPS = ("works", "works_all")
+# 28/12/2026 (1.194, i filmati): film_words, le parole di un filmato caricato e non ancora mandato, subito dopo works_all
+FILM_OPS = ("film_words",)
 OPEN_URL_MAX = 2048
 LAST_MAX = 4000   # 1.4: l'ultimo messaggio per la lettura vocale — oltre, l'ascolto non regge
 
@@ -663,6 +665,17 @@ def state_pub(sealed, state):
     etag = i primi 16 caratteri esadecimali dello SHA-1 del campo `enc` del documento scritto in /state: chi lo ha
     scaricato lo ricalcola da quello che ha, senza decifrare."""
     return {"etag": etag_of(sealed["enc"]), "published_at": state.get("published_at")}
+
+
+# 1.195 (28/12/2026, supervisor-firebase-sotto-10gb-27-12): lo stato e la chat fresca anche compressi, meno di un terzo dei byte, per
+# chi li sa leggere. Firebase conta solo cio' che esce: scriverli due volte non costa. Stanno sotto /tail, che i dispositivi leggono
+# gia': nessuna regola nuova nel database. Nessuna sessione puo' chiamarsi «~z»
+TAIL_Z = "~z"
+
+
+def state_z(state, sealed, k):
+    """/tail/~z/state: lo stato compresso, e in chiaro `etag`, quello di /state (state_pub): la sveglia FCM porta quello."""
+    rtdb("PUT", f"tail/{TAIL_Z}/state", dict(C.encrypt(state, k, z=True), etag=etag_of(sealed["enc"])), {"print": "silent"})
 
 
 def fcm_pub(pub):
@@ -2452,6 +2465,7 @@ def _light(m):
     if remote:
         sealed = C.encrypt(state, key())
         rtdb("PUT", "state", sealed, {"print": "silent"})
+        state_z(state, sealed, key())
         usage_add(state_pubs=1, state_bytes=len(json.dumps(sealed)))
         last["pub"] = state_pub(sealed, state)   # 1.148: l'impronta di cio' che e' su /state, per le sveglie
     elif m.get("skipped"):
@@ -2517,6 +2531,7 @@ def _push(dry_run=False, now=None, m=None):
         if k and not m.get("skipped"):
             sealed = C.encrypt(state, k)
             rtdb("PUT", "state", sealed, {"print": "silent"})
+            state_z(state, sealed, k)
             usage_add(state_pubs=1, state_bytes=len(json.dumps(sealed)))
             pub = state_pub(sealed, state)
         elif k:
@@ -2637,7 +2652,7 @@ def push_tails(rows, full, now):
     k = key()
     seen = read_json(rdir() / "tail-seen.json", {})
     by_tm = {r.get("tmux") or r.get("name"): r for r in rows if r.get("status") != "dead"}
-    out, live = {}, set()
+    out, small, live = {}, {}, set()
     for s_ in full.get("sessions") or []:
         if s_.get("state") == "gone":
             continue
@@ -2655,14 +2670,17 @@ def push_tails(rows, full, now):
         prev = seen.get(kk) or [None, 0]
         if prev[0] == tx or now - float(prev[1] or 0) < TAIL_MIN_S:
             continue
-        out[kk] = C.encrypt(tail_body(s_["name"], s_["id"], path, st, now), k)
+        body = tail_body(s_["name"], s_["id"], path, st, now)
+        out[kk], small[kk] = C.encrypt(body, k), C.encrypt(body, k, z=True)
         seen[kk] = [tx, now]
     if out:
         rtdb("PATCH", "tail", out, {"print": "silent"})
+        rtdb("PATCH", f"tail/{TAIL_Z}", small, {"print": "silent"})   # 1.195
     # le sessioni finite: via il loro nodo e il ricordo (una gone si riapre dalla trascrizione, come prima)
     gone = [x for x in seen if x not in live]
     if gone:
         rtdb("PATCH", "tail", {x: None for x in gone}, {"print": "silent"})
+        rtdb("PATCH", f"tail/{TAIL_Z}", {x: None for x in gone}, {"print": "silent"})
         for x in gone:
             seen.pop(x, None)
     if out or gone:
@@ -2724,6 +2742,7 @@ def emit(kind, title, body, ref=None, account=None, now=None, session=None, extr
             raise OSError("local only")
         # 1.148: un evento che non nasce dal diff non cambia /state: la sveglia porta l'impronta di quello che c'e' gia'
         fcm_send({"kind": kind, "session": session, "ts": now, "key": ev["key"], **({"quiet": "1"} if ev.get("quiet") else {}),
+                  **({"urgent": "1"} if ev.get("urgent") else {}),   # 1.193: una carta urgente
                   **fcm_attention(kind, ev), **fcm_pub(last.get("pub"))})
     except (urllib.error.URLError, OSError, ValueError) as ex:
         log(f"fcm FAILED ({kind}): {ex}")
@@ -3399,7 +3418,7 @@ def commands_from(ev, payload):
     return {}
 
 
-PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato", "fd_runs", "handoffs", "works", "works_all")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
+PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato", "fd_runs", "handoffs", "works", "works_all", "film_words")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
 
 
 # 03/11/2026, misura del relay dal 02/11 (p95 dell'esecuzione): done 39 s, timeline 34 s, file 13 s, plugins 9 s, kpi
@@ -3413,13 +3432,13 @@ SLOW_READ_OPS = ("timeline", "done", "plugins", "kpi", "search", "diff", "studio
 # anteprime della PWA con esecuzione 2,5-16,3 s ma fino a 103,4 s in fila dietro timeline, search e le altre. Fra le
 # letture normali rallenterebbe la chat (transcript, decisioni sotto i 2 s): ha una corsia sua. L'app chiede i file uno
 # alla volta per sessione, quindi la corsia non si intasa
-FILE_OPS = ("file",)
+FILE_OPS = ("file", "film_words")   # 1.194: la persona aspetta le parole, non dietro kpi e timeline
 
 # 12/11/2026 (supervisor-relay-file-chiave-12-11): letture passive il cui argomento nomina una cosa diversa (un file, una
 # consegna, un passaggio, una domanda, un monitoraggio, una prova): due con argomenti diversi non sono la stessa lettura.
 # Prima la chiave era (op, sessione) e di 20 anteprime della stessa chat ne usciva una sola, le altre «superseded».
 # transcript, screen, search, timeline restano senza argomento: la chat le ripete e vale l'ultima
-ARG_KEYED_OPS = ("file", "thumb", "favicon", "diff", "changes", "attesa", "monitors", "prove")
+ARG_KEYED_OPS = ("file", "thumb", "favicon", "diff", "changes", "attesa", "monitors", "prove", "film_words")
 
 
 def in_order(cmds):
@@ -3705,7 +3724,7 @@ def handle_cmd(cid, doc, done, arrived=None):
             _PENDING.update(cid=None, done=None)
     t_put = time.time()
     try:
-        sealed = C.encrypt(result, k)
+        sealed = C.encrypt(result, k, z=cmd.get("z") == 1)   # 1.195: compresso se il dispositivo dice di saperlo leggere
         rtdb("PUT", f"result/{cid}", sealed, {"print": "silent"})
         rtdb("DELETE", f"cmd/{cid}")
         result_written(cid)
@@ -4022,7 +4041,7 @@ def offered_ops(duplicates=False):
     if night_report_latest() is None:
         off = off + ("night",)
     # 1.176: fav_add e fav_remove sempre, subito dopo OPS: le op che dipendono da qualcosa restano in coda
-    return ([o for o in OPS if o not in off] + list(FAV_OPS) + list(SHARE_OPS) + list(FD_OPS) + list(HANDOFF_OPS) + list(WORKS_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
+    return ([o for o in OPS if o not in off] + list(FAV_OPS) + list(SHARE_OPS) + list(FD_OPS) + list(HANDOFF_OPS) + list(WORKS_OPS) + list(FILM_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
             + (list(DUP_OPS) if duplicates else []) + (list(PC_OPS) if pc_devices() else []))   # 1.174, 1.175
 
 

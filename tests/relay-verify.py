@@ -1437,7 +1437,7 @@ T.check("R18 (1.21) /state carries ops = the relay's allow-list, with interrupt 
         "(1.143) agenda and agenda_set only with an agenda file",
         # 1.176 (12/12): fav_add e fav_remove fuori da OPS, offerte sempre subito dopo; la fixture (OPS) non cambia
         # 1.177 (12/12): poi le op delle condivisioni con gli ospiti, anche loro sempre; 1.178 (15/12): poi fd_runs; 1.179 (16/12): poi handoffs; 1.184 (27/12): poi works; 1.188 (28/12): poi works_all
-        json.loads(relay("push", "--dry-run").stdout).get("ops") == [o for o in R_OPS if o not in ("agenda", "agenda_set")] + ["fav_add", "fav_remove", "share_create", "shares", "share_set", "share_revoke", "fd_runs", "handoffs", "works", "works_all"]
+        json.loads(relay("push", "--dry-run").stdout).get("ops") == [o for o in R_OPS if o not in ("agenda", "agenda_set")] + ["fav_add", "fav_remove", "share_create", "shares", "share_set", "share_revoke", "fd_runs", "handoffs", "works", "works_all", "film_words"]
         and "interrupt" in R_OPS and F1["ops"] == R_OPS, str(R_OPS))
 # R19 (contratto 1.22, 30/09): la chat vera per il telefono — op transcript dal jsonl della sessione, a pagine
 import re as _re19
@@ -2895,9 +2895,9 @@ try:
     _setup39()
     _t39 = time.time()
     RL.push(origin="cron", light=True)
-    _pub39 = C.decrypt(_puts39[-1][2], k) if _puts39 else {}
+    _pub39 = C.decrypt(_puts39[0][2], k) if _puts39 else {}
     T.check("R39 heartbeat with nothing changed: no collect, the ready state put again with a new published_at, origin «battito» in the log",
-            not _full39 and _puts39 and _puts39[-1][1] == "state" and float(_pub39.get("published_at") or 0) >= _t39 - 0.01
+            not _full39 and [x[1] for x in _puts39] == ["state", "tail/~z/state"] and float(_pub39.get("published_at") or 0) >= _t39 - 0.01
             and "origine battito" in RL.log_path().read_text(), str(_full39) + str(_pub39)[:120])
     _setup39()
     (Path(cm_state_dir39 := RL.cm.expand(RL.CFG["state_dir"])) / "waiting").mkdir(parents=True, exist_ok=True)
@@ -3175,7 +3175,7 @@ rows_alive("ledger-api", "atlas-shop", "field-notes")
                                                        "message": {"content": [{"type": "text", "text": f"voce {i}"}]}}) for i in range(40)) + "\n")
 (rdir2 / "tail-seen.json").unlink(missing_ok=True)
 r45 = relay("push")
-tail45 = {kk: C.decrypt(v, k) for kk, v in (STORE.get("tail") or {}).items()}
+tail45 = {kk: C.decrypt(v, k) for kk, v in (STORE.get("tail") or {}).items() if kk != "~z"}
 a45 = tail45.get("S-A") or {}
 T.check("R45 (1.59) after a push /tail/<id> of a live session with a transcript: encrypted {session, id, tx, at, entries, more}, the last 30 entries, more true",
         r45.returncode == 0 and a45.get("session") == "atlas-shop" and a45.get("id") == "S-A" and [e["text"] for e in a45.get("entries") or []] == [f"voce {i}" for i in range(10, 40)]

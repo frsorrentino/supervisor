@@ -20,6 +20,7 @@ import secrets
 import time
 import urllib.parse
 import urllib.request
+import zlib
 from pathlib import Path
 
 AAD = b"claude-master-relay-v1"
@@ -74,12 +75,16 @@ def save_key(directory, key):
 
 
 # ------------------------------------------------------------------ blob
-def encrypt(obj, key):
+def encrypt(obj, key, z=False):
+    """1.195 (28/12/2026, supervisor-firebase-sotto-10gb-27-12): con `z` il JSON si comprime (zlib) prima di cifrarlo e la busta lo
+    dice, {v, enc, z: 1}: solo per chi ha detto di saperla leggere, e solo se cosi' pesa meno."""
     AESGCM = _crypto()[0]
     nonce = secrets.token_bytes(12)
     data = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode()
-    ct = AESGCM(key).encrypt(nonce, data, AAD)
-    return {"v": 1, "enc": base64.b64encode(nonce + ct).decode()}
+    small = zlib.compress(data, 6) if z else data
+    z = len(small) < len(data)
+    ct = AESGCM(key).encrypt(nonce, small if z else data, AAD)
+    return dict({"v": 1, "enc": base64.b64encode(nonce + ct).decode()}, **({"z": 1} if z else {}))
 
 
 def encrypt_raw(data, key):
@@ -111,7 +116,7 @@ def decrypt(doc, key):
         data = AESGCM(key).decrypt(raw[:12], raw[12:], AAD)
     except Exception as e:   # InvalidTag, binascii.Error
         raise ValueError(f"decifratura fallita: {e.__class__.__name__}") from e
-    return json.loads(data.decode())
+    return json.loads((zlib.decompress(data) if doc.get("z") == 1 else data).decode())
 
 
 # ------------------------------------------------------------------ pairing

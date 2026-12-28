@@ -1,0 +1,42 @@
+{
+  "cmd": {
+    "op": "film_words",
+    "arg": "6f1c2d3e-0052-4000-8000-000000001940"
+  },
+  "result": {
+    "id": "6f1c2d3e-0052-4000-8000-000000001940",
+    "duration": 11.3,
+    "voice": true,
+    "words": [
+      {
+        "from": 0.0,
+        "to": 2.6,
+        "text": "La finestra del negozio è aperta."
+      },
+      {
+        "from": 4.0,
+        "to": 8.9,
+        "text": "Quando passo il mouse sulle icone, il bordo in basso trema."
+      }
+    ],
+    "why": null
+  },
+  "report": {
+    "op": "report",
+    "arg": "6f1c2d3e-0052-4000-8000-000000001940",
+    "session": "atlas-shop",
+    "text": "",
+    "words": [
+      {
+        "from": 0.0,
+        "to": 2.6,
+        "text": "La finestra del negozio è aperta."
+      },
+      {
+        "from": 4.0,
+        "to": 8.9,
+        "text": "Quando passo il mouse sulle icone in basso, il bordo trema."
+      }
+    ]
+  }
+}

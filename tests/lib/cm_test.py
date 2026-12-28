@@ -360,6 +360,7 @@ def fake_rtdb(project="fake-project"):
             f = os.environ.get("FAKE_RTDB_FAIL", "")
             if f and os.path.exists(f):
                 calls["failed"].append(self.command + " " + self.path)
+                self._body()   # 28/12: la connessione resta aperta; un corpo non letto diventava la richiesta dopo, e un 400
                 self.send_response(503); self.send_header("Content-Length", "0"); self.end_headers()
                 return True
             return False
