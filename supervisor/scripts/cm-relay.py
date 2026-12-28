@@ -1672,6 +1672,7 @@ def collect_sources(now=None):
         "commitments": commitments_list(),   # 1.76
         "elicitations": elicitations_list(rows, now),   # 1.83
         "root_requests": root_requests_list(rows, now),   # 1.173
+        "root_device": root_device(now),   # 1.189
         "suggestions": suggestions_list(now), "usage_today": usage_today(rows, now), "closed": closed_saved(now),   # 1.84
         "suggestions_7d": suggestions_7d_of(now),   # 1.164
         "closing": closing_of(rows),   # 1.120
@@ -2093,6 +2094,14 @@ def root_requests_list(rows, now):
                or next((r for r in live if r.get("tmux") and r.get("tmux") == rec.get("sessione")), None))
         return name(hit) if hit else rec.get("sessione")
     return [rt.for_state(r, who(r)) for r in recs]
+
+
+def root_device(now):
+    """1.189 (28/12/2026): {id, name, kind, since} del dispositivo che tiene la chiave di approva-root (cm-root.device), o
+    None: non si sa, non e' piu' abbinato, il servizio non c'e'."""
+    d = root_mod().device(cm.expand(CFG["state_dir"]), int(now))
+    row = d and next((x for x in S.build_devices(read_json(devices_path(), {}), {}) if x["uid"] == d["uid"]), None)
+    return {"id": row["uid"], "name": row["name"], "kind": row["kind"], "since": d["since"]} if row else None
 
 
 def pc_devices():

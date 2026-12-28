@@ -1922,3 +1922,11 @@ Contract 1.188 (28/12/2026, task supervisor-lavori-insieme-28-12, the maintainer
 - **Two fields of a work, here and in op `works`**, absent when they do not hold; `works_rev` changes with them. **`checking`** (epoch): since when the check of the work is running, whoever started it (`task done`, `task check`, the round of the relay). **`night`**: true when the work is in the queue of the night: the task given to `supervisor night add --task ID`, otherwise the only open task that the text of the job names; a job that names two says nothing.
 - Light: read again only when the registry, the deliveries, the checks running, the queue of the night or the day change.
 - Fixture: `works-all-sample.json` (`answer`, `state`). Test: `tests/lavori-insieme-verify.py` (LI1-LI7), `tests/fav-verify.py` F8, `tests/relay-verify.py` R18.
+
+Contract 1.189 (28/12/2026, asked by the maintainer from the web app at 15:03: a root command is confirmed only on the device that can sign it, the others say where; task supervisor-root-dispositivo-28-12). Additive, `v` stays 1. The service approva-root holds one key and does not say whose it is.
+
+- **`/state.root_device`** `{id, name, kind, since}`: the paired device that holds the key. `id` is its uid, the one in `devices[].uid`; `name` and `kind` as in `devices`; `since` (epoch) when it became the holder, kept while it stays the same. Two proofs, the later one holds: a `root_approva` that the service accepted, a registration confirmed in the root terminal (`root_registra`, then `confermata`; the relay asks the service by itself if the app was closed before). An answer «già approvata» is not a proof.
+- **Null** when it is not known, when the device is no longer paired, when the key was removed (seen at the next request), when the signature came without a uid, when the service is not there. Absent: a relay before 1.189. With null or absent the app shows the card as before. `fit_state` never drops it.
+- **Event `root_request`**: `root_device` `{id, name}`, absent when not known. Compare the `id`: two devices can have the same name.
+- It is only a hint for the screen: any device may still send `root_approva`, and the service alone checks the signature.
+- Fixture: `root-sample.json` (`root_device`, and the events). Test: `tests/root-verify.py` RT14.

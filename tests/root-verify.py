@@ -34,6 +34,8 @@ RT10 events_between: una scheda nuova → root_request (mai quiet), una richiest
 RT11 main: stampa la scheda, aspetta l'esito, stampa l'uscita ed esce col codice del comando; senza esito in --wait →
      75 e l'esito arrivera' alla sessione; --cancel ritira la richiesta; --esito ID ristampa l'uscita; fuori da tmux → 3
 RT12 il CLI: `supervisor root` senza argomenti stampa ancora la cartella del plugin; con argomenti va a cm-root.py
+RT14 (supervisor-root-dispositivo-28-12) root_device: il dispositivo dell'ultima firma accettata o dell'ultima registrazione
+     confermata; mai da un rifiuto, da «gia' approvata» o da gia_usata; null se tolto, sconosciuto, senza chiave, senza servizio
 RT13 il relay: le cinque op in ROOT_OPS, fuori da OPS, accettate sempre e offerte in /state.ops solo se il socket
      del servizio c'e'; le due letture della registrazione sono passive
 """
@@ -327,7 +329,7 @@ T.check("RT8 root_reg_stato: {v, op registrazione-stato, reg_id}; a refusal → 
 # RT9
 FIX = json.loads((T.FIXTURES / "relay" / "root-sample.json").read_text()) if (T.FIXTURES / "relay" / "root-sample.json").exists() else {}
 SRC = {"rows": [{"tmux": "tema-plasma", "name": "tema-plasma", "status": "idle", "cwd": str(tmp / "ws" / "tema-plasma"), "session_id": "sid-tp", "account": "personale"}],
-       "root": str(tmp / "ws"), "prefixes": (), "root_requests": FIX.get("root") or []}
+       "root": str(tmp / "ws"), "prefixes": (), "root_requests": FIX.get("root") or [], "root_device": FIX.get("root_device")}
 st9 = S.build_state(SRC, NOW)
 T.check("RT9 build_state publishes state.root as the fixture", bool(FIX.get("root")) and st9.get("root") == FIX.get("root"), str(st9.get("root")))
 T.check("RT9 no requests → no root field", "root" not in S.build_state(dict(SRC, root_requests=[]), NOW), "")
@@ -437,6 +439,98 @@ T.check("RT13 offered only when the service's socket is there", RT.offered(str(S
 _cmds = (T.SCRIPTS / "cm-relay-cmds.py").read_text()
 T.check("RT13 the relay accepts them (allow-list) and runs them through cm-root",
         "op not in OPS and op not in ROOT_OPS" in _cmds and "if op in ROOT_OPS:" in _cmds and "+ (list(ROOT_OPS) if root_mod().offered() else [])" in src, "")
+
+# RT14 — supervisor-root-dispositivo-28-12. Dispositivi inventati; l'uid arriva col comando, il nome dagli abbinati
+sd14 = tmp / "state14"
+A, B = "uid-telefono", "uid-finestra"
+os.environ["HOME"] = str(tmp)
+RL = _load("cm_relay", T.SCRIPTS / "cm-relay.py")
+RL.CFG["state_dir"] = str(sd14)
+RL.root_mod().spawn_follow = lambda rid: None
+
+
+def paired(*uids):
+    names = {A: ("Pixel di prova", "phone"), B: ("Chrome su Linux", "web")}
+    RL.devices_path().write_text(json.dumps({u: {"name": names[u][0], "kind": names[u][1], "paired_at": i} for i, u in enumerate(uids)}))
+
+
+def ask14(rid, at):
+    SVC.replies["richiedi"] = [dict(REPLY, id=rid, creata=at, scade=at + 600)]
+    RT.open_request(sd14, ["apt", "install", "x"], "y", ROW, RT.service_call, at)
+
+
+def sign14(rid, uid, at, reply):
+    SVC.replies["firma"] = [reply]
+    return RT.relay_op("root_approva", dict({"firma": FIRMA}, **({"uid": uid} if uid else {})), rid, sd14, at)
+
+
+rid14 = lambda n: f"{n:032x}"  # noqa: E731
+OK14 = {"v": 1, "ok": True, "stato": "in_esecuzione"}
+NO14 = lambda c: {"v": 1, "ok": False, "errore": c, "messaggio": c}  # noqa: E731
+paired(A, B)
+T.check("RT14 nothing known yet → null", RL.root_device(NOW) is None, str(RL.root_device(NOW)))
+ask14(rid14(1), NOW)
+bad14 = sign14(rid14(1), B, NOW + 1, NO14("firma_non_valida"))
+T.check("RT14 a refused signature proves nothing → still null", bad14[0] is False and RL.root_device(NOW + 1) is None, str(bad14))
+ask14(rid14(2), NOW)
+ok14 = sign14(rid14(2), A, NOW + 2, OK14)
+D14 = {"id": A, "name": "Pixel di prova", "kind": "phone", "since": NOW + 2}
+T.check("RT14 supervisor-root-dispositivo-28-12: an accepted signature → the device that sent it, with its name and kind", ok14[0] is True and RL.root_device(NOW + 3) == D14, str(RL.root_device(NOW + 3)))
+again14 = sign14(rid14(2), B, NOW + 4, OK14)
+T.check("RT14 «already approved» answers ok to another device but does not make it the holder", again14[:2] == (True, "root.already_approved") and RL.root_device(NOW + 4) == D14, str(again14))
+ask14(rid14(3), NOW)
+SVC.replies["esito"] = [OK14]
+used14 = sign14(rid14(3), B, NOW + 5, NO14("gia_usata"))
+T.check("RT14 gia_usata answers ok to another device but does not make it the holder", used14[0] is True and RL.root_device(NOW + 5) == D14, str(used14))
+ask14(rid14(4), NOW)
+sign14(rid14(4), A, NOW + 6, OK14)
+T.check("RT14 the same device signs again → since does not move", RL.root_device(NOW + 6) == D14, str(RL.root_device(NOW + 6)))
+
+SVC.replies.update({"registra": [{"v": 1, "ok": True, "stato": "da_confermare", "impronta": "ab12"}], "registrazione-stato": [{"v": 1, "ok": True, "stato": "da_confermare"}]})
+REG14 = {"tipo": "webauthn", "spki": "x", "credential_id": "c", "firma": {}, "attestazione": None, "uid": B}
+RT.relay_op("root_registra", REG14, "cd" * 16, sd14, NOW + 10)
+T.check("RT14 the uid of the command never reaches the service", "uid" not in SVC.last(), str(SVC.last()))
+RT.relay_op("root_reg_stato", {"uid": B}, "cd" * 16, sd14, NOW + 11)
+wait14 = RL.root_device(NOW + 11)
+ask14(rid14(5), NOW)
+sign14(rid14(5), A, NOW + 12, OK14)
+SVC.replies["registrazione-stato"] = [{"v": 1, "ok": True, "stato": "confermata"}]
+RT.relay_op("root_reg_stato", {"uid": A}, "cd" * 16, sd14, NOW + 13)
+T.check("RT14 a new registration: the old device until it is confirmed, then the one that registered, whoever asks", wait14 == D14
+        and RL.root_device(NOW + 13) == {"id": B, "name": "Chrome su Linux", "kind": "web", "since": NOW + 13}, f"{wait14} {RL.root_device(NOW + 13)}")
+RT.relay_op("root_registra", dict(REG14, uid=A), "ef" * 16, sd14, NOW + 20)
+T.check("RT14 the app closed before the confirmation → the relay asks the service by itself", (RL.root_device(NOW + 21) or {}).get("id") == A, str(RL.root_device(NOW + 21)))
+RT.relay_op("root_registra", REG14, "ab" * 16, sd14, NOW + 30)
+SVC.replies["registrazione-stato"] = [{"v": 1, "ok": True, "stato": "rifiutata"}]
+n14 = RL.root_device(NOW + 31)
+calls14 = len(SVC.got)
+T.check("RT14 a registration refused in the terminal → the holder of before, and the service is not asked again", (n14 or {}).get("id") == A
+        and (RL.root_device(NOW + 32) or {}).get("id") == A and len(SVC.got) == calls14, str(n14))
+
+paired(B)
+T.check("RT14 the device is no longer paired → null", RL.root_device(NOW + 40) is None, str(RL.root_device(NOW + 40)))
+paired(A, B)
+back14 = RL.root_device(NOW + 41)
+SVC.replies["richiedi"] = [NO14("non_registrato")]
+RT.open_request(sd14, ["apt", "install", "x"], "y", ROW, RT.service_call, NOW + 42)
+T.check("RT14 the key removed at the PC (non_registrato) → null", back14 and RL.root_device(NOW + 43) is None, str(back14))
+ask14(rid14(6), NOW)
+sign14(rid14(6), A, NOW + 44, OK14)
+known14 = RL.root_device(NOW + 45)
+ask14(rid14(7), NOW)
+sign14(rid14(7), None, NOW + 46, OK14)
+T.check("RT14 a signature accepted without a uid → null, not the device of before", known14 and RL.root_device(NOW + 47) is None, str(RL.root_device(NOW + 47)))
+ask14(rid14(8), NOW)
+sign14(rid14(8), A, NOW + 48, OK14)
+on14 = RL.root_device(NOW + 49)
+RL.root_mod().CFG["root"]["socket"] = str(sockdir / "nessuno")
+T.check("RT14 the service is not there → null", on14 and RL.root_device(NOW + 50) is None, str(RL.root_device(NOW + 50)))
+
+st14 = S.build_state(dict(SRC, root_device=None), NOW)
+ev14 = [e for e in S.events_between(prev10, st14, NOW)[0] if e["kind"] == "root_request"]
+T.check("RT14 the state has root_device also when null, and keeps it under any cap; the event has it only when known",
+        "root_device" in st14 and st14["root_device"] is None and S.fit_state(S.build_state(SRC, NOW), 1)["root_device"] == FIX["root_device"]
+        and len(ev14) == 2 and all("root_device" not in e for e in ev14) and all(e["root_device"] == {"id": A, "name": "Pixel di prova"} for e in ev10), str(ev14)[:200])
 
 SVC.srv.close()
 T.finish()

@@ -1080,6 +1080,10 @@ def build_state(src, now, fit=True):
     # sono; fit_state non le tocca mai: la scheda mostra sempre il comando intero
     if src.get("root_requests"):
         state["root"] = [dict(e, sessione=canon_session(e.get("sessione"), src.get("rows"))) for e in src["root_requests"]]
+    # 1.189 (28/12/2026, supervisor-root-dispositivo-28-12): il dispositivo che puo' firmare, {id, name, kind, since}, o null se
+    # non si sa. L'app mostra la conferma solo li', sugli altri dice dove approvare. fit_state non lo tocca
+    if "root_device" in src:
+        state["root_device"] = src["root_device"]
     # 1.175 (09/12, supervisor-link-pc-09-12): gli uid dei dispositivi che sono finestre dell'app su questo PC (relay.pc_devices):
     # un'app che trova il suo uid qui apre i link esterni con l'op open_url, nel browser della persona. Assente senza
     if src.get("pc_devices"):
@@ -1424,6 +1428,8 @@ def events_between(prev, cur, now, seq=1, warn_pct=95):
         if o is None and st == "in_attesa":
             add("root_request", cv.get(who), f"🔑 root · {who}", e.get("comando_testo") or "", e.get("id"))
             out[-1].pop("quiet", None)
+            if cur.get("root_device"):   # 1.189: chi deve suonare; l'id perche' due dispositivi possono avere lo stesso nome
+                out[-1]["root_device"] = {k: cur["root_device"][k] for k in ("id", "name")}
         elif o is not None and st in ROOT_CLOSED and o.get("stato") != st:
             add("root_esito", cv.get(who), f"🔑 root · {who}", st + (f" · exit {e.get('exit')}" if st == "finita" else ""), e.get("id"))
             out[-1].pop("quiet", None)

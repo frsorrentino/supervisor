@@ -2,6 +2,10 @@
 
 ## 0.3.x
 
+- **0.8.289 — 2026-12-28: the state says which device can sign a root command (supervisor-root-dispositivo-28-12, contract 1.189).**
+  - `/state.root_device` `{id, name, kind, since}`: the device whose signature the service last accepted, or whose registration was confirmed at the PC. Null when it is not known, when the device is no longer paired, when the service is not there.
+  - The `root_request` event carries `root_device` `{id, name}`. The service, who can sign and the ops do not change.
+  - Tests: `root-verify.py` RT14.
 - **0.8.288 — 2026-12-28: the works of every session in one answer; contract 1.188 (supervisor-lavori-insieme-28-12).**
   - `supervisor task works --all --json`, and op `works_all` for the app: for each session the works that are open and those closed today, the picture of its last finished work that has one, and how many works were done yesterday.
   - `/state.works_all_rev` changes only when that answer changes: the app reads it again only then.

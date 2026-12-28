@@ -132,6 +132,12 @@
       "stato": "rifiutata"
     }
   ],
+  "root_device": {
+    "id": "uid-telefono",
+    "name": "Pixel di prova",
+    "kind": "phone",
+    "since": 1796670000
+  },
   "events": [
     {
       "key": "1796680000_001",
@@ -141,7 +147,11 @@
       "ts": 1796680000,
       "title": "🔑 root · tema-plasma",
       "body": "/usr/bin/apt install -y plasma-workspace-x libkf6notifications-data",
-      "ref": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e"
+      "ref": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e",
+      "root_device": {
+        "id": "uid-telefono",
+        "name": "Pixel di prova"
+      }
     },
     {
       "key": "1796680000_002",
@@ -151,7 +161,11 @@
       "ts": 1796680000,
       "title": "🔑 root · tema-plasma",
       "body": "/usr/bin/rm -rf /var/cache/fontconfig",
-      "ref": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+      "ref": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+      "root_device": {
+        "id": "uid-telefono",
+        "name": "Pixel di prova"
+      }
     },
     {
       "key": "1796680060_001",

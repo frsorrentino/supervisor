@@ -234,6 +234,62 @@ def read_request(state_dir, rid):
     return _read(_dir(state_dir) / f"{rid}.json") if ID_RE.match(rid) else None
 
 
+# 28/12/2026 (1.189, supervisor-root-dispositivo-28-12): il servizio tiene una chiave sola e non dice di chi e'. Chi la tiene
+# si sa da due prove: una firma che il servizio ha accettato, o una registrazione confermata nel terminale di root. Qui
+# resta l'uid del dispositivo che l'ha mandata, {uid, since, reg}: serve all'app per mostrare la scheda dove si puo'
+# firmare. Non decide niente: la firma la controlla sempre il servizio
+REG_KEEP_S = 1800   # una registrazione dura 10 minuti; oltre questi non si chiede piu' com'e' finita
+
+
+def _device_file(state_dir):
+    return _dir(state_dir) / "dispositivo.json"
+
+
+def device_set(state_dir, uid, now):
+    """Il dispositivo che tiene la chiave. Senza uid (l'API locale del PC) non si sa chi e': resta sconosciuto."""
+    uid = uid if isinstance(uid, str) and uid else None
+    d = _read(_device_file(state_dir)) or {}
+    if d.get("uid") == uid:
+        return
+    _write(_device_file(state_dir), dict(d, uid=uid, since=int(now)))
+    push()
+
+
+def reg_started(state_dir, reg_id, uid, now):
+    """root_registra accettata: la chiave c'e' solo dopo il «si» nel terminale di root (reg_outcome)."""
+    d = _read(_device_file(state_dir)) or {}
+    d["reg"] = {"id": reg_id, "uid": uid if isinstance(uid, str) else None, "at": int(now)}
+    _write(_device_file(state_dir), d)
+
+
+def reg_outcome(state_dir, reg_id, stato, now):
+    """L'esito di una registrazione cominciata da qui: confermata → la chiave e' di chi l'ha mandata; rifiutata o
+    scaduta → resta quello di prima."""
+    d = _read(_device_file(state_dir)) or {}
+    reg = d.get("reg") or {}
+    if reg.get("id") != reg_id or stato not in ("confermata", "rifiutata", "scaduta"):
+        return
+    d.pop("reg")
+    _write(_device_file(state_dir), d)
+    if stato == "confermata":
+        device_set(state_dir, reg.get("uid"), now)
+
+
+def device(state_dir, now):
+    """{uid, since} di chi tiene la chiave, o None. Una registrazione in sospeso si chiede al servizio: l'app puo' essersi
+    chiusa prima del «si», e il dispositivo nuovo vedrebbe «approva sull'altro»."""
+    if not offered():
+        return None
+    d = _read(_device_file(state_dir)) or {}
+    reg = d.get("reg") or {}
+    if reg:
+        r, err = _ask(service_call, {"v": 1, "op": "registrazione-stato", "reg_id": reg.get("id")}, timeout=2)
+        old = now - int(reg.get("at") or 0) > REG_KEEP_S or (err and err[0] == "root.service_refused")
+        reg_outcome(state_dir, reg.get("id"), r.get("stato") if r else "scaduta" if old else None, now)
+        d = _read(_device_file(state_dir)) or {}
+    return {"uid": d["uid"], "since": d.get("since")} if d.get("uid") else None
+
+
 def push():
     R = CFG.get("relay") or {}
     if R.get("enabled"):
@@ -258,6 +314,8 @@ def open_request(state_dir, argv, reason, row, call, now):
     sess = SESSION_BAD.sub("-", name)[:64] or "-"
     r, err = _ask(call, {"v": 1, "op": "richiedi", "comando": list(argv), "motivo": reason, "sessione": sess})
     if err:
+        if err[1].get("code") == "non_registrato":   # la chiave e' stata tolta (approva-root togli-chiave)
+            device_set(state_dir, None, now)
         return False, err[0], err[1]
     if not _reply_ok(r):
         return False, "root.bad_reply", {"code": "risposta_non_valida"}
@@ -384,8 +442,8 @@ def spawn_follow(rid):
         pass
 
 
-def approve(state_dir, rid, firma, now):
-    """root_approva: la firma dell'app al servizio, intatta. Poi il seguito dell'esito."""
+def approve(state_dir, rid, firma, now, uid=None):
+    """root_approva: la firma dell'app al servizio, intatta. Poi il seguito dell'esito. Accettata, la chiave e' di `uid`."""
     if not isinstance(firma, dict) or len(json.dumps(firma, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) > FIRMA_MAX:
         return False, "root.bad_firma", {"max": FIRMA_MAX, "code": "firma_non_valida"}, None
     rec = read_request(state_dir, rid)
@@ -416,6 +474,7 @@ def approve(state_dir, rid, firma, now):
         return False, err[0], err[1], None
     rec = dict(rec, stato="in_esecuzione", firmata=int(now), iniziata=int(time.time()))
     _write(_dir(state_dir) / f"{rec['id']}.json", rec)
+    device_set(state_dir, uid, now)   # solo qui: «gia' approvata» e gia_usata rispondono ok senza provare chi ha firmato
     push()
     spawn_follow(rec["id"])
     return True, "root.approved", {"short": rec["id"][:8], "session": rec.get("sessione") or "?"}, None
@@ -468,7 +527,7 @@ def relay_op(op, cmd, arg, state_dir, now):
 
 def _relay_op(op, cmd, arg, state_dir, now):
     if op == "root_approva":
-        return approve(state_dir, arg, cmd.get("firma"), now)
+        return approve(state_dir, arg, cmd.get("firma"), now, cmd.get("uid"))
     if op == "root_rifiuta":
         return refuse(state_dir, arg, now)
     if op == "root_reg_info":
@@ -478,9 +537,15 @@ def _relay_op(op, cmd, arg, state_dir, now):
         if not REG_ID_RE.match(reg):
             return False, "root.bad_reg_id", {"code": "reg_id_non_valido"}, None
         if op == "root_reg_stato":
-            return _passthrough({"v": 1, "op": "registrazione-stato", "reg_id": reg})
+            res = _passthrough({"v": 1, "op": "registrazione-stato", "reg_id": reg})
+            if res[0]:
+                reg_outcome(state_dir, reg, res[3]["risposta"].get("stato"), now)
+            return res
         msg = {"v": 1, "op": "registra", "reg_id": reg, **{k: cmd.get(k) for k in REG_FIELDS}}
-        return _passthrough(msg)
+        res = _passthrough(msg)
+        if res[0]:
+            reg_started(state_dir, reg, cmd.get("uid"), now)
+        return res
     return False, "root.unknown_op", {"op": str(op)[:40], "code": "op_sconosciuta"}, None
 
 
