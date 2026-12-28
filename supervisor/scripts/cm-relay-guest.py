@@ -404,8 +404,9 @@ def _guest_week_eq(start, folder, gid):
     cdir = CFG["accounts"][g].get("config_dir")
     p = guest_dir(gid) / "usage.json"
     cache = read_json(p, {}) or {}
-    if cache.get("start") != start:
-        cache = {"start": start, "files": {}}
+    econ = MU.signature([])   # the weights changed: the counts already made are redone, like those of the account
+    if cache.get("start") != start or cache.get("econ") != econ:
+        cache = {"start": start, "econ": econ, "files": {}}
     for path, size in MU._week_files(cdir, start):
         k = str(path)
         f = cache["files"].get(k) or {"off": 0, "cwd": "", "eq": 0, "last": ""}

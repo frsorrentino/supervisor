@@ -18,7 +18,9 @@ Le compattazioni sono un'automazione a parte: la chiamata del riassunto (stimata
 cache e il riassunto scritto) e la prima risposta dopo, che riscrive la cache.
 
 Zero token di modello. Incrementale: <state_dir>/master-usage.json tiene per ogni file dove si era arrivati e i conti
-per ora; si tengono 35 giorni. Se l'elenco delle automazioni cambia, il conto si rifa' da capo.
+per ora; si tengono 35 giorni. Se cambia l'elenco delle automazioni o un peso, il conto si rifa' da capo. Un modello
+usato nel periodo e senza una riga sua in EQ_MODELS (o nei pesi di fable-director) compare in una frase, e in --json
+in `models_without_row`.
 
 --notify (--suggest, il nome di prima, fa lo stesso): gli avvisi vanno al telefono come evento «week_pace» del relay
 (1.67: la notifica del ritmo della settimana, senza suono e senza tasti, che apre l'Utilizzo): le automazioni oltre un
@@ -58,7 +60,13 @@ DOUBLE = 2.0             # avviso: un'automazione oltre il doppio della sua medi
 DOUBLE_MIN_SHARE = 0.01  # ...se pesa almeno l'1 % del periodo (sotto e' rumore)
 ALERT_EVERY_S = 86400    # lo stesso avviso al massimo una volta ogni 24 ore
 EQ_DEFAULT = {"input": 1.0, "output": 5.0, "cache_read": 0.1, "cache_create": 1.25, "cache_create_1h": 2.0}
-EQ_MODELS = {"claude-fable-5-2": {"cache_read": 0.025}, "claude-fable-5-1": {"cache_read": 0.025}, "claude-opus-5-5": {"cache_read": 0.05}, "claude-sonnet-5-5": {"cache_read": 0.05}}
+# Una riga per modello, dal listino (platform.claude.com/docs/en/about-claude/pricing, riletto il 28/12/2026). Una riga
+# vuota vuol dire «controllato: valgono i pesi predefiniti»; un modello senza riga si vede in `quota --master`.
+EQ_MODELS = {"claude-fable-5-2": {"cache_read": 0.025}, "claude-fable-5-1": {"cache_read": 0.025},
+             "claude-opus-5-6": {"cache_read": 0.05}, "claude-sonnet-5-6": {"cache_read": 0.05},
+             "claude-opus-5-5": {"cache_read": 0.05}, "claude-sonnet-5-5": {"cache_read": 0.05},
+             "claude-fable-5": {}, "claude-opus-5": {}, "claude-opus-4-8": {}, "claude-opus-4-7": {}, "claude-opus-4-6": {}, "claude-opus-4-5": {},
+             "claude-sonnet-5": {}, "claude-sonnet-4-6": {}, "claude-haiku-5-5": {}, "claude-haiku-4-5": {}}
 PEER = re.compile(r'<cross-session-message\b[^>]*\bfrom-name="([^"]*)"[^>]*>\s*(.*?)\s*(?:</cross-session-message>|$)', re.S)
 PHONE, WEB, PANEL = "Dall'utente via telefono", "Dall'utente via web app", "Dall'utente via PC."
 
@@ -93,6 +101,21 @@ def mult(model):
     if best:
         out.update(models[best])
     return out
+
+
+def has_row(model):
+    """True se il modello ha una riga sua: il nome intero, con al piu' la data o la variante dopo («-20261201», «[1m]»).
+    Il prefisso non basta: «claude-opus-5» non e' la riga di un «claude-opus-5-7» uscito dopo."""
+    mult(model)   # carica ECON
+    return re.sub(r"(-\d{8})?(\[[^\]]*\])?$", "", str(model or "")) in ECON[1]
+
+
+def signature(autos):
+    """La firma di una cache dei conti: l'elenco delle automazioni e i pesi, riletti adesso. Se cambia uno dei due, i
+    conti gia' fatti non valgono piu' e si rifanno (28/12/2026: prima un peso corretto valeva solo per le righe nuove)."""
+    global ECON
+    ECON = economics()
+    return hashlib.sha1(json.dumps([autos, ECON], sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
 
 
 def eq_of(usage, model):
@@ -211,7 +234,7 @@ def _add(buckets, hour, kind, name, runs=0, eq=0):
 
 def scan(now=None, cache=None):
     """Aggiorna e restituisce la cache: {files: {path: {off, last, cur, model, after_compact}}, turns: {sid: [[ts,
-    kind, name], …]}, buckets: {ora: {"kind\\tname": [turni, eq]}}}."""
+    kind, name], …]}, buckets: {ora: {"kind\\tname": [turni, eq]}}, models: {ora: {modello: [risposte, eq]}}}."""
     now = time.time() if now is None else now
     p = state_path()
     if cache is None:
@@ -220,10 +243,11 @@ def scan(now=None, cache=None):
         except (OSError, ValueError):
             cache = {}
     autos = automations()
-    sig = hashlib.sha1(json.dumps(autos, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
-    if cache.get("autos") != sig:   # l'elenco e' cambiato: i turni gia' contati si riassegnano da capo
+    sig = signature(autos)
+    if cache.get("autos") != sig:   # l'elenco o i pesi sono cambiati: i turni gia' contati si rifanno da capo
         cache = {"autos": sig}
     files, turns, buckets = cache.setdefault("files", {}), cache.setdefault("turns", {}), cache.setdefault("buckets", {})
+    models = cache.setdefault("models", {})
     oldest = now - KEEP_DAYS * 86400
     mains, subs = [], []
     for d in master_dirs():
@@ -293,6 +317,10 @@ def scan(now=None, cache=None):
                 if model and not model.startswith("<"):
                     f["model"] = model
                 eq = eq_of(u, model or f["model"])
+                if hour and model and not model.startswith("<"):
+                    mb = models.setdefault(hour, {}).setdefault(model, [0, 0])
+                    mb[0] += 1
+                    mb[1] += eq
                 if f.get("after_compact") and not sub:
                     f["after_compact"] = False
                     _add(buckets, hour, "automazione", "compattazioni", eq=eq)
@@ -307,6 +335,7 @@ def scan(now=None, cache=None):
         files[k] = f
     cut = time.strftime("%Y-%m-%dT%H", time.localtime(oldest))
     cache["buckets"] = {h: v for h, v in buckets.items() if h >= cut}
+    cache["models"] = {h: v for h, v in models.items() if h >= cut}
     iso_cut = dt.datetime.fromtimestamp(oldest, dt.timezone.utc).strftime("%Y-%m-%dT%H")
     cache["turns"] = {s: [t for t in v if str(t[0]) >= iso_cut][-500:] for s, v in turns.items()}
     cache["turns"] = {s: v for s, v in cache["turns"].items() if v}
@@ -466,7 +495,7 @@ def week_origins(accounts, now=None, budget=WEEK_BUDGET_S):
     except (OSError, ValueError):
         cache = {}
     autos = automations()
-    sig = hashlib.sha1(json.dumps(autos, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
+    sig = signature(autos)
     if cache.get("autos") != sig:
         cache = {"autos": sig}
     accs = cache.setdefault("accounts", {})
@@ -576,7 +605,14 @@ def report(cache, days=7, now=None):
             h = hashlib.sha1(o["name"].encode()).hexdigest()[:8]
             alerts.append({"key": f"quota:master-fuori-elenco:{h}", "text": f"Un'automazione non in elenco gira sulla master: {o['name'][15:]}"[:200].rstrip(),
                            "prompt": f"In supervisor quota --master c'è un'automazione non in elenco («{o['name']}»). Dimmi da dove parte e se va aggiunta all'elenco o fermata."})
-    return {"days": days, "total_eq": total, "automations_eq": auto_eq, "automations_share": round(auto_eq / total, 4) if total else 0,
+    norow = {}
+    for h, ms in (cache.get("models") or {}).items():
+        for model, (n, eq) in ms.items() if h >= since else ():
+            if not has_row(model):
+                o = norow.setdefault(model, {"model": model, "replies": 0, "eq": 0})
+                o["replies"] += n
+                o["eq"] += eq
+    return {"days": days, "models_without_row": sorted(norow.values(), key=lambda o: -o["eq"]), "total_eq": total, "automations_eq": auto_eq, "automations_share": round(auto_eq / total, 4) if total else 0,
             "hours": hours, "origins": origins, "alerts": alerts}
 
 
@@ -587,6 +623,9 @@ def fmt(n):
 
 def text_report(r):
     out = [f"Master, ultimi {r['days']} giorni: {fmt(r['total_eq'])} token eq; automazioni {round(100 * r['automations_share'])} %"]
+    for m in r["models_without_row"]:
+        out.append(f"{m['model']} non ha una riga coi suoi pesi: {m['replies']} {'risposta' if m['replies'] == 1 else 'risposte'}, {fmt(m['eq'])} contati coi pesi predefiniti "
+                   f"(lettura della cache {str(mult(m['model'])['cache_read']).replace('.', ',')}). Controlla il listino e aggiungila a EQ_MODELS.")
     for kind, label in (("automazione", "Automazioni concordate"), ("richiesta", "Richieste"), ("sessione", "Sessioni"), ("altro", "Altro")):
         rows = [o for o in r["origins"] if o["kind"] == kind]
         if not rows:

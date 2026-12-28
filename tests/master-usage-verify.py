@@ -11,6 +11,7 @@ MU5 un subagente pesa sul turno che l'ha avviato
 MU6 incrementale: una seconda lettura conta solo le righe nuove; l'elenco cambiato rifà il conto
 MU7 avvisi: automazioni oltre un quarto, un'automazione raddoppiata nelle ultime 24 ore, una non in elenco
 MU8 --json: hours[] e origins[] con name, kind, runs, share
+MU11 (supervisor-pesi-56-28-12) Opus 5.6 e Sonnet 5.6 a 0,05; un peso cambiato rifa' i conti; un modello senza riga si vede
 MU9 --notify (e il vecchio --suggest): gli avvisi come notifica «week_pace» del relay, non come suggerimenti; la
     stessa automazione al massimo una volta ogni 24 ore
 """
@@ -191,6 +192,38 @@ r10 = subprocess.run([sys.executable, "-c", "import importlib.util,json,sys; s=i
 m10 = json.loads(r10.stdout or "{}")
 T.check("MU10 economics() without fable-director: claude-fable-5-2 cache read 0.025, like claude-fable-5-1",
         m10.get("claude-fable-5-2", {}).get("cache_read") == 0.025 and m10.get("claude-fable-5-1", {}).get("cache_read") == 0.025, r10.stdout + r10.stderr)
+# MU11 (28/12/2026, supervisor-pesi-56-28-12): Opus 5.6 e Sonnet 5.6 leggono la cache a 0,05; un peso cambiato rifa' i
+# conti gia' in cache; un modello senza riga sua si vede
+for old_f in proj.glob("*.jsonl"):
+    old_f.unlink()
+(proj / "sid-a" / "subagents" / "agent-1.jsonl").unlink()
+(state / "master-usage.json").unlink()
+sid_c = proj / "sid-c.jsonl"
+sid_c.write_text("\n".join([
+    user(t0, "uno", "human"), reply(t0 + 1, "c1", inp=0, out=0, cr=1000000, model="claude-opus-5-6"),
+    reply(t0 + 2, "c2", inp=0, out=0, cr=100000, model="claude-sonnet-5-6"),
+    reply(t0 + 3, "c3", inp=0, out=0, cr=10000, model="claude-opus-4-8"), reply(t0 + 4, "c4", inp=0, out=0, model="<synthetic>"),
+    reply(t0 + 5, "c5", inp=0, out=0, cr=10000, model="claude-haiku-4-5-20251001")]) + "\n")
+d11 = json.loads(run("--json").stdout)
+T.check("MU11 supervisor-pesi-56-28-12: Opus 5.6 and Sonnet 5.6 read the cache at 0.05 (50000 + 5000), Opus 4.8 and Haiku 4.5 at 0.1 (1000 + 1000)",
+        d11["total_eq"] == 57000, str(d11["total_eq"]))
+r11 = run()
+T.check("MU11 every model has its row (also one checked at the default weights, a dated name, a synthetic error): no sentence",
+        d11["models_without_row"] == [] and "non ha una riga" not in r11.stdout, str(d11["models_without_row"]) + r11.stdout)
+with open(sid_c, "a") as f:
+    f.write(reply(t0 + 6, "c6", inp=0, out=0, cr=2000000, model="claude-opus-5-7") + "\n" + reply(NOW - 9 * 86400, "c7", inp=5, out=0, model="claude-vecchio-1") + "\n")
+d12 = json.loads(run("--json").stdout)
+r12 = run()
+T.check("MU11 a model without a row is named with its replies and what they weigh, although «claude-opus-5» is the start of its name; one used only before the period is not",
+        d12["models_without_row"] == [{"model": "claude-opus-5-7", "replies": 1, "eq": 200000}]
+        and "claude-opus-5-7 non ha una riga coi suoi pesi: 1 risposta, 200 k contati coi pesi predefiniti (lettura della cache 0,1)" in r12.stdout
+        and "claude-vecchio-1" not in r12.stdout, str(d12["models_without_row"]) + r12.stdout)
+fd = home / ".claude" / "fable-director"
+fd.mkdir()
+(fd / "model-economics.json").write_text(json.dumps({"models": {"claude-opus-5-7": {"cache_read": 0.05}}}))
+d13 = json.loads(run("--json").stdout)
+T.check("MU11 a weight that changes redoes the counts already in the cache (200000 → 100000), and the row that arrives ends the sentence",
+        d13["total_eq"] == 157000 and d13["models_without_row"] == [], f"{d13['total_eq']} {d13['models_without_row']}")
 
 T.rm(str(tmp))
 T.finish()

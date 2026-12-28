@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.287 — 2026-12-28: Opus 5.6 and Sonnet 5.6 are weighed with their own cache price (supervisor-pesi-56-28-12).**
+  - Their cache reads count 0.05 of an input token, as in the price list; they counted 0.1, so the usage of `supervisor quota --master` and the shares of the week were too high for them.
+  - `supervisor quota --master` names a model used in the period that has no weights of its own, with its replies and what they weigh; `--json` has `models_without_row`. Before, the default weights were used in silence.
+  - A weight that changes redoes the counts already kept: before, it held only for the new lines.
+  - Tests: `master-usage-verify.py` MU11.
 - **0.8.286 — 2026-12-27: a large preview, for the cover of a work; contract 1.187 (supervisor-miniatura-grande-27-12).**
   - `thumb` with `<id>:cover` gives a picture up to 1080 px wide and high, cut from the top, never enlarged, under 60 KB, in WebP where possible. It has `size: "cover"`.
   - It is made only when asked and has its own cache: the small preview is not touched.

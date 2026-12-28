@@ -279,6 +279,7 @@ vissuto, «oggi» nel calendario. Di' l'ora, non il giorno.
 - `supervisor quota --master [--json] [--days N] [--notify]` divide il consumo della master per
   origine: le automazioni concordate (elenco in `automations.json` del plugin, completato da quello
   accanto alla config), le richieste dell'utente (telefono, web app, segnalazioni, terminale), le
-  altre sessioni. Nei giri delle 8 e delle 19, `--notify` (o il vecchio `--suggest`) manda gli avvisi
+  altre sessioni. Un modello usato nel periodo e senza pesi suoi compare in una frase: va aggiunto a
+  `EQ_MODELS` col listino alla mano. Nei giri delle 8 e delle 19, `--notify` (o il vecchio `--suggest`) manda gli avvisi
   al telefono come notifica, ognuno al massimo una volta ogni 24 ore: mai come suggerimento
   `--kind quota`, che darebbe Accetta, Non ora e Mai a un avviso.
