@@ -20,6 +20,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import urllib.request
@@ -196,7 +197,7 @@ FULL = {"v": 1, "ts": int(time.time()), "host": "pc-test", "published_at": round
 share = RL.guest_by("gid", gid)
 gst = RL.guest_state(share, FULL, ROWS)
 T.check("G-R4 filtered state: only the folder's session and project, the heads-up of its session, no key of the maintainer, no link/handoff/heads_up",
-        [s["name"] for s in gst["sessions"]] == ["accordo-01"] and [p["name"] for p in gst["projects"]] == ["accordo-01"]
+        [s["name"] for s in gst["sessions"]] == ["accordo-01"] and [p["name"] for p in gst["projects"]] == ["pratiche", "accordo-01"]
         and [x["id"] for x in gst["suggestions"]] == ["s1"] and [x["session"] for x in gst["attention"]] == ["accordo-01"]
         and not ({"quota", "devices", "commitments", "recap", "approvals"} & set(gst))
         and not ({"link", "handoff", "heads_up", "advice", "next"} & set(gst["sessions"][0]))
@@ -230,6 +231,53 @@ T.check("G-R4 the fixture guest-sample.json has the shape the relay writes: same
         and set(fs["sessions"][0]) <= set(RL.GUEST_ROW_KEYS) and FIX["qr"]["m"] == "guest" and FIX["qr"]["f"]["t"] == "g-" + FIX["qr"]["g"]
         and set(FIX["confirm"]["ok"]) == set(okdoc)
         and all(len(x) == 22 for x in (FIX["qr"]["i"], FIX["qr"]["g"], qr["i"], gid)), str(set(fs) ^ set(gst)))
+
+# ---------------------------------------------------------------- G-R10 supervisor-ospite-elenco-28-12
+for n in ("accordo-02-bis", ".nascosta", "_archivio", "pozzo/dentro"):
+    (folder / n).mkdir(parents=True)
+(folder / "un-file.txt").write_text("x")
+(folder / "link-dentro").symlink_to(folder / "pozzo")
+(folder / "link-nascosta").symlink_to(folder / ".nascosta")
+(folder / "link-madre").symlink_to(folder)
+(folder / "link-rotto").symlink_to(tmp / "non-esiste")
+slug = lambda p: re.sub(r"[^A-Za-z0-9]", "-", os.path.realpath(p))  # noqa: E731
+for base, p, at in ((".claude", pratica, 1000), (".claude-ospiti", pratica, 2000), (".claude-ospiti", folder / "pozzo", 3000)):
+    d = home / base / "projects" / slug(p)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "c.jsonl").write_text("{}")
+    os.utime(d / "c.jsonl", (at, at))
+g10 = RL.guest_state(share, FULL, ROWS)["projects"]
+T.check("G-R10 supervisor-ospite-elenco-28-12: the guest's list has the shared folder and the ones right below it; never a hidden one, a file, a deeper one, a link that leads out, to a hidden one or back",
+        [p["name"] for p in g10] == ["pratiche", "accordo-01", "accordo-02-bis", "link-dentro", "pozzo"] and all(set(p) == {"path", "name", "last_used"} for p in g10)
+        and "altro" not in json.dumps(g10) and all(RL.under(folder, p["path"]) for p in g10), json.dumps(g10)[:600])
+T.check("G-R10 last_used: the last conversation in any account (the guest's is in the restricted profile), null without one",
+        {p["name"]: p["last_used"] for p in g10} == {"pratiche": None, "accordo-01": 2000, "accordo-02-bis": None, "link-dentro": 3000, "pozzo": 3000}, json.dumps(g10)[:600])
+with RL.guest_ctx(gid, guest_k):
+    op10 = RL.guest_execute(share, {"op": "projects"})
+T.check("G-R10 the op `projects` gives the same list", op10[0] and json.loads(op10[1]) == g10, str(op10)[:400])
+RL.guest_push_one(share, FULL, ROWS, force=True)
+still = RL.guest_push_one(share, FULL, ROWS)
+os.utime(home / ".claude-ospiti" / "projects" / slug(pratica) / "c.jsonl", (2500, 2500))
+moved = RL.guest_push_one(share, FULL, ROWS)
+RL.MEMO_ON = True
+RL.guest_push_one(share, FULL, ROWS)
+(folder / "nuova-pratica").mkdir()
+new = RL.guest_push_one(share, FULL, ROWS)
+RL.MEMO_ON = False
+sent = C.decrypt(node(f"g/{gid}/state"), guest_k)["projects"]
+T.check("G-R10 nothing is sent when nothing changes, nor for a date of use alone; a new folder leaves at the next push, with the dates of now",
+        (still, moved, new) == (False, False, True) and [p["last_used"] for p in sent if p["name"] == "accordo-01"] == [2500] and "nuova-pratica" in [p["name"] for p in sent],
+        str((still, moved, new)) + json.dumps(sent)[:400])
+for n in range(70):
+    (folder / f"tante-{n:02}").mkdir()
+T.check("G-R10 more than the 60 of a favourite: all of them", len(RL.guest_projects(share)) == len(sent) + 70, str(len(RL.guest_projects(share))))
+for n in range(70):
+    (folder / f"tante-{n:02}").rmdir()
+deep = dict(share, folder=str(pratica))
+for base, q in ((".claude", pratica), (".claude-ospiti", pratica), (".claude-ospiti", folder / "pozzo")):
+    T.rm(home / base / "projects" / slug(q))   # the tests below have conversations of their own
+T.check("G-R10 a shared folder the inventory does not know, with nothing below: itself alone", [p["name"] for p in RL.guest_projects(deep)] == ["accordo-01"], str(RL.guest_projects(deep)))
+
 RL.guest_push_one(share, FULL, ROWS, force=True)
 fcm_before = len(CALLS["fcm"])
 FULL2 = json.loads(json.dumps(FULL))

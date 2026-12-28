@@ -62,7 +62,7 @@ ENV = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "TMUX", "T
 ENV.update({"CC_SUPERVISOR_CONFIG": str(cfg), "HOME": str(home), "CM_HOME": str(home), "CM_TASKS_DB": str(tmp / "t.db"),
             "CM_MONITORS": str(tmp / "monitors"), "CM_SUGGESTIONS": str(tmp / "suggestions.json"), "CM_TASK_TALK_BIN": str(fake),
             "CM_RELAY_NO_PUSH": "1", "CM_RELAY_CM": str(fake), "CM_TALK_CM": str(fake), "TMUX_TMPDIR": str(tmp / "run"),
-            "CM_TMUX_ARGS": "-L monitor-verify", "XDG_RUNTIME_DIR": str(tmp / "run"), "TZ": "Europe/Rome"})
+            "CM_MONITOR_NOW": str(int(dt.datetime(2026, 11, 27, 12).timestamp())), "CM_TMUX_ARGS": "-L monitor-verify", "XDG_RUNTIME_DIR": str(tmp / "run"), "TZ": "Europe/Rome"})
 os.environ.clear()
 os.environ.update(ENV)
 time.tzset()
@@ -398,7 +398,7 @@ T.check("MO11 a background refresh returns at once with state running (ended and
         and v11.get("retry_at") is None and isinstance(v11.get("started"), int), f"{r_bg.returncode} {took11:.1f} {v11} {r_bg.stderr}")
 T.check("MO11 the lock: a second and a third request while it runs answer «già in corso» (exit 3); the command ran ONCE; at the end state ok",
         r_bg2.returncode == 3 and "già in corso" in r_bg2.stdout and r_bg3.returncode == 3 and end11.get("state") == "ok"
-        and end11.get("message") == "finito" and lines_of(mark11) == ["giro"] and len(wait_rows("lento", 1)) == 1,
+        and end11.get("message") == "nessun valore nuovo — finito" and lines_of(mark11) == ["giro"] and len(wait_rows("lento", 1)) == 1,
         f"{r_bg2.returncode} {r_bg2.stdout} {r_bg3.returncode} {end11} {lines_of(mark11)}")
 r_again = mo("refresh", "lento", "--wait")
 T.check("MO11 with --refresh-min-interval 0 the next request runs (the lock was released)",
@@ -468,7 +468,7 @@ T.check("MO14 from the app: starts in the background and answers the card with r
         and set(card14) == set(json.loads(t_o)) and ok_r2 and card14b["refresh"]["state"] == "running"
         and card14b["refresh"]["started"] == card14["refresh"]["started"], f"{ok_r} {took14:.1f} {t_r[:200]} {ok_r2} {t_r2[:120]}")
 T.check("MO14 a command text sent by the app (text, cmd, refresh.cmd, timeout_s) is never run and never written: only def.json's command ran, once",
-        end14.get("state") == "ok" and end14.get("message") == "fatto" and lines_of(mark14) == ["giro"] and not evil14.exists()
+        end14.get("state") == "ok" and end14.get("message") == "nessun valore nuovo — fatto" and lines_of(mark14) == ["giro"] and not evil14.exists()
         and d14 == {"cmd": f"echo giro >> {mark14}; sleep 2; echo fatto", "timeout_s": 180, "min_interval_s": 30}
         and end14.get("timeout_s") == 180 and len(wait_rows("da-app", 1)) == 1, f"{end14} {lines_of(mark14)} {evil14.exists()} {d14}")
 ok_s, t_s = RL.execute({"op": "monitor_refresh", "arg": "da-app", "device": "phone", "by": "maintainer"})

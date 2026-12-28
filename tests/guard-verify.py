@@ -64,6 +64,8 @@ unproven_file = tmp / "unproven.json"   # 1.118: `task unproven --json` risponde
 # 16/10/2026: `task auto-close` (una volta l'ora) in un registro a parte: le altre prove contano le riprese
 stall_file = tmp / "stalled.json"   # 22/10/2026: `task stall-check --json` risponde con questo file, se c'e'
 fake_cm.write_text(f'#!/bin/sh\nif [ "$1 $2" = "task auto-close" ]; then echo "$*" >> "{autoclose_log}"; exit 0; fi\n'
+                   f'if [ "$1 $2" = "monitor stale-check" ]; then echo "$*" >> "{tmp / "monitor.log"}"; echo "prezzi: Fermo dal 9/12"; exit 0; fi\n'
+                   f'if [ "$1 $2" = "task remeasure" ]; then echo "$*" >> "{tmp / "remeasure.log"}"; exit 0; fi\n'
                    f'if [ "$1 $2" = "task tidy" ]; then echo "$*" >> "{tidy_log}"; exit 0; fi\n'
                    f'if [ "$1 $2" = "task silenzio-check" ]; then echo "$*" >> "{silence_log}"; exit 0; fi\n'
                    f'if [ "$1 $2" = "task resettle" ]; then echo "$*" >> "{resettle_log}"; exit 0; fi\n'
@@ -114,6 +116,12 @@ def guard(*args, now=NOW):
 write_quota(60.0)
 r = guard("run")
 T.check("GU1 below the threshold: no message, no state", r.returncode == 0 and not CALLS["sendMessage"] and not (state / "guard.json").exists(), r.stdout + r.stderr)
+
+T.check("GU1 supervisor-monitor-fermi-28-12: every pass runs «monitor stale-check» and writes its lines in guard.log",
+        (tmp / "monitor.log").read_text().splitlines() == ["monitor stale-check"] and "monitor prezzi: Fermo dal 9/12" in (state / "guard.log").read_text(), "")
+
+T.check("GU1 supervisor-rimisura-28-12: the round of the 10 minutes starts «task remeasure --run»",
+        T.wait_until(lambda: (tmp / "remeasure.log").exists() and (tmp / "remeasure.log").read_text().splitlines() == ["task remeasure --run --log"], 10), "")
 
 # GU2
 write_quota(97.0)

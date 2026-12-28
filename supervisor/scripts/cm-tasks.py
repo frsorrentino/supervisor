@@ -346,7 +346,7 @@ def connect(create=True):
     con = sqlite3.connect(str(p), timeout=10)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA journal_mode=WAL")
-    con.executescript(SQL + WORKS_SQL)
+    con.executescript(SQL + WORKS_SQL + REMEASURE_SQL)
     cols = {r[1] for r in con.execute("PRAGMA table_info(pauses)")}   # 1.77 (22/10): una pausa che aspetta la persona, dall'inizio vero
     if "waits" not in cols:
         con.execute("ALTER TABLE pauses ADD COLUMN waits TEXT")
@@ -2414,6 +2414,9 @@ exec(compile(_PART_CLOSING.read_text(encoding="utf-8"), str(_PART_CLOSING), "exe
 # 27/12/2026 (supervisor-lavori-per-aree-27-12): i lavori di una sessione per area, la fila, i file (contratto 1.184)
 _PART_WORKS = HERE / "cm-tasks-works.py"
 exec(compile(_PART_WORKS.read_text(encoding="utf-8"), str(_PART_WORKS), "exec"))
+# 28/12/2026 (supervisor-rimisura-28-12): un controllo con una data su un lavoro chiuso (contratto 1.191)
+_PART_REMEASURE = HERE / "cm-tasks-remeasure.py"
+exec(compile(_PART_REMEASURE.read_text(encoding="utf-8"), str(_PART_REMEASURE), "exec"))
 
 
 PROVE_RANGE_RE = re.compile(r"#?(\d{1,12})(?:-#?(\d{1,12}))?")
@@ -3355,7 +3358,7 @@ def _flag(args, name):
 
 def main(argv):
     if not argv or argv[0] in ("-h", "--help", "help"):
-        print(__doc__.strip() + "\n\nLavori per area:" + WORKS_DOC.rstrip())
+        print(__doc__.strip() + "\n\nLavori per area:" + WORKS_DOC.rstrip() + "\n\nRimisure:" + REMEASURE_DOC.rstrip())
         return 0
     verb, args = argv[0], list(argv[1:])
     as_json = _flag(args, "--json")
@@ -3367,6 +3370,8 @@ def main(argv):
     con = connect()
     if verb in WORKS_VERBS:
         return works_cli(con, verb, args, as_json)
+    if verb == "remeasure":
+        return remeasure_cli(con, args, as_json)
     if verb == "pagella":
         print(json.dumps(pagella(con), ensure_ascii=False))
         return 0
@@ -3729,9 +3734,13 @@ def main(argv):
         print(json.dumps(res, ensure_ascii=False) if as_json else f"{args[0]}: {'green' if rc == 0 else 'red'} (exit {rc})")
         return 0 if rc == 0 else 1
     if verb == "done":
-        constraint = _opt(args, "--constraint")
+        constraint, again = _opt(args, "--constraint"), _opt(args, "--remeasure")
+        whens = parse_whens(again) if again is not None else []   # prima di chiudere: una data sbagliata non chiude niente
         green, res = done(con, args[0], constraint)
         print(json.dumps(res, ensure_ascii=False) if as_json else f"{args[0]}: {res['outcome']} — {res['reason']}")
+        if green and whens:
+            before, rc = remeasure_add(con, args[0], whens, before=(0, res["proof"]["value"].splitlines()[-2]))
+            print(remeasure_said(args[0], whens, before, rc), file=sys.stderr if as_json else sys.stdout)
         return 0 if green else 1
     if verb in ("withdraw", "ritira"):   # 1.129: la carta chiusa dalla persona senza ok
         by, reason = _opt(args, "--by"), _opt(args, "--reason") or ""

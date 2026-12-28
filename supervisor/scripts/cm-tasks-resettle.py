@@ -101,7 +101,7 @@ def resettle(con, now_=None, interval=RESETTLE_S, budget=RESETTLE_BUDGET_S):
     return out
 
 
-def _resettle_log(text):
+def _resettle_log(text, who="resettle"):
     """Le righe del giro in <state_dir>/guard.log, nella forma di quelle della guardia (lancia il giro staccato)."""
     cm_, cfg = _cfg()
     if not cm_:
@@ -109,7 +109,7 @@ def _resettle_log(text):
     try:
         with open(Path(cm_.expand(cfg["state_dir"])) / "guard.log", "a") as f:
             for line in text.splitlines():
-                f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} resettle: {line}\n")
+                f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%S')} {who}: {line}\n")
     except (OSError, KeyError):
         pass
 

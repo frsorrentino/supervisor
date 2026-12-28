@@ -324,3 +324,21 @@ of release, push, deploy, merge, publishing, payments, invoices or sending to a 
 morning recap has the section «SILENZIO ASSENSO». For 14 days a `task add` of a bug on the same
 project proposes `supervisor task defect-of NEW OLD`, to link the defect to the task closed in
 silence.
+
+## A check with a date
+
+Some outcomes show later: the traffic of the day after, the errors of a week. Who
+closes a task can leave a check with a date: `supervisor task done ID --remeasure
+1d,7d`, or at any time `supervisor task remeasure ID --at WHEN[,WHEN] [--cmd CMD]
+[--label T] [--timeout S]` (`1d`, `12h`, `30m`, `YYYY-MM-DD[THH:MM]`, `HH:MM`). With
+no `--cmd` it is the task's own check; with it, the command runs in the folder where
+it was written. It runs at once: the last line printed is the value of before, and a
+command that does not start is refused there. When its time comes the guard runs it
+again (`nice`, in its round of the 10 minutes), at the first chance if the PC was off.
+Exit 0: it held, a line in the task and in the evening recap, no message. Anything
+else: it did not hold, one message to the task's session and to the master with both
+values. A command that no longer starts, or times out, is «not measured», which is
+not «did not hold». A script that cannot measure (no network, the source does not
+answer) exits 124: that too is «not measured», any other code but 0 is «did not hold».
+The task never reopens by itself. `--list [ID] [--json]` shows
+them, `ID --cancel` removes the ones that wait (28/12/2026, supervisor-rimisura-28-12).

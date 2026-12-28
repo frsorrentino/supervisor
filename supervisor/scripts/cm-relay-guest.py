@@ -41,7 +41,7 @@ GUEST_ALERTS = ("apertura", "tetto")
 # claude.ai, handoff, advice, heads_up, changes, next carry the maintainer's context or other clients' names)
 GUEST_ROW_KEYS = ("id", "name", "account", "project", "state", "since", "turn_started", "tool", "tool_note", "question",
                   "outcome", "model", "effort", "context", "icon", "color", "suggestion", "fallback", "works_rev")
-GUEST_PROJECT_KEYS = ("path", "name", "last_used")
+GUEST_PROJECTS_MAX = 200   # subfolders in the guest's list, the most recent (the maintainer's favourites keep 60: his state is far bigger)
 _GUEST_LOCK = threading.Lock()
 
 
@@ -550,6 +550,34 @@ def guest_mark(full, rows):
             s["guest"] = hit
 
 
+def guest_projects(share):
+    """The folders the guest sees, for its state and for the op `projects`: the shared folder and the ones right below it
+    (28/12/2026, supervisor-ospite-elenco-28-12: the inventory knows only the folder of a client, not the 50 pratiche in
+    it). The subfolders are those of a favourite group (cm-fav); never a hidden one nor a link that leads outside, to a
+    hidden folder or back to the shared one. last_used: the last conversation in any account, null without one."""
+    root = share["folder"].rstrip("/")
+    real = os.path.realpath(root)
+
+    def scan():
+        subs = _load("cm-fav")._children(CFG, root, limit=None) if os.path.isdir(root) else []
+        subs = [x for x in subs if under(root, x["path"])
+                and not any(c.startswith(".") for c in os.path.relpath(os.path.realpath(x["path"]), real).split(os.sep))]
+        out = []
+        for p in [root] + sorted(x["path"] for x in subs[:GUEST_PROJECTS_MAX]):
+            used = [t for t in (last_used_of(p, a) for a in CFG.get("accounts") or {"": {}}) if t]
+            out.append({"path": p, "name": os.path.basename(p), "last_used": max(used, default=None)})
+        return out
+    return _memo("guest_projects:" + real, scan, ttl=120, deps=(real,))
+
+
+def guest_same(a, b):
+    """The same guest state, for the push: a date of use that moves alone (a conversation going on writes its transcript
+    all the time) sends nothing, it leaves with the first real change; the list of folders is a real change."""
+    def slim(st):
+        return dict(st, projects=[p.get("path") for p in st.get("projects") or []]) if isinstance(st, dict) else st
+    return _same_state(slim(a), slim(b))
+
+
 def guest_state(share, full, rows, now=None):
     """The state the guest's app reads: only the sessions and the projects of its folder, its suggestions and questions,
     its usage against the cap. Nothing else of the maintainer's state (quota of the accounts, devices, tasks, recap…)."""
@@ -557,10 +585,8 @@ def guest_state(share, full, rows, now=None):
     mine = guest_rows_under(share, rows)
     sessions = [{k: s[k] for k in GUEST_ROW_KEYS if k in s} for s in (full.get("sessions") or []) if s.get("name") in mine]
     names = {s["name"] for s in sessions}
-    projects = [{k: p[k] for k in GUEST_PROJECT_KEYS if k in p} for p in (full.get("projects") or [])
-                if p.get("path") and under(share["folder"], p["path"])]
     st = share.get("settings") or {}
-    out = {"v": 1, "ts": full.get("ts") or int(now), "host": full.get("host"), "sessions": sessions, "projects": projects,
+    out = {"v": 1, "ts": full.get("ts") or int(now), "host": full.get("host"), "sessions": sessions, "projects": guest_projects(share),
            "suggestions": [x for x in (full.get("suggestions") or []) if x.get("session") in names],
            "attention": [x for x in (full.get("attention") or []) if x.get("session") in names],
            "share": full.get("share") or {}, "ops": list(GUEST_OPS),
@@ -590,7 +616,7 @@ def guest_push_one(share, full=None, rows=None, now=None, force=False):
     events, seq = S.events_between(last.get("state") or {}, state, now, int(last.get("seq") or 0) + 1)
     if not last.get("state"):   # the first state: every session would look «launched», nothing to ring for
         events, seq = [], int(last.get("seq") or 0) + 1
-    if not force and not events and _same_state(state, last.get("state")):
+    if not force and not events and guest_same(state, last.get("state")):
         return False
     rtdb("PUT", f"g/{gid}/state", C.encrypt(state, gk), {"print": "silent"})
     if events:
@@ -722,8 +748,7 @@ def guest_execute(share, cmd, now=None):
     if op == "conversations":
         return True, json.dumps(guest_conversations(share), ensure_ascii=False)
     if op == "projects":
-        items = [{k: p[k] for k in GUEST_PROJECT_KEYS if k in p} for p in inventory() if under(folder, p.get("path"))]
-        return True, json.dumps(items, ensure_ascii=False)
+        return True, json.dumps(guest_projects(share), ensure_ascii=False)
     if op == "project_new":
         # the same shape as the maintainer's (arg the parent, text the name, confirm), launched in the restricted profile
         name = str(cmd.get("text") or "").strip()

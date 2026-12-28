@@ -455,7 +455,7 @@ def works(con, session, max_bytes=None, name=None, now_=None, index=None, signs=
     RS, items = index or _deliveries_index()
     checking, night = signs or works_signs(con)
     rows = con.execute(f"SELECT * FROM tasks WHERE session IN ({_qs(s)}) ORDER BY created_at, rowid", s).fetchall() if s else []
-    hist = _histories(con, rows, s) if rows else {}
+    hist, again = (_histories(con, rows, s), remeasures_by_task(con, [r["id"] for r in rows])) if rows else ({}, {})
     area = {r["task"]: r["area"] for r in con.execute(f"SELECT task, area FROM works_meta WHERE task IN (SELECT id FROM tasks WHERE session IN ({_qs(s)}))", s)} if s else {}
     out = []
     for r in rows:
@@ -469,6 +469,8 @@ def works(con, session, max_bytes=None, name=None, now_=None, index=None, signs=
         else:
             w["state"], w["since"], w["waits"], w["chat_at"] = _state_of(r, h, t)
             w.update({"checking": checking[r["id"]]} if r["id"] in checking else {}, **({"night": True} if r["id"] in night else {}))   # 1.188
+        if r["id"] in again:   # 1.191
+            w["remeasure"] = again[r["id"]]
         if w["chat_at"] is not None and t - w["chat_at"] > WORKS_CHAT_DAYS * 86400:
             w["chat_at"] = None
         out.append(w)

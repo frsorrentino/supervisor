@@ -161,7 +161,7 @@ T.check("MT6 show: «ultimo giro: riuscito <the cron's time>», saying the value
 # MT7
 r7 = mo("refresh", "consumo", "--wait")
 a7 = show("consumo").get("refresh") or {}
-T.check("MT7 a run asked afterwards counts again: ok, its message, no external", r7.returncode == 0 and a7.get("state") == "ok" and a7.get("message") == "fatto"
+T.check("MT7 a run asked afterwards counts again: ok, its message, no external", r7.returncode == 0 and a7.get("state") == "ok" and a7.get("message") == "nessun valore nuovo — fatto"
         and a7.get("rc") == 0 and "external" not in a7 and a7.get("ended", 0) > cron, f"{r7.returncode} {r7.stdout}{r7.stderr} {a7}")
 now = int(time.time())
 (MON / "consumo" / "refresh.json").write_text(json.dumps({"state": "error", "started": now + 5, "ended": now + 6, "rc": 3, "message": "rotto"}))

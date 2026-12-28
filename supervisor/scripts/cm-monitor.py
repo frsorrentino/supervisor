@@ -6,6 +6,7 @@
                             [--refresh "CMD" [--refresh-timeout S] [--refresh-min-interval S]]
   supervisor monitor set ID --refresh "CMD" [--refresh-timeout S] [--refresh-min-interval S] | --no-refresh
   supervisor monitor refresh ID [--wait]
+  supervisor monitor set ID --late 3d           (la fonte arriva in ritardo di suo: tolleranza prima di dirlo fermo; 0 la toglie)
   supervisor monitor alert ID (--below N | --above N | --new-min | --new-max) [--series S]
   supervisor monitor alert ID --clear
   supervisor monitor point ID [--series S] VALORE [--ts EPOCA|AAAA-MM-GG[THH:MM]] [--url URL]
@@ -54,9 +55,17 @@ La testata con piu' serie e l'ultimo giro (1.147, 15/11/2026, supervisor-monitor
 della scheda sono della serie peggiore rispetto alla soglia (`value_series` ne dice il nome), le soglie scattate
 vengono dalla peggiore, e la voce in «Bacheca» la nomina. «Ultimo giro» segue l'ultima scrittura dei punti, anche
 quella di un cron che non passa da `monitor refresh` (refresh.external).
+
+Fermo (1.190, 28/12/2026, supervisor-monitor-fermi-28-12: un monitoraggio senza valori da 19 giorni diceva ancora «Settimana
+in crescita»): con `every` noto, un monitoraggio e' fermo quando dall'ultimo valore e' passato piu' del doppio di `every`,
+almeno un'ora, piu' `late`. Le ore a PC spento o sospeso non contano: le segna la guardia (`stale-check`, a ogni giro).
+Da fermo la scheda ha `stale` e `stale_since`, stato watch, la frase di qui al posto di quella di chi raccoglie, niente
+variazione ne' soglie. La guardia prova una volta il comando di aggiornamento; se i valori non tornano apre UNA voce in
+«Bacheca» (key monitor-stale:<id>), che esce da sola quando tornano.
 """
 import datetime as dt
 import fcntl
+import hashlib
 import importlib.util
 import json
 import os
@@ -89,6 +98,10 @@ REFRESH_TIMEOUT_MAX = 3600
 REFRESH_INTERVAL_MAX = 86400
 REFRESH_CMD_MAX = 1000
 REFRESH_MESSAGE_MAX = 200
+STALE_MIN_S = 3600            # 1.190: mai fermo prima di un'ora
+OFF_GAP_S = 900               # un buco piu' lungo fra due giri della guardia: il PC era spento o sospeso
+OFF_KEEP_S = 120 * 86400
+EVERY_S = {"m": 60, "min": 60, "h": 3600, "d": 86400, "g": 86400, "w": 7 * 86400}
 REFRESH_STATES = ("idle", "running", "ok", "error")
 CURRENCY = ("€", "$", "£", "EUR", "USD")
 YES = ("1", "si", "sì", "yes", "true", "ok", "y")
@@ -175,6 +188,73 @@ def ids():
         return sorted(p.name for p in root().iterdir() if p.is_dir() and ID_RE.fullmatch(p.name) and (p / "def.json").is_file())
     except OSError:
         return []
+
+
+# ------------------------------------------------------------------ fermo (1.190)
+def _clock():
+    return int(float(os.environ.get("CM_MONITOR_NOW") or time.time()))
+
+
+def seconds_of(text):
+    """«8h», «1d», «30m», «ogni 2h» in secondi; None se non si capisce."""
+    m = re.fullmatch(r"(?:ogni |every )?(\d{1,5}) ?(m|min|h|d|g|w)", str(text or "").strip().lower())
+    return int(m.group(1)) * EVERY_S[m.group(2)] or None if m else None
+
+
+def _read_json(p):
+    try:
+        x = json.loads(Path(p).read_text())
+        return x if isinstance(x, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_json(p, x):
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + f".{os.getpid()}.tmp")
+    tmp.write_text(json.dumps(x, ensure_ascii=False) + "\n")
+    os.replace(tmp, p)
+
+
+def _awake_file():
+    return root() / "acceso.json"   # {last, off: [[da, a], …]}: scritto dalla guardia
+
+
+def _gap_s():
+    try:
+        return max(OFF_GAP_S, 3 * 60 * int((CFG.get("guard") or {}).get("cron_minutes") or 5))
+    except (TypeError, ValueError):
+        return OFF_GAP_S
+
+
+def beat(now):
+    """Un giro della guardia: se dal precedente e' passato troppo tempo, in mezzo il PC era spento o sospeso."""
+    a = _read_json(_awake_file())
+    last, off = a.get("last"), [x for x in a.get("off") or [] if x[1] > now - OFF_KEEP_S]
+    if isinstance(last, int) and now - last > _gap_s():
+        off.append([last, now])
+    _write_json(_awake_file(), {"last": now, "off": off})
+
+
+def off_seconds(t0, now):
+    """I secondi a PC spento o sospeso fra t0 e now. Senza un giro recente della guardia vale spento anche la coda: appena
+    riaperto il PC niente e' fermo prima che chi raccoglie abbia potuto girare."""
+    a = _read_json(_awake_file())
+    off = list(a.get("off") or [])
+    if isinstance(a.get("last"), int) and now - a["last"] > _gap_s():
+        off.append([a["last"], now])
+    return sum(max(0, min(b, now) - max(x, t0)) for x, b in off)
+
+
+def stale_since(d, pts, now=None):
+    """L'ora dell'ultimo valore se il monitoraggio e' fermo, altrimenti None."""
+    every = seconds_of(d.get("every"))
+    if not every or d.get("example") or not pts:
+        return None
+    now = _clock() if now is None else now
+    at = max(p["ts"] for p in pts)
+    limit = max(2 * every, STALE_MIN_S) + (seconds_of(d.get("late")) or 0)
+    return at if now - at > limit and now - at - off_seconds(at, now) > limit else None
 
 
 # ------------------------------------------------------------------ formato dei numeri
@@ -347,10 +427,11 @@ def card(mid, d=None, pts=None):
         else:
             seq = [(p["ts"], p["value"]) for p in ps]
         raw.append((name, seq))
-    hits = _hits(d, raw, url_by)
+    since = stale_since(d, pts)
+    hits = [] if since else _hits(d, raw, url_by)   # 1.190: una soglia su un valore vecchio non dice niente
     main = _head(d, raw, hits)
     last = main[1][-1] if main[1] else None
-    c = {"id": mid, "title": d["title"], "form": form, "unit": unit or None, "status": "watch" if hits else "ok",
+    c = {"id": mid, "title": d["title"], "form": form, "unit": unit or None, "status": "watch" if hits or since else "ok", "stale": bool(since), "stale_since": since,
          "verdict": d.get("verdict") or None, "verdict_at": d.get("verdict_at"),
          "value": None, "delta": None, "delta_pct": None, "delta_since": None,
          "at": max((p["ts"] for p in pts), default=None), "source": d.get("source") or None, "every": d.get("every") or None,
@@ -383,6 +464,9 @@ def card(mid, d=None, pts=None):
                             "min": min(vals) if vals else None, "max": max(vals) if vals else None, "url": _url_of(d, name, url_by)})
     # 1.138: il link della scheda, quello della soglia scattata, altrimenti quello della serie principale
     c["url"] = next((h["url"] for h in hits if h.get("url")), None) or _url_of(d, main[0], url_by)
+    if since:   # il valore resta, ma la frase dice di quando e'; la variazione no
+        c["delta"], c["delta_pct"], c["delta_since"], c["verdict_at"] = None, None, None, None
+        c["verdict"] = M("monitor.stale", since=since_text(since), value=" ".join(x for x in (c["value_series"], c["value"]) if x))
     if form == "table":
         c["rows"] = [{"name": s["name"], "value": s["last"], "text": s["last_text"], "url": s["url"]} for s in c["series"]]
     return c
@@ -486,9 +570,17 @@ def _last_line(out):
     return lines[-1][:REFRESH_MESSAGE_MAX] if lines else None
 
 
+def _points_print(mid):
+    try:
+        return hashlib.sha1((_dir(mid) / "points.jsonl").read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
 def _run_refresh(mid, r, lock, started):
     """Esegue il comando tenendo il blocco, scrive l'esito e la riga di registro. Ritorna lo stato scritto."""
     rc, out, timed = None, "", False
+    before = _points_print(mid)
     try:
         p = subprocess.Popen(["nice", "-n", "19", "sh", "-c", r["cmd"]], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                              stderr=subprocess.STDOUT, text=True, errors="replace", cwd=str(Path.home()),
@@ -510,7 +602,13 @@ def _run_refresh(mid, r, lock, started):
         message = M("monitor.refresh_timeout", n=r["timeout_s"]) if timed else _last_line(out)
     except OSError as e:
         rc, message = 127, " ".join(str(e).split())[:REFRESH_MESSAGE_MAX]
+    # 1.190: uscito con 0 senza scrivere niente. Il 09/12 lo script leggeva None e il giro diceva «aggiornato»
+    nothing = rc == 0 and _points_print(mid) == before
+    if nothing:
+        message = (M("monitor.refresh_nothing") + (f" — {message}" if message else ""))[:REFRESH_MESSAGE_MAX]
     st = {"state": "ok" if rc == 0 else "error", "started": started, "ended": int(time.time()), "rc": rc, "message": message}
+    if nothing:
+        st["nothing"] = True
     try:
         write_refresh(mid, st)
     finally:
@@ -593,9 +691,74 @@ def sync(mid, c=None):
         else:
             x.pop("url", None)
         x["monitor"] = mid
+    if not (c and c.get("stale")):   # 1.190: i valori sono tornati, la voce «fermo» esce
+        x = next((x for x in d["items"] if x.get("key") == stale_key(mid)), None)
+        if x:
+            d["items"].remove(x)
+            SG.close(d, x, "resolved", now, rows)
+        d["accepted_live"].pop(stale_key(mid), None)
+        (_dir(mid) / "stale.json").unlink(missing_ok=True)
     if json.dumps(d, sort_keys=True) != before:
         SG.save(d, now)
     SG.ledger_write(rows)
+
+
+def stale_key(mid):
+    return f"monitor-stale:{mid}"
+
+
+def stale_note(mid, d, c):
+    """La voce in «Bacheca» di un monitoraggio fermo: una per fermata (stale.json lo ricorda)."""
+    SG = _load("cm-suggest")
+    now, s, key = int(time.time()), SG.load(), stale_key(mid)
+    if key in s["never"] or key in s["accepted_live"]:
+        return
+    text = f"{c['title']}: {c['verdict']}"[:SG.TEXT_MAX]
+    v = refresh_view(mid, d)
+    tried = M("monitor.stale_tried", message=v["message"] or f"rc {v['rc']}") if v else M("monitor.stale_no_refresh")
+    prompt = M("monitor.stale_prompt", title=c["title"], verdict=c["verdict"], every=d.get("every"), tried=tried, id=mid, link=c["link"] or "-")
+    SG.upsert(s, now, "monitor", key, text, prompt[:SG.PROMPT_MAX], SUGGEST_TTL_S, source="script")
+    x = next(x for x in s["items"] if x.get("key") == key)
+    if c["link"]:
+        x["link"] = c["link"]
+    x["monitor"] = mid
+    SG.save(s, now)
+
+
+def stale_check():
+    """Il giro della guardia: segna che il PC e' acceso; di ogni monitoraggio fermo prova una volta l'aggiornamento, e al
+    giro dopo, se i valori non sono tornati, avvisa. Ritorna le righe per il registro della guardia."""
+    now, out = _clock(), []
+    beat(now)
+    for mid in ids():
+        try:
+            d = need(mid)
+            v = refresh_view(mid, d)   # prima della scheda: un giro che finisce in mezzo ha gia' scritto i valori
+            c = card(mid, d)
+            f = _dir(mid) / "stale.json"
+            st = _read_json(f)
+            if not c["stale"]:
+                if st:
+                    sync(mid, c)
+                    out.append(f"{mid}: i valori sono tornati")
+                continue
+            if not st:
+                sync(mid, c)   # la voce di una soglia sul valore vecchio esce
+                st = {"since": c["stale_since"], "seen": now}
+                _write_json(f, st)
+            if st.get("noticed") or (v and v["state"] == "running"):
+                continue
+            if v and not st.get("tried"):
+                _write_json(f, dict(st, tried=now))
+                if start_refresh(mid)[0] in ("started", "running"):
+                    out.append(f"{mid}: fermo, provo l'aggiornamento")
+                    continue
+            stale_note(mid, d, c)
+            _write_json(f, dict(st, tried=st.get("tried") or now, noticed=now))
+            out.append(f"{mid}: {c['verdict']}")
+        except (Bad, OSError) as e:
+            out.append(f"{mid}: {e}")
+    return out
 
 
 # ------------------------------------------------------------------ comandi
@@ -642,6 +805,7 @@ def cmd_add(argv):
     mid = check_id(argv.pop(0) if argv else "")
     title, form, unit = _opt(argv, "--title"), _opt(argv, "--form"), _opt(argv, "--unit")
     series, source, every, mx = _opt(argv, "--series"), _opt(argv, "--source"), _opt(argv, "--every"), _opt(argv, "--max")
+    late = _opt(argv, "--late")
     example = _flag(argv, "--example")
     real = _flag(argv, "--real")
     refresh, r_timeout, r_interval = _opt(argv, "--refresh"), _opt(argv, "--refresh-timeout"), _opt(argv, "--refresh-min-interval")
@@ -674,6 +838,13 @@ def cmd_add(argv):
         d["source"] = source.strip()[:SOURCE_MAX]
     if every is not None:
         d["every"] = every.strip()[:20]
+    if late is not None:   # 1.190
+        if late.strip() in ("0", ""):
+            d.pop("late", None)
+        elif not seconds_of(late):
+            raise Bad(M("monitor.bad_late", value=late[:20]))
+        else:
+            d["late"] = late.strip()
     if mx is not None:
         d["max"] = _num(mx, "--max")
     if example or real:
@@ -865,9 +1036,19 @@ def cmd_refresh(argv):
         print(M("monitor.refresh_started", id=mid))
         return 0
     ok = info["rc"] == 0
+    if ok and info.get("nothing"):
+        print(f"{mid}: {info['message']}")
+        return 0
     print(M("monitor.refresh_done" if ok else "monitor.refresh_failed", id=mid, rc=info["rc"], message=info["message"] or "-"),
           file=sys.stdout if ok else sys.stderr)
     return 0 if ok else 1
+
+
+def cmd_stale_check(argv):
+    """Interno, della guardia (`guard run`)."""
+    for line in stale_check():
+        print(line)
+    return 0
 
 
 def cmd_line(argv):
@@ -885,7 +1066,8 @@ def cmd_remove(argv):
 
 def main(argv):
     fn = {"add": cmd_add, "alert": cmd_alert, "point": cmd_point, "verdict": cmd_verdict, "list": cmd_list,
-          "show": cmd_show, "line": cmd_line, "remove": cmd_remove, "set": cmd_set, "refresh": cmd_refresh}.get(argv[0] if argv else "")
+          "show": cmd_show, "line": cmd_line, "remove": cmd_remove, "set": cmd_set, "refresh": cmd_refresh,
+          "stale-check": cmd_stale_check}.get(argv[0] if argv else "")
     if not fn:
         print(__doc__)
         return 2

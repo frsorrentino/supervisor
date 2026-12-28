@@ -2,6 +2,21 @@
 
 ## 0.3.x
 
+- **0.8.291 — 2026-12-28: a guest sees the folders inside the shared one (supervisor-ospite-elenco-28-12, contract 1.192).**
+  - `projects` in the guest's state and in its op `projects`: the shared folder and every folder right below it, with the date of the last conversation in any account. Before, only the folders of the inventory: of a client's folder, just the folder itself.
+  - Never a hidden folder, nor a link that leads outside. A new folder arrives with the next push; no new QR.
+  - The guest's state is not sent again when only a date of use moves.
+  - Tests: `guest-relay-verify.py` G-R10.
+- **0.8.291 — 2026-12-28: a closed task can leave a check with a date (supervisor-rimisura-28-12, contract 1.191).**
+  - `supervisor task remeasure ID --at 1d,7d [--cmd CMD] [--label T] [--timeout S]`, or `task done ID --remeasure 1d,7d`. The command runs at once (the value of before), then the guard runs it again when its time comes, also after the PC was off: it held, it did not hold, or not measured.
+  - It held: a line in the task and in the evening recap. Otherwise one message to the task's session and to the master, with both values. The task never reopens by itself.
+  - `task remeasure --list [ID] [--json]`, `task remeasure ID --cancel`. A work in `works` and `works_all` has `remeasure`; the command never leaves the PC.
+  - Tests: `rimisura-verify.py` RM1-RM10, `guard-verify.py` GU1.
+- **0.8.291 — 2026-12-28: a monitor that gets no values says it has stopped (supervisor-monitor-fermi-28-12, contract 1.190).**
+  - With `every` known, a monitor is stopped when more than twice that time (an hour at least) has passed since the last value. The hours with the PC off or asleep do not count. `monitor set ID --late 3d` for a source that is late by itself.
+  - Stopped: `stale` and `stale_since` on the card (always there), the sentence «Stopped since 9/12, last value 165» in place of the collector's, no delta, no thresholds. The guard tries the refresh once; if no value arrives, one item in «Board», which leaves when values are back.
+  - A refresh that exits 0 without writing a value says «no new value».
+  - Tests: `monitor-fermi-verify.py` MF1-MF8, `guard-verify.py` GU1.
 - **0.8.289 — 2026-12-28: the state says which device can sign a root command (supervisor-root-dispositivo-28-12, contract 1.189).**
   - `/state.root_device` `{id, name, kind, since}`: the device whose signature the service last accepted, or whose registration was confirmed at the PC. Null when it is not known, when the device is no longer paired, when the service is not there.
   - The `root_request` event carries `root_device` `{id, name}`. The service, who can sign and the ops do not change.

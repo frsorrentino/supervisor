@@ -134,14 +134,14 @@ def _recent(d):
         return 0.0
 
 
-def _children(cfg, p):
+def _children(cfg, p, limit=FAV_CHILDREN_MAX):
     skip = set(cfg["workspace"].get("excluded_dirs") or []) | {"_archivio"}
     try:
         subs = [x for x in os.scandir(p) if x.is_dir(follow_symlinks=True) and not x.name.startswith(".") and x.name not in skip]
     except OSError:
         return []
     subs.sort(key=lambda x: (-_recent(x.path), x.name))
-    return [{"path": os.path.join(p, x.name), "name": x.name, "open": False, "session": None} for x in subs[:FAV_CHILDREN_MAX]]
+    return [{"path": os.path.join(p, x.name), "name": x.name, "open": False, "session": None} for x in subs[:limit]]
 
 
 def scan(cfg):

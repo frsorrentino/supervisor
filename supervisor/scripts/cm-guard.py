@@ -412,6 +412,12 @@ def run():
                              stderr=subprocess.DEVNULL, start_new_session=True)
         except OSError:
             pass
+        # 28/12/2026 (supervisor-rimisura-28-12): i controlli con una data arrivata, staccati anche loro
+        try:
+            subprocess.Popen([CM_BIN, "task", "remeasure", "--run", "--log"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+        except OSError:
+            pass
         unproven_alerts(t)
     # 16/10/2026: una volta l'ora i compiti aperti da piu' di 6 ore col controllo verde si chiudono (`task auto-close`)
     stamp = state_path().with_name("auto-close.stamp")
@@ -434,6 +440,12 @@ def run():
             pass
     stalled_alerts(t)
     plugin_alerts(t)
+    try:   # 28/12/2026 (supervisor-monitor-fermi-28-12): i monitoraggi senza valori da troppo tempo; segna anche il PC acceso
+        r = subprocess.run([CM_BIN, "monitor", "stale-check"], capture_output=True, text=True, timeout=120)
+        for line in r.stdout.strip().splitlines():
+            log("monitor " + line)
+    except (OSError, subprocess.SubprocessError):
+        pass
     if changed:
         save_state(st)
     return 0

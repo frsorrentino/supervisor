@@ -1930,3 +1930,23 @@ Contract 1.189 (28/12/2026, asked by the maintainer from the web app at 15:03: a
 - **Event `root_request`**: `root_device` `{id, name}`, absent when not known. Compare the `id`: two devices can have the same name.
 - It is only a hint for the screen: any device may still send `root_approva`, and the service alone checks the signature.
 - Fixture: `root-sample.json` (`root_device`, and the events). Test: `tests/root-verify.py` RT14.
+
+Contract 1.190 (28/12/2026, task supervisor-monitor-fermi-28-12: a monitor with no value for 19 days still said «Settimana in crescita»). Additive, `v` stays 1.
+
+- **The card of a monitor** (op `monitors`, with and without `arg`; `monitor list --json`, `monitor show --json`) gets **`stale`** (true or false, always there) and **`stale_since`** (the epoch of the last value, null when `stale` is false). Stopped = with `every` known («8h», «1d», «30m»), more than twice `every` since the last value, an hour at least, plus the tolerance `late` of a source that is late by itself (`supervisor monitor set ID --late 3d`, `0` removes it). The hours with the PC off or asleep do not count: the guard marks them (`monitors/acceso.json`). Never for a monitor with no `every`, with no value, or an example.
+- **While it is stopped**: `status` is `watch`, `verdict` is supervisor's («Fermo dal 9/12, ultimo valore 165 utenti») with `verdict_at` null, `delta`, `delta_pct` and `delta_since` are null, `hits` is empty (the item of a threshold leaves «Board»). `value` and `series` stay. `/state.monitors.watch` counts it. An app that does not know the fields already shows the sentence.
+- **The notice**: at its pass the guard runs the refresh command once, if there is one; at the next pass, with no new value, ONE item in `state.suggestions`: `kind: monitor`, `key: monitor-stale:<id>`, with `link`. It does not come back for the same stop, and leaves by itself when values are back.
+- **`refresh.message`** of a run that exits 0 without writing anything begins with «nessun valore nuovo»; `state` stays `ok`.
+- Fixture: `cmd-result-sample.json` …1310, …1311, …1320 (the two fields). Test: `tests/monitor-fermi-verify.py` (MF1-MF8).
+
+Contract 1.191 (28/12/2026, task supervisor-rimisura-28-12: a closed task leaves a check with a date, and supervisor runs it again by itself). Additive, `v` stays 1.
+
+- **`remeasure`** on a work of the ops `works` and `works_all`, absent when there is none: `[{at, label, state, before, value, measured_at}]`, by date. `at` (epoch) when it has to run; `label` a short name or null; `state` `waiting | held | broken | unmeasured`: it waits, it held (exit 0), it did not hold, the command did not start or timed out; `before` the last line printed when it was written, `value` the one of now, at most 200 characters, null while it waits; `measured_at` (epoch) or null, later than `at` when the PC was off. `works_rev` and `works_all_rev` change with it.
+- It is a read: no op writes, moves or removes one. The command is written only from the CLI of this PC (`supervisor task remeasure`, `supervisor task done --remeasure`) and is in no answer.
+- Test: `tests/rimisura-verify.py` (RM1-RM10).
+
+Contract 1.192 (28/12/2026, task supervisor-ospite-elenco-28-12, reported by the maintainer: whoever enters a client's folder with the QR saw only the folder itself, not the pratiche in it). Same shape, `v` stays 1.
+
+- **`projects` of a guest** (`g/<gid>/state` and the op `projects`, the same list): the shared folder first, then every folder right below it, by name, `{path, name, last_used}`; at most the 200 most recent. It no longer depends on the inventory of the PC. `last_used`: the last conversation in that folder in any account, null without one. Never a hidden folder, an excluded one (`workspace.excluded_dirs`, `_archivio`), a deeper one, nor a link that leads outside, to a hidden folder or back to the shared one.
+- A new folder is in the next push, with no new pairing. The state leaves only when it changes, and a `last_used` that moves alone is not a change: it leaves with the next one.
+- Test: `tests/guest-relay-verify.py` (G-R10).

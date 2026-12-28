@@ -314,7 +314,7 @@ def selftest_relay(as_json=False):
         RL.guest_push_one(share, full, rows, force=True)
         gstate = C.decrypt(bus.get(f"g/{gid}/state"), gk)
         res["stato_filtrato"] = ([s["name"] for s in gstate["sessions"]] == ["accordo-01"]
-                                 and [p["name"] for p in gstate["projects"]] == ["accordo-01"]
+                                 and [p["name"] for p in gstate["projects"]] == [folder.name, "accordo-01"]
                                  and not ({"quota", "devices", "commitments", "recap", "approvals"} & set(gstate))
                                  and not ({"link", "handoff", "heads_up"} & set(gstate["sessions"][0])))
         n0 = len(fcm)
