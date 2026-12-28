@@ -1189,7 +1189,7 @@ def fit_state(state, max_kb=8):
     """Sotto il tetto, togliendo in ordine: le sessioni finite piu' vecchie (restano le KEEP_GONE piu' recenti);
     i progetti oltre i primi dieci; `done` e `next` del recap a RECAP_CUT caratteri, a fine parola; `full` degli
     esiti a 300 caratteri, poi uguale a `short`; le voci del recap dal fondo, ma mai l'ultima; poi tutte le finite,
-    i campi facoltativi delle sessioni e i progetti. MAI una sessione viva (06/10), mai la
+    i campi facoltativi delle sessioni e i progetti; per ultimi tool_note e il corpo delle domande. MAI una sessione viva (06/10), mai la
     domanda: se non basta, lo stato resta sopra il tetto. 1.7 (14/09, dall'app): le voci del recap cadevano per prime, e con 9 sessioni e
     10 progetti il polso non aveva mai il recap («Ascolta il recap» assente). Prima ancora `full` cadeva per
     primo: con dieci sessioni finite ogni esito era la sola riga corta. Una sessione finita che esce dallo stato
@@ -1197,9 +1197,6 @@ def fit_state(state, max_kb=8):
     # 24/10 (supervisor-app: state-1 a 8203 B col suo conto): published_at lo aggiunge _push dopo il taglio, il suo
     # posto si tiene qui
     cap = max_kb * 1024 - PUBLISHED_AT_BYTES
-    if size_of(state) > cap:   # 1.101: il corpo del dialogo e' il primo a cadere; `what` resta, come la domanda
-        for s in state.get("sessions") or []:
-            (s.get("question") or {}).pop("body", None)
     # 1.173: delle richieste di root si accorcia solo la coda dell'uscita (a ROOT_CODA_CUT battute, poi via, con
     # troncato vero); la richiesta e il suo comando restano sempre interi
     for cut in (ROOT_CODA_CUT, 0):
@@ -1337,7 +1334,7 @@ def fit_state(state, max_kb=8):
         if fits():
             return state
     for s in state["sessions"]:
-        s["suggestion"], s["goal"], s["tool_note"] = None, None, None
+        s["suggestion"], s["goal"] = None, None
         s.pop("heads_up", None)
         if s.get("advice"):
             s["advice"]["reason"] = ""
@@ -1349,6 +1346,24 @@ def fit_state(state, max_kb=8):
     if fits():
         return state
     state["projects"] = []
+    if fits():
+        return state
+    # 28/12/2026 (supervisor-tool-note-tetto-22-12): che cosa sta facendo una sessione al lavoro (120 caratteri) e il corpo di
+    # una domanda di permesso (600, finche' e' aperta) cadono per ultimi, e solo se cosi' lo stato rientra. Con piu' sessioni
+    # vive e gli impegni, che restano interi, lo stato sta sempre sopra il tetto: toglierli non serviva a niente e
+    # sull'app non arrivavano mai
+    kept = []
+    for s in state["sessions"]:
+        for d, k, empty in ((s.get("question") or {}, "body", False), (s, "tool_note", True)):
+            if d.get(k):
+                kept.append((d, k, d[k]))
+                if empty:
+                    d[k] = None
+                else:
+                    d.pop(k)
+    if not fits():
+        for d, k, v in kept:
+            d[k] = v
     return state
 
 

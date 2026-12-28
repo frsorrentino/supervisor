@@ -2,6 +2,9 @@
 
 ## 0.3.x
 
+- **0.8.293 — 2026-12-28: what a session is doing reaches the app also when the state is over its cap (supervisor-tool-note-tetto-22-12).**
+  - `tool_note` of the sessions at work and the text of an open permission question leave the state last, and only if that brings it under the cap. With several sessions the state is always over it, so they never arrived.
+  - Tests: `tetto-stato-verify.py` TS1-TS4.
 - **0.8.292 — 2026-12-28: the guest's sessions search, open pages and run commands without asking (supervisor-ospite-permessi-28-12).**
   - WebSearch, WebFetch and Bash are allowed in the restricted profile. Before, every page and search asked again, because `--restricted` does not read the «don't ask again» rules saved in the folder.
   - The fence is the same: nothing outside the shared folder, no network for the commands. A host asked by a command is now refused instead of asked, and WebFetch refuses the addresses of the home network and of Tailscale. Writing in the folder's `.claude/` still asks.

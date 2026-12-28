@@ -66,10 +66,13 @@ T.check("permesso_esplicito the attention entry shows what is approved", st["att
 ev, _ = S.events_between({"sessions": []}, {"sessions": [dict(st["sessions"][0])], "quota": {}}, 200)
 qe = [e for e in ev if e["kind"] == "question"]
 T.check("permesso_esplicito the notification's text is what is approved, not the question", qe and qe[0]["body"] == q["what"] and "proceed" not in qe[0]["body"], str(qe))
-_big = dict(st, pad="x" * 9000)
-_cap = json.loads(json.dumps(_big))
-S.fit_state(_cap)
-T.check("permesso_esplicito over the cap: body dropped by fit_state, what kept", "body" not in _cap["sessions"][0]["question"] and _cap["sessions"][0]["question"].get("what"), str(_cap["sessions"][0]["question"]))
+# 28/12 (supervisor-tool-note-tetto-22-12): il corpo cade solo se cosi' lo stato rientra; altrimenti resta
+_fit = lambda n: S.fit_state(json.loads(json.dumps(dict(st, pad="x" * n))))  # noqa: E731
+_ok = lambda x: S.size_of(x) + S.PUBLISHED_AT_BYTES <= 8 * 1024  # noqa: E731
+_cap = _fit(max(n for n in range(4000, 9000, 5) if _ok(_fit(n))))["sessions"][0]["question"]
+T.check("permesso_esplicito at the cap: body dropped by fit_state, what kept", "body" not in _cap and _cap.get("what"), str(_cap))
+_over = _fit(9000)["sessions"][0]["question"]
+T.check("permesso_esplicito over the cap whatever is dropped: body stays", _over.get("body") and _over.get("what"), str(_over))
 st2 = S.build_state(dict(src(), questions={"atlas": {"tool": "AskUserQuestion", "text": "Quale?", "options": ["A", "B"], "asked_at": 100}}), 200)
 T.check("permesso_esplicito a plain question gains no field", "what" not in st2["sessions"][0]["question"] and "body" not in st2["sessions"][0]["question"], str(st2["sessions"][0]["question"]))
 _fx = json.loads((T.ROOT / "tests/fixtures/relay/question-permission.json").read_text())

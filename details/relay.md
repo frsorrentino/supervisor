@@ -1031,7 +1031,7 @@ Contract 1.101 (02/11/2026, reported by the maintainer: a card saying only «Do 
 
 - **`sessions[].question`, `kind: "permission"`**: `what`, one line (at most 200 characters) saying what is approved, the
   command's description first and then the command, for any tool, Agent and Workflow too; `body`, the dialog's text (at
-  most 600 characters), the first thing `fit_state` drops. Both pass through the preview mask. Absent when nothing is known:
+  most 600 characters; since 28/12/2026 among the last things `fit_state` drops). Both pass through the preview mask. Absent when nothing is known:
   the app keeps `text`.
 - **Notification and `attention[]`**: the `question` event's `body` and the entry's `title` are `what` when present.
 
@@ -1950,3 +1950,5 @@ Contract 1.192 (28/12/2026, task supervisor-ospite-elenco-28-12, reported by the
 - **`projects` of a guest** (`g/<gid>/state` and the op `projects`, the same list): the shared folder first, then every folder right below it, by name, `{path, name, last_used}`; at most the 200 most recent. It no longer depends on the inventory of the PC. `last_used`: the last conversation in that folder in any account, null without one. Never a hidden folder, an excluded one (`workspace.excluded_dirs`, `_archivio`), a deeper one, nor a link that leads outside, to a hidden folder or back to the shared one.
 - A new folder is in the next push, with no new pairing. The state leaves only when it changes, and a `last_used` that moves alone is not a change: it leaves with the next one.
 - Test: `tests/guest-relay-verify.py` (G-R10).
+
+Two fields that now arrive (28/12/2026, task supervisor-tool-note-tetto-22-12; no field is new, the contract stays 1.192). When the state is over its cap, `sessions[].tool_note` of a session at work (at most 120 characters) and `sessions[].question.body` (at most 600, while the question is open) leave last, and only if without them the state fits. A state with several live sessions is over the cap whatever is cut: there they stay. `commitments` is as before. Test: `tests/tetto-stato-verify.py`.
