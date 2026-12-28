@@ -968,6 +968,8 @@ def permission_body(name, tool, inp):
     desc = str(inp.get("description") or scr.get("description") or "").strip()
     cmd = next((str(inp[k]).strip() for k in ("command", "file_path", "path", "url", "pattern", "prompt", "script") if isinstance(inp.get(k), str) and inp[k].strip()), "")
     cmd = cmd or str(scr.get("command") or "").strip()
+    if scr.get("url"):   # 28/12: una pagina web, l'indirizzo e la richiesta; il payload ha solo l'indirizzo
+        desc, cmd = "", str(scr["command"])
     what = ": ".join(x for x in (desc, cmd) if x)
     lines = [str(x) for x in scr.get("lines") or []] or [x for x in (desc, cmd) if x]
     if scr.get("cut"):   # un comando più alto dello schermo: dallo schermo si legge solo la coda, l'inizio lo ha il payload

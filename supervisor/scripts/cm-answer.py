@@ -243,14 +243,25 @@ def parse(text):
     return header, question, options, True
 
 
-DIALOG_TITLE = re.compile(r"^(Bash command|Tool use|(Edit|Create|Read|Write) file|Fetch|Web ?[Ff]etch|Workflow|Agent)$")
-BODY_LINES = 15
+# 28/12/2026 (supervisor-domanda-titolo-28-12): con piu' domande in fila la riga del titolo porta anche il contatore e un suggerimento,
+# «Fetch      ctrl+x r to report unwanted prompt · 1 of 3», e finiva sulla scheda come testo
+DIALOG_TITLE = re.compile(r"^(Bash command|Tool use|(Edit|Create|Read|Write) file|Fetch|Web ?[Ff]etch|Workflow|Agent)"
+                          r"(\s+(\S.*\s)?(\d+ of \d+|to report unwanted prompt))?$")
+BODY_LINES = 40   # il riquadro di una richiesta lunga su una finestra stretta: con 15 l'indirizzo in cima restava fuori
 
 
 def unwrap(rows):
     """Le righe di un comando di nuovo su una riga: quelle piene erano spezzate a metà parola, le altre a uno spazio o a capo."""
     wide = max((len(x) for x in rows), default=0)
     return "".join(x + ("" if len(x) == wide or k == len(rows) - 1 else " ") for k, x in enumerate(rows))
+
+
+def fetch_fields(rows):
+    """(indirizzo, richiesta) dal riquadro di Fetch, «url: …» e «prompt: …», ognuno su piu' righe; None se non e' quello."""
+    at = next((k for k, x in enumerate(rows) if k and x.startswith("prompt:")), len(rows))
+    if not rows or not rows[0].startswith("url:"):
+        return None
+    return "".join(rows[:at])[4:].strip(), " ".join(x for x in rows[at:] if x)[7:].strip()
 
 
 def dialog_body(text):
@@ -285,12 +296,16 @@ def dialog_body(text):
     boxed = [x.lstrip("│").strip() for x in raw if x.startswith("│")]
     # la cima del comando è fuori dallo schermo: quello che si legge è solo la sua coda
     cut = len(edges) == 1
-    if len(edges) > 1 and not boxed:   # 2.1.355: il comando nel riquadro non ha più «│» davanti
-        boxed = raw[edges[0] + 1:edges[-1]]
+    if len(edges) > 1:   # 2.1.355: nel riquadro «│» sta solo davanti ai campi che vanno a capo: conta il riquadro, non la barra
+        boxed = [x.lstrip("│").strip() for x in raw[edges[0] + 1:edges[-1]]]
         raw = raw[:edges[0]]
     elif cut and not boxed:
         boxed, raw = raw[:edges[0]], []
     plain = [x for x in raw if x and not x.startswith(("╌", "│", "Tip:"))]
+    fetch = fetch_fields(boxed) if has_box else None
+    if fetch:   # prima l'indirizzo intero, poi la richiesta
+        return {"command": " — ".join(x for x in fetch if x), "description": "", "lines": [x for x in (*fetch, reason) if x], "url": fetch[0],
+                **({"reason": reason} if reason else {})}
     if has_box:
         command, description = unwrap(boxed), "" if cut else plain[0] if plain else ""
         body = [description, command, reason]

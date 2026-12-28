@@ -37,6 +37,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TOOLS = "Read,Write,Edit,Glob,Grep,Bash,WebFetch,WebSearch,Skill"
+# 28/12/2026 (supervisor-ospite-permessi-28-12): quello che l'ospite usa senza domande. --restricted non legge le regole
+# salvate con «don't ask again» (cartella e utente), quindi ogni pagina e ogni ricerca chiedeva di nuovo, al maintainer.
+# WebFetch nudo: WebFetch(domain:*) aprirebbe la rete anche ai comandi. Bash puo' starci perche' il limite e' la
+# sandbox, che i comandi non possono lasciare (allowUnsandboxedCommands false), non la domanda
+ALLOW = ("WebSearch", "WebFetch", "Bash")
+# le pagine della rete di casa e di Tailscale; localhost, i nomi senza punto e gli IPv6 li rifiuta gia' WebFetch
+PRIVATE_HOSTS = ("127.*.*.*", "10.*.*.*", "192.168.*.*", "169.254.*.*", "0.*.*.*",
+                 *(f"172.{n}.*.*" for n in range(16, 32)), *(f"100.{n}.*.*" for n in range(64, 128)),
+                 "*.local", "*.lan", "*.home", "*.internal", "*.home.arpa", "*.localhost", "*.ts.net")
 REMINDER = re.compile(r"<system-reminder>.*?</system-reminder>\s*", re.S)
 # righe senza uuid che la copia dell'ospite tiene: il riassunto vecchio stile e il titolo
 KEEP_NO_UUID = ("summary", "custom-title")
@@ -264,13 +273,15 @@ def settings(cfg, root, profile):
         d = real(cm.expand((a or {}).get("config_dir") or ""))
         if d and d != real(profile) and d != real(Path(home) / ".claude"):
             deny.append(f"Read({d}/**)")
+    deny += [f"WebFetch(domain:{h})" for h in PRIVATE_HOSTS]
     return {
         "disableClaudeAiConnectors": True,
-        "permissions": {"blockReadsOutsideWorkingDirectories": True, "deny": deny},
+        "permissions": {"blockReadsOutsideWorkingDirectories": True, "allow": list(ALLOW), "deny": deny},
         "sandbox": {
             "enabled": True, "failIfUnavailable": True, "autoAllowBashIfSandboxed": True,
             "allowUnsandboxedCommands": False,
-            "network": {"allowAllUnixSockets": True},
+            # strictAllowlist (vale da --settings): un host chiesto da un comando e' rifiutato, senza domanda
+            "network": {"allowAllUnixSockets": True, "strictAllowlist": True},
             "filesystem": {"denyRead": [home, f"/run/user/{os.getuid()}", "/tmp"],
                            "allowRead": [str(root), str(profile / "tools")],
                            "allowWrite": [str(root)]},

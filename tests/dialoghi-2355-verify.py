@@ -45,6 +45,24 @@ T.check("DR1 the 2.1.355 permission dialog: four options, the wrapped one whole"
         and labels(bash)[1].endswith("commands in /tmp/demo/work"), str(d))
 T.check("DR1 its body: description, command without the box, the reason apart", b and b["command"] == "rm -rf ocr/* && touch /etc/x" and b["description"] == "Prova"
         and b["reason"].startswith("*, ? and square"), str(b))
+# supervisor-domanda-titolo-28-12: dal vero con 2.1.358, piu' domande in fila (tests/fixtures/dialogs-2.1.358)
+f8 = {n: (T.FIXTURES / "dialogs-2.1.358" / f"{n}.txt").read_text() for n in ("fetch-1-di-3", "ricerca-1-di-3", "comando", "fetch-indirizzo-lungo", "fetch-stretta")}
+b8 = {n: A.dialog_body(t) or {} for n, t in f8.items()}
+T.check("DR6 supervisor-domanda-titolo-28-12: no words of the terminal in what is asked, with more questions in line", all(b8.values())
+        and not any(w in json.dumps(b, ensure_ascii=False) for b in b8.values() for w in ("ctrl+x", " of 3", " of 2", "Fetch ", "Tool use", "│")), str(b8))
+T.check("DR6 a page: the whole address first, then the request; also when the bar is only before the request, and when the address wraps",
+        b8["fetch-1-di-3"]["command"] == "https://www.python.org/downloads/ — Elenca tutte le sezioni e sottosezioni con i link" and b8["fetch-1-di-3"]["description"] == ""
+        and b8["fetch-stretta"]["command"].startswith("https://www.gnu.org/software/ — Elenca tutte") and b8["fetch-stretta"]["command"].endswith("e segnala quelle vuote")
+        and b8["fetch-indirizzo-lungo"]["url"] == "https://www.regione.example.org/servizi/anagrafe/orari-e-sedi/elenco-completo-delle-sedi-territoriali?ordine=nome&pagina=1&formato=esteso", str(b8))
+T.check("DR6 a search and a command", b8["ricerca-1-di-3"]["command"] == 'Web Search("orari anagrafe comune di Roma")' and b8["comando"]["command"] == "FOO=bar sh -c 'echo $FOO'"
+        and b8["comando"]["description"] == "Print FOO env var via sh -c", str(b8))
+RL.run_cm = lambda *a, **k: (0, json.dumps(b8["fetch-stretta"]))
+w8 = [RL.permission_body("x", "WebFetch", i).get("what") for i in ({}, {"url": "https://www.gnu.org/software/"})]
+T.check("DR6 the card: address and request, with or without the hook's input", w8 == [b8["fetch-stretta"]["command"]] * 2, str(w8))
+long8 = f8["fetch-stretta"].replace(" │ in ordine", " │ riga in piu' della richiesta\n" * 20 + " │ in ordine")
+T.check("DR6 a long request does not push the address out", (A.dialog_body(long8) or {}).get("url") == "https://www.gnu.org/software/", str(A.dialog_body(long8))[:300])
+T.check("DR6 a line of text that begins like a title is not one", not A.DIALOG_TITLE.match("Fetch the list of 3 files") and not A.DIALOG_TITLE.match("Agent 2 of 3 is done"), "")
+
 base = " Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n %s\n"
 feet = ["Esc to cancel · Tab to amend", "tab to amend · esc to cancel", "ctrl+x r to report unwanted prompt · ESC TO CANCEL · Tab to amend", "tab to amend · ctrl+x r to report\n unwanted prompt · esc to cancel"]
 T.check("DR1 every order, case and wrap of the footer", all(labels(base % f) == ["Yes", "No"] for f in feet), str([labels(base % f) for f in feet]))

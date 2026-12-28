@@ -2,6 +2,14 @@
 
 ## 0.3.x
 
+- **0.8.292 — 2026-12-28: the guest's sessions search, open pages and run commands without asking (supervisor-ospite-permessi-28-12).**
+  - WebSearch, WebFetch and Bash are allowed in the restricted profile. Before, every page and search asked again, because `--restricted` does not read the «don't ask again» rules saved in the folder.
+  - The fence is the same: nothing outside the shared folder, no network for the commands. A host asked by a command is now refused instead of asked, and WebFetch refuses the addresses of the home network and of Tailscale. Writing in the folder's `.claude/` still asks.
+  - A session already open takes the rules at its next start.
+  - Tests: `guest-verify.py` G5.
+- **0.8.292 — 2026-12-28: the card of a permission says what is asked, also with more questions in line (supervisor-domanda-titolo-28-12).**
+  - No words of the terminal («ctrl+x r to report unwanted prompt · 4 of 9»). For a web page, the whole address and then the request.
+  - Tests: `dialoghi-2355-verify.py` DR6.
 - **0.8.291 — 2026-12-28: a guest sees the folders inside the shared one (supervisor-ospite-elenco-28-12, contract 1.192).**
   - `projects` in the guest's state and in its op `projects`: the shared folder and every folder right below it, with the date of the last conversation in any account. Before, only the folders of the inventory: of a client's folder, just the folder itself.
   - Never a hidden folder, nor a link that leads outside. A new folder arrives with the next push; no new QR.

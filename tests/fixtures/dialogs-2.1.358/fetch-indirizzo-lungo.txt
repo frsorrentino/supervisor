@@ -1,0 +1,20 @@
+● Fetch(https://www.debian.org/)
+
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ Fetch                                                            ctrl+x r to report unwanted prompt · 1 of 2
+ Claude wants to fetch content from www.regione.example.org
+
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ url: https://www.regione.example.org/servizi/anagrafe/orari-e-sedi/elenco-completo-delle-sedi-territoriali
+ │ ?ordine=nome&pagina=1&formato=esteso
+ │ prompt: Elenca tutte le sezioni e sottosezioni con i link, indicando per ciascuna il titolo completo,
+ │ l'indirizzo e la data di ultimo aggiornamento, in ordine alfabetico
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+
+ Do you want to allow Claude to fetch this content?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for www.regione.example.org
+   3. No, and tell Claude what to do differently
+
+ enter to confirm · esc to cancel

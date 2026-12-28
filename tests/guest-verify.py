@@ -154,6 +154,12 @@ ok_set = (s5.get("disableClaudeAiConnectors") is True
           and sb.get("allowUnsandboxedCommands") is False and (sb.get("network") or {}).get("allowAllUnixSockets") is True
           and fs.get("denyRead") == [str(home), f"/run/user/{os.getuid()}", "/tmp"]
           and fs.get("allowRead") == [str(root), str(prof / "tools")] and fs.get("allowWrite") == [str(root)])
+p5, hosts = s5["permissions"], {x[16:-1] for x in s5["permissions"]["deny"] if x.startswith("WebFetch(domain:")}
+T.check("G5 supervisor-ospite-permessi-28-12: searches, pages and commands without questions; the network of the commands stays closed (no WebFetch(domain:…) in allow, no domain allowed, a host refused and not asked)",
+        p5.get("allow") == ["WebSearch", "WebFetch", "Bash"] and sb["network"] == {"allowAllUnixSockets": True, "strictAllowlist": True} and "excludedCommands" not in sb, str(p5.get("allow")) + str(sb.get("network")))
+T.check("G5 the pages of the home network and of Tailscale are refused",
+        {"127.*.*.*", "10.*.*.*", "192.168.*.*", "169.254.*.*", "172.16.*.*", "172.31.*.*", "100.64.*.*", "100.127.*.*", "*.local", "*.lan", "*.ts.net"} <= hosts
+        and not {"172.15.*.*", "172.32.*.*", "100.63.*.*", "100.128.*.*"} & hosts, str(sorted(hosts))[:300])
 r5 = subprocess.run([sys.executable, str(T.SCRIPTS / "cm-guest.py"), "argv", str(pratica), "--root", str(root), "--resume", SID],
                     capture_output=True, text=True, timeout=30)
 try:
