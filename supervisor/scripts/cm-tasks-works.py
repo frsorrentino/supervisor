@@ -10,6 +10,7 @@
 #
 # Il legame fra un file e il suo lavoro si calcola a ogni lettura dai passi del registro (start, pause, carte, prove,
 # chiusure, riaperture), cosi' vale anche per le consegne di prima; in works_files stanno solo le correzioni.
+import contextlib
 import unicodedata
 
 WORKS_SQL = """
@@ -21,6 +22,8 @@ CREATE TABLE IF NOT EXISTS works_files (delivery TEXT PRIMARY KEY, work TEXT, sr
 WORKS_DOC = """
   supervisor task works SESSIONE [--json]       27/12 (1.184): tutti i lavori di una sessione, per area: fatti, in corso, in fila, in
                                                 attesa, coi loro file. Lo stesso oggetto dell'op works
+  supervisor task works --all [--json]          28/12 (1.188): i lavori aperti e quelli chiusi oggi di ogni sessione, con la copertina e quanti
+                                                fatti ieri. Lo stesso oggetto dell'op works_all
   supervisor task area ID [ID...] NOME          l'area dei compiti nella loro sessione, anche chiusi (1-24 caratteri, al piu' otto per
                                                 sessione); --none la toglie («Altro»). Alla nascita: task.area nel contratto di add
   supervisor task areas SESSIONE [--order "A|B|C"] [--rename VECCHIA NUOVA] [--json]
@@ -364,13 +367,93 @@ def _state_of(row, h, t):
     return "queued", None, None, None
 
 
-def works(con, session, max_bytes=None, name=None, now_=None, index=None):
+# ------------------------------------------------------------------ in verifica e stanotte (1.188, 28/12/2026)
+def _checks_dir():
+    cm_, cfg = _cfg()
+    return Path(cm_.expand(cfg["state_dir"])) / "task-checks" if cm_ else None
+
+
+@contextlib.contextmanager
+def check_mark(task):
+    """Finche' il controllo di un compito gira c'e' un file vuoto <compito>.<pid>.<scadenza> in <state_dir>/task-checks: l'inizio e'
+    la sua data. Non nel registro: due scritture a controllo farebbero rileggere tutto a chi lo guarda. Mai un errore da qui."""
+    p = None
+    try:
+        d = _checks_dir()
+        if d is not None and task.get("id"):
+            d.mkdir(parents=True, exist_ok=True)
+            p = d / f"{task['id']}.{os.getpid()}.{int(time.time()) + int(task['check']['timeout_s']) + 30}"
+            p.touch()
+    except (OSError, KeyError, TypeError, ValueError):
+        p = None
+    try:
+        yield
+    finally:
+        try:
+            if p is not None:
+                p.unlink()
+        except OSError:
+            pass
+
+
+def checks_running():
+    """{compito: da quando gira il suo controllo}. Un segno rimasto da un processo morto non vale e si toglie."""
+    out, d = {}, _checks_dir()
+    try:
+        found = list(os.scandir(d)) if d is not None else []
+    except OSError:
+        return out
+    for e in found:
+        try:
+            tid, pid, until = e.name.rsplit(".", 2)
+            alive = time.time() <= int(until)
+            try:
+                os.kill(int(pid), 0)
+            except PermissionError:
+                pass
+            except OSError:
+                alive = False
+            if not alive:
+                os.unlink(e.path)
+                continue
+            at = int(e.stat().st_mtime)
+            out[tid] = min(at, out.get(tid, at))
+        except (OSError, ValueError):
+            continue
+    return out
+
+
+def night_tasks(con):
+    """I compiti nella coda della notte: quello detto con `night add --task`, altrimenti l'unico compito aperto nominato nel testo
+    della voce. Una voce che ne nomina due non dice quale: nessuno."""
+    cm_, cfg = _cfg()
+    try:
+        rows = [json.loads(x) for x in Path(cm_.expand(cfg["night"]["queue_file"])).read_text().splitlines() if x.strip()]
+    except (AttributeError, KeyError, OSError, ValueError):
+        return set()
+    if not rows or con is None:
+        return set()
+    ids, out = {r["id"] for r in con.execute(f"SELECT id FROM tasks WHERE state IN ({_qs(OPEN_STATES)})", OPEN_STATES)}, set()
+    for r in rows:
+        named = {str(r["task"])} if r.get("task") else {w.strip(".-") for w in re.findall(r"[A-Za-z0-9._-]+", str(r.get("prompt") or ""))}
+        if len(named & ids) == 1:
+            out |= named & ids
+    return out
+
+
+def works_signs(con):
+    return checks_running(), night_tasks(con)
+
+
+def works(con, session, max_bytes=None, name=None, now_=None, index=None, signs=None):
     """La risposta dell'op works per una sessione (un nome o i suoi nomi): vedi details/relay.md, 1.184. `max_bytes`: oltre
-    escono i fatti piu' vecchi. Senza registro (con None) restano i file. `index`: quello di _deliveries_index, gia' letto."""
+    escono i fatti piu' vecchi. Senza registro (con None) restano i file. `index`: quello di _deliveries_index, gia' letto;
+    `signs`: quello di works_signs."""
     t = int(now_ or now())
     sess, _ = _works_sessions(con, session)
     s = sorted(sess)
     RS, items = index or _deliveries_index()
+    checking, night = signs or works_signs(con)
     rows = con.execute(f"SELECT * FROM tasks WHERE session IN ({_qs(s)}) ORDER BY created_at, rowid", s).fetchall() if s else []
     hist = _histories(con, rows, s) if rows else {}
     area = {r["task"]: r["area"] for r in con.execute(f"SELECT task, area FROM works_meta WHERE task IN (SELECT id FROM tasks WHERE session IN ({_qs(s)}))", s)} if s else {}
@@ -385,6 +468,7 @@ def works(con, session, max_bytes=None, name=None, now_=None, index=None):
             w["at"] = w["chat_at"] = _closed_at(r, h)
         else:
             w["state"], w["since"], w["waits"], w["chat_at"] = _state_of(r, h, t)
+            w.update({"checking": checking[r["id"]]} if r["id"] in checking else {}, **({"night": True} if r["id"] in night else {}))   # 1.188
         if w["chat_at"] is not None and t - w["chat_at"] > WORKS_CHAT_DAYS * 86400:
             w["chat_at"] = None
         out.append(w)
@@ -430,12 +514,73 @@ def works(con, session, max_bytes=None, name=None, now_=None, index=None):
     return res
 
 
-def works_rev(con, session, index=None):
+def _sign(d):
+    return hashlib.sha1(json.dumps(d, sort_keys=True).encode()).hexdigest()[:8]
+
+
+# ------------------------------------------------------------------ tutte le sessioni insieme (1.188, 28/12/2026)
+# supervisor-lavori-insieme-28-12: la pagina «Lavori» della home. Una risposta sola invece di una `works` per sessione.
+PICTURE_KINDS = ("image", "mockup", "video")
+
+
+def _picture(works_, items, TH):
+    """La copertina: il file dell'ultimo lavoro finito che ha un'immagine da mostrare, dal piu' recente; None se non c'e'.
+    Un'anteprima gia' fatta decide; senza, basta che il file ci sia: la si fa quando viene chiesta."""
+    for w in sorted((w for w in works_ if w["state"] == "done" and w["files"]), key=lambda w: -w["at"]):
+        for f in reversed(w["files"]):
+            if f["kind"] in PICTURE_KINDS and TH.has_picture(items[f["id"]]):
+                return {"id": f["id"], "kind": f["kind"]}
+    return None
+
+
+def works_all(con, max_bytes=None, now_=None):
+    """La risposta dell'op works_all: vedi details/relay.md, 1.188. Di ogni sessione con un lavoro aperto o chiuso oggi, quei
+    lavori come li da' `works`. `max_bytes`: oltre, i lavori in fila perdono `text`, dal fondo della fila."""
+    t = int(now_ or now())
+    g = time.localtime(t)
+    today, before = (int(time.mktime((g.tm_year, g.tm_mon, g.tm_mday - n, 0, 0, 0, 0, 0, -1))) for n in (0, 1))
+    pfx = [a.get("tmux_prefix") for a in ((_cfg()[1] or {}).get("accounts") or {}).values() if a.get("tmux_prefix")]
+    names = [] if con is None else [r[0] for r in con.execute(
+        f"SELECT DISTINCT session FROM tasks WHERE COALESCE(session, '')<>'' AND (state IN ({_qs(OPEN_STATES)}) OR updated_at>=? OR id IN (SELECT task FROM results WHERE accepted=1 AND at>=?)) "
+        "UNION SELECT session FROM works_past WHERE COALESCE(session, '')<>'' AND at>=?", (*OPEN_STATES, before, before, before))]
+    both = {n: [n, tmux_session(n)] for n in names}
+    known = {n: _works_sessions(con, both[n])[0] for n in names}
+    index, signs, TH, out, yesterday = _deliveries_index(), works_signs(con), _load("cm-thumb"), [], 0
+    for n in sorted(names):
+        if any(known[n] < known[m] for m in names):   # il nome breve di una sessione che c'e' gia' col suo nome intero
+            continue
+        d = works(con, both[n], name=n, now_=t, index=index, signs=signs)["works"]
+        yesterday += sum(w["state"] == "done" and before <= w["at"] < today for w in d)
+        mine = [w for w in d if w["state"] not in ("done", "failed") or w["at"] >= today]
+        if mine:
+            cover = _picture(d, index[1], TH)
+            short = next((n[len(p):] for p in pfx if n.startswith(p)), n)
+            out.append({"session": n, "name": short, "works": mine, **({"cover": cover} if cover else {})})
+    res = {"at": t, "rev": _sign([yesterday, out]), "yesterday": yesterday, "sessions": out, "more": False}
+    if max_bytes:
+        over = len(json.dumps(res, ensure_ascii=False).encode()) - max_bytes
+        for w in sorted((w for s in out for w in s["works"] if w["state"] == "queued" and w["text"]), key=lambda w: -w["place"]):
+            if over <= 0:
+                break
+            over -= len(json.dumps(w["text"], ensure_ascii=False).encode()) - 4
+            w["text"], res["more"] = None, True
+    return res
+
+
+def render_works_all(d):
+    lines = [M("tasks.works_yesterday", n=d["yesterday"])]
+    for s in d["sessions"]:
+        n = {k: sum(w["state"] == k for w in s["works"]) for k in ("done", "now", "queued", "waiting", "failed")}
+        lines.append(f"  {s['session']:<34} " + " · ".join(f"{k} {v}" for k, v in n.items() if v))
+    return "\n".join(lines)
+
+
+def works_rev(con, session, index=None, signs=None):
     """Il segno di sessions[].works_rev: cambia quando cambia la risposta; None senza lavori ne' file."""
-    d = works(con, session, index=index)
+    d = works(con, session, index=index, signs=signs)
     if not d["works"] and not d["files_total"]:
         return None
-    return hashlib.sha1(json.dumps({k: v for k, v in d.items() if k not in ("at", "session")}, sort_keys=True).encode()).hexdigest()[:8]
+    return _sign({k: v for k, v in d.items() if k not in ("at", "session")})
 
 
 def render_works(d):
@@ -557,8 +702,14 @@ def works_cli(con, verb, args, as_json):
             print(said)
         return 0
     if verb == "works":
+        if _flag(args, "--all"):
+            if args:
+                usage("--all [--json]")
+            d = works_all(con)
+            print(json.dumps(d, ensure_ascii=False) if as_json else render_works_all(d))
+            return 0
         if len(args) != 1:
-            usage("SESSION [--json]")
+            usage("SESSION [--json] | --all [--json]")
         d = works(con, [args[0], tmux_session(args[0])], name=args[0])
         print(json.dumps(d, ensure_ascii=False) if as_json else render_works(d))
         return 0

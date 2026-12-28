@@ -354,6 +354,16 @@ def thumb(item, make_missing=True, cover=False):
     return t
 
 
+def has_picture(item):
+    """C'e' un'immagine da mostrare? L'anteprima gia' fatta decide; senza, il file e' qui ed e' un'immagine, un filmato o una
+    bozza con la sua immagine. Non ne fa nessuna."""
+    t = thumb(item, make_missing=False)
+    if t is not None:
+        return t.get("kind") == "image"
+    path = item.get("path") or ""
+    return item.get("host") in (None, "", "local") and os.path.isfile(path) and (_ext(path) in IMAGE_EXT | VIDEO_EXT or bool(_beside(item)))
+
+
 def prepare(items, limit=3):
     """Lo scan dei risultati prepara le anteprime che mancano, al piu' `limit` per giro (dalla consegna piu' recente)."""
     done = 0

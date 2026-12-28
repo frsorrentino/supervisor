@@ -1,0 +1,108 @@
+{
+ "answer": {
+  "at": 1798390000,
+  "rev": "0a1b2c3d",
+  "yesterday": 24,
+  "sessions": [
+   {
+    "session": "orbit-docs",
+    "name": "orbit-docs",
+    "works": [
+     {
+      "id": "orbit-print-27-12",
+      "area": null,
+      "short": "Print view",
+      "text": "a page prints on one sheet",
+      "state": "done",
+      "place": null,
+      "at": 1798381000,
+      "since": null,
+      "waits": null,
+      "chat_at": 1798381000,
+      "files": [
+       {
+        "id": "0123456789abcdef",
+        "kind": "image",
+        "duration_s": null,
+        "seen": true
+       }
+      ]
+     },
+     {
+      "id": "orbit-menu-27-12",
+      "area": null,
+      "short": "Menu on small screens",
+      "text": "the menu opens with one tap",
+      "state": "now",
+      "place": null,
+      "at": null,
+      "since": 1798388200,
+      "waits": null,
+      "chat_at": 1798388200,
+      "files": [],
+      "checking": 1798389960
+     },
+     {
+      "id": "orbit-index-26-12",
+      "area": null,
+      "short": "Index in one pass",
+      "text": "the search answers while the index is being built",
+      "state": "queued",
+      "place": 1,
+      "at": null,
+      "since": null,
+      "waits": null,
+      "chat_at": null,
+      "files": [],
+      "night": true
+     },
+     {
+      "id": "orbit-colors-26-12",
+      "area": null,
+      "short": "Colours of the charts",
+      "text": "the charts read in the dark theme",
+      "state": "waiting",
+      "place": null,
+      "at": null,
+      "since": null,
+      "waits": {
+       "on": "person",
+       "who": "orbit-docs",
+       "until": null,
+       "text": "Which of the two palettes?"
+      },
+      "chat_at": 1798385000,
+      "files": []
+     }
+    ],
+    "cover": {
+     "id": "0123456789abcdef",
+     "kind": "image"
+    }
+   },
+   {
+    "session": "stu-atlas-shop",
+    "name": "atlas-shop",
+    "works": [
+     {
+      "id": "shop-cart-27-12",
+      "area": null,
+      "short": "Cart that remembers",
+      "text": "the cart is still there the day after",
+      "state": "queued",
+      "place": 1,
+      "at": null,
+      "since": null,
+      "waits": null,
+      "chat_at": null,
+      "files": []
+     }
+    ]
+   }
+  ],
+  "more": false
+ },
+ "state": {
+  "works_all_rev": "0a1b2c3d"
+ }
+}

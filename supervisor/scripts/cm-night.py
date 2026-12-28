@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """supervisor night — turno di notte: una coda di lavori non presidiati eseguiti con `claude -p` (N5).
 
-  supervisor night add <cartella> "prompt" [--account N] [--model M] [--effort E] [--max-turns N]
+  supervisor night add <cartella> "prompt" [--account N] [--model M] [--effort E] [--max-turns N] [--task ID]
   supervisor night list | remove <id> | clear
   supervisor night run [--dry-run] [--one] [--send]     esegue la coda (dal cron: night.cron_time)
   supervisor night install | uninstall | status
@@ -147,6 +147,8 @@ def add(argv):
             item["model"] = v; i += 2
         elif a == "--effort":
             item["effort"] = v; i += 2
+        elif a == "--task" and v:   # 1.188: il compito del registro che la voce porta avanti (il segno «stanotte» dell'app)
+            item["task"] = v; i += 2
         elif a == "--max-turns":
             item["max_turns"] = int(v); i += 2
         else:

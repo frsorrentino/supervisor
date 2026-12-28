@@ -108,7 +108,8 @@ FD_OPS = ("fd_runs",)
 # fd_runs: accettata e offerta sempre, subito dopo fd_runs
 HANDOFF_OPS = ("handoffs",)
 # 27/12/2026 (1.184, i lavori per aree): works, tutti i lavori di una sessione (cm-tasks-works), subito dopo handoffs
-WORKS_OPS = ("works",)
+# 28/12/2026 (1.188, i lavori d'insieme): works_all, quelli aperti e di oggi di tutte le sessioni, subito dopo works
+WORKS_OPS = ("works", "works_all")
 OPEN_URL_MAX = 2048
 LAST_MAX = 4000   # 1.4: l'ultimo messaggio per la lettura vocale — oltre, l'ascolto non regge
 
@@ -1648,7 +1649,8 @@ def collect_sources(now=None):
     return {
         "subagents": subagents_of(rows),   # 1.158
         "handoffs_n": _memo("handoffs_n", handoffs_counts, ttl=60),   # 1.179
-        "works_rev": _memo("works_rev", lambda: works_revs(rows), ttl=600, deps=(tasks_version, results_sign, lambda: tuple(sorted(str(r.get("tmux") or r.get("name")) for r in rows)))),   # 1.184
+        "works_all_rev": _memo("works_all_rev", works_all_rev, ttl=600, deps=(*WORKS_DEPS, lambda: time.strftime("%F"))),   # 1.188
+        "works_rev": _memo("works_rev", lambda: works_revs(rows), ttl=600, deps=(*WORKS_DEPS, lambda: tuple(sorted(str(r.get("tmux") or r.get("name")) for r in rows)))),   # 1.184
         "host": str(R.get("host") or socket.gethostname()),
         "root": cm.expand(CFG["workspace"]["root"]), "prefixes": prefixes(), "high_words": R.get("tier_high") or None,
         "account_kinds": S.kinds_of(CFG["accounts"], CFG.get("default_account") or ""),
@@ -1811,10 +1813,10 @@ def works_revs(rows):
         tk = _load("cm-tasks")
         con = tk.connect(create=False)
         try:
-            out, index = {}, tk._deliveries_index()
+            out, index, signs = {}, tk._deliveries_index(), tk.works_signs(con)
             for r in rows:
                 tm = r.get("tmux") or r.get("name") or ""
-                rev = tk.works_rev(con, [tm, S.short_name(r.get("name") or tm, prefixes())], index) if tm else None
+                rev = tk.works_rev(con, [tm, S.short_name(r.get("name") or tm, prefixes())], index, signs) if tm else None
                 if rev:
                     out[tm] = rev
             return out
@@ -1824,6 +1826,40 @@ def works_revs(rows):
     except Exception as e:   # noqa: BLE001 — un extra, mai la push persa
         log(f"works: segno non calcolato ({e})")
         return {}
+
+
+def works_all_op():
+    """1.188 (28/12/2026, supervisor-lavori-insieme-28-12): op works_all, una lettura: i lavori aperti e quelli chiusi oggi di ogni sessione."""
+    tk = _load("cm-tasks")
+    con = tk.connect(create=False)
+    try:
+        return True, json.dumps(tk.works_all(con, max_bytes=TRANSCRIPT_MAX_BYTES), ensure_ascii=False)
+    finally:
+        if con is not None:
+            con.close()
+
+
+def works_all_rev():
+    """1.188: /state.works_all_rev, la `rev` della risposta; None se la lettura fallisce."""
+    try:
+        tk = _load("cm-tasks")
+        con = tk.connect(create=False)
+        try:
+            return tk.works_all(con)["rev"]
+        finally:
+            if con is not None:
+                con.close()
+    except Exception as e:   # noqa: BLE001 — un extra, mai la push persa
+        log(f"works_all: segno non calcolato ({e})")
+        return None
+
+
+def checks_sign():
+    """1.188: quali controlli girano adesso (cm-tasks-works.check_mark), senza aprire il registro."""
+    try:
+        return tuple(sorted(os.listdir(Path(cm.expand(CFG["state_dir"])) / "task-checks")))
+    except OSError:
+        return ()
 
 
 def results_sign():
@@ -1838,6 +1874,8 @@ def results_sign():
 
 
 _RESULTS_SIGN = {"mtime": None, "sign": None}
+# da che cosa dipendono works e works_all: il registro, le consegne, i controlli che girano, la coda della notte
+WORKS_DEPS = (tasks_version, results_sign, checks_sign, lambda: _mtime(Path(cm.expand(CFG["night"]["queue_file"]))))
 
 
 def fd_runs_op():
@@ -2363,6 +2401,9 @@ def sources_print():
     ex = exits_summary()   # 1.185: una run che finisce non passa da un hook; senza uscite in corso non aggiunge niente
     if ex:
         out.append("exits:" + etag_of(json.dumps(ex, sort_keys=True)))
+    ck = checks_sign()   # 1.188: anche un controllo che parte non scrive nel registro
+    if ck:
+        out.append("checks:" + ",".join(ck))
     return ";".join(out)
 
 
@@ -3347,7 +3388,7 @@ def commands_from(ev, payload):
     return {}
 
 
-PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato", "fd_runs", "handoffs", "works")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
+PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato", "fd_runs", "handoffs", "works", "works_all")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
 
 
 # 03/11/2026, misura del relay dal 02/11 (p95 dell'esecuzione): done 39 s, timeline 34 s, file 13 s, plugins 9 s, kpi

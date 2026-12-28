@@ -2,6 +2,12 @@
 
 ## 0.3.x
 
+- **0.8.288 — 2026-12-28: the works of every session in one answer; contract 1.188 (supervisor-lavori-insieme-28-12).**
+  - `supervisor task works --all --json`, and op `works_all` for the app: for each session the works that are open and those closed today, the picture of its last finished work that has one, and how many works were done yesterday.
+  - `/state.works_all_rev` changes only when that answer changes: the app reads it again only then.
+  - A work says since when its check is running (`checking`) and whether it is in the queue of the night (`night`), here and in `works`.
+  - `supervisor night add --task ID` says which task a job carries on. Without it, the job counts for the only open task that its text names.
+  - Tests: `lavori-insieme-verify.py` LI1-LI7.
 - **0.8.287 — 2026-12-28: Opus 5.6 and Sonnet 5.6 are weighed with their own cache price (supervisor-pesi-56-28-12).**
   - Their cache reads count 0.05 of an input token, as in the price list; they counted 0.1, so the usage of `supervisor quota --master` and the shares of the week were too high for them.
   - `supervisor quota --master` names a model used in the period that has no weights of its own, with its replies and what they weigh; `--json` has `models_without_row`. Before, the default weights were used in silence.

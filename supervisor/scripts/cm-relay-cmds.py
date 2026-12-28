@@ -3414,6 +3414,8 @@ def execute(cmd):
             return handoffs_op(tm)
         if op == "works":   # 1.184
             return works_op(str(arg or session or "").strip())
+        if op == "works_all":   # 1.188
+            return works_all_op()
         if op == "home_order":   # 1.97
             return home_order_op(arg)
         if op == "max_sessions_set":   # 1.145

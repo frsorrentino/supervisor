@@ -1091,6 +1091,8 @@ def build_state(src, now, fit=True):
     # di oggi (release, push, deploy) dalla piu' recente; liste vuote quando non c'e' niente, assenti con un relay vecchio
     if "hosts_status" in src:
         state["hosts_status"] = [dict(h, sessions=list(h.get("sessions") or [])) for h in (src.get("hosts_status") or [])]
+    if src.get("works_all_rev"):   # 1.188: cambia quando cambia la risposta dell'op works_all; assente se non si e' potuta leggere
+        state["works_all_rev"] = src["works_all_rev"]
     if src.get("exits"):   # 1.185: a che punto e' ogni uscita dopo un ok; assente quando non esce niente
         state["exits"] = [dict(e, items=[dict(i) for i in e["items"]]) for e in src["exits"]]
     if "published_today" in src:

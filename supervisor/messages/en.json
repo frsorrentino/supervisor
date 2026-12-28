@@ -375,6 +375,7 @@
   "needs_you.to_master": "{name} is waiting for the user: {reason}",
   "tasks.result_shape": "shape: {\"task\": \"<id>\", \"attempt\": <n>, \"outcome\": \"green|red\", \"reason\": \"…\", \"proof\": {\"kind\": \"check|commit|link\", \"value\": \"…\"}, \"at\": <epoch s>} (with outcome red also \"perimeter\": [the files to fix])",
   "tasks.tidy_closed": "superseded: the task is already {state}",
+  "tasks.works_yesterday": "Works finished yesterday: {n}",
   "tasks.area_other": "Other",
   "tasks.area_hint": "{task}: no area, it goes under «Other». The session's areas: {areas} (supervisor task area {task} \"NAME\")",
   "tasks.start_keeps_card": "{task}: started; the {what} asked stays open until the person answers (task withdraw ID --by NAME to withdraw it)",

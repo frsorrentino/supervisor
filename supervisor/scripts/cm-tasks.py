@@ -567,6 +567,11 @@ def check_env():
 
 def run_check(task):
     """(rc, coda dell'uscita): il controllo del contratto, nella sua cartella e col suo timeout."""
+    with check_mark(task):   # 1.188: finche' gira, il lavoro e' «in verifica»
+        return _run_check(task)
+
+
+def _run_check(task):
     chk = task["check"]
     cwd = chk.get("cwd") or task["where"]["project"]
     # 06/11/2026 (supervisor-settle-in-fila-06-11): il controllo in un gruppo di processi suo, e allo scadere si ferma il

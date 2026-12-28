@@ -375,6 +375,7 @@
   "needs_you.to_master": "{name} aspetta l'utente: {reason}",
   "tasks.result_shape": "forma: {\"task\": \"<id>\", \"attempt\": <n>, \"outcome\": \"green|red\", \"reason\": \"…\", \"proof\": {\"kind\": \"check|commit|link\", \"value\": \"…\"}, \"at\": <epoch s>} (con outcome red anche \"perimeter\": [i file da sistemare])",
   "tasks.tidy_closed": "superata: il compito è già {state}",
+  "tasks.works_yesterday": "Lavori finiti ieri: {n}",
   "tasks.area_other": "Altro",
   "tasks.area_hint": "{task}: senza area, va in «Altro». Aree della sessione: {areas} (supervisor task area {task} \"NOME\")",
   "tasks.start_keeps_card": "{task}: partito; la {what} chiesta resta aperta finché la persona risponde (task withdraw ID --by NOME per ritirarla)",

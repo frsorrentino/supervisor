@@ -1905,3 +1905,20 @@ Contract 1.187 (27/12/2026, task supervisor-miniatura-grande-27-12, the maintain
 - **Only on request**: the results scan makes none. Its own files, in `<relay.dir>/covers`, and its own `etag`; the small one is never touched. A file that is gone keeps the cover already made, otherwise `none` with `why: missing`: the client stays on the small one, which may still be there.
 - An id not in the index, and any other suffix, is refused as before («result <id> not found»). So does a relay before 1.187 with `:cover`: the client stays on the small one.
 - Test: `tests/thumb-verify.py` (TH18-TH19).
+
+Contract 1.188 (28/12/2026, task supervisor-lavori-insieme-28-12, the maintainer's choice of 13:09: «Works» of the home becomes the view of all the sessions together). Additive, `v` stays 1.
+
+- **op `works_all`** (no `arg`), a passive read, never in `/state`; the same object as `supervisor task works --all --json`. In `/state.ops` right after `works`. A guest does not have it.
+
+      {"at": 1798460000, "rev": "0a1b2c3d", "yesterday": 24, "more": false,
+       "sessions": [{"session": "stu-atlas-shop", "name": "atlas-shop", "works": [], "cover": {"id": "0123456789abcdef", "kind": "image"}}]}
+
+- **`sessions[]`**, by name: those with at least one work that is open or that was closed today (`done` or `failed`, from midnight, local time). `works` has only those works, each one as in op `works`. A session that is closed or on another host is there too: whether it is open, still or at work is in `/state.sessions[]`.
+- **`session`** is the name in the registry, the one to give to op `works`; **`name`** is the same without the prefix of the account, as in `/state.sessions[].name`.
+- **`cover`**: `{id, kind}`, the last picture of the last `done` work that has one, also of days before; the `id` is for `thumb`, the `kind` one of `image`, `mockup`, `video`. Only a file with a preview, already made or that can be made. Absent when no finished work of the session has one: a picture sent outside a work is not a cover.
+- **`yesterday`**: how many works were `done` the day before, in every session.
+- **`more`**: true past 60 KB: the works in the queue lose their `text` (null), from the end of the queue. No work leaves. The command has no limit.
+- **`/state.works_all_rev`**: the `rev` of the answer, 8 hex characters; it changes only when the answer changes (`at` apart), at midnight too. Absent when it could not be read. The answer can be a few seconds newer than the state: a client keeps the rev of the state it had when it asked, not the one inside the answer.
+- **Two fields of a work, here and in op `works`**, absent when they do not hold; `works_rev` changes with them. **`checking`** (epoch): since when the check of the work is running, whoever started it (`task done`, `task check`, the round of the relay). **`night`**: true when the work is in the queue of the night: the task given to `supervisor night add --task ID`, otherwise the only open task that the text of the job names; a job that names two says nothing.
+- Light: read again only when the registry, the deliveries, the checks running, the queue of the night or the day change.
+- Fixture: `works-all-sample.json` (`answer`, `state`). Test: `tests/lavori-insieme-verify.py` (LI1-LI7), `tests/fav-verify.py` F8, `tests/relay-verify.py` R18.
