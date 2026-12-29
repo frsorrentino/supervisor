@@ -14,21 +14,111 @@ Fornisce:
   variabili d'ambiente quando CM_FAKE_MACHINE e' impostata;
 - run_config(): invoca cm-config.py con HOME e config isolate;
 - PrivateTmux: un server tmux su socket privato (-L), ucciso a fine test.
-  Nessun test tocca il server tmux vero: le sessioni di lavoro non si toccano.
+  Nessun test tocca il server tmux vero: le sessioni di lavoro non si toccano;
+- la cartella del giro: importare questo modulo ne crea una per il processo, e tutto cio' che `tempfile` crea, qui e nei
+  programmi lanciati, ci finisce dentro. All'uscita (passata, fallita, interrotta) si chiudono i processi rimasti e si
+  toglie (29/12/2026, supervisor-prove-in-memoria-28-12).
 """
+import atexit
 import datetime as _dt
+import fcntl
 import json
 import os
 import shutil
+import signal
+import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 PLUGIN = ROOT / "supervisor"
 SCRIPTS = PLUGIN / "scripts"
 FIXTURES = ROOT / "tests" / "fixtures"
+
+# ------------------------------------------------------------------ la cartella del giro (supervisor-prove-in-memoria-28-12)
+# Il 28/12 in /tmp erano rimaste 1283 cartelle delle prove, 2,1 GB: sullo Yoga /tmp sta in memoria. /var/tmp sta sul disco.
+RUN_PREFIX, RUN_STALE_S = "cm-test-run-", 3600
+
+
+def _using(d):
+    """I processi nati in quel giro: hanno la sua cartella nell'ambiente (TMPDIR, HOME, …). Mai questo, ne' chi lo ha lanciato."""
+    mod, needle, mine, out = _proc(), str(d), set(), []
+    p = os.getpid()
+    while p > 1 and p not in mine:
+        mine.add(p)
+        p = mod.ppid(p) or 0
+    for pid in mod.pids():
+        if pid not in mine and any(needle in v for v in mod.environ(pid).values()):
+            out.append(pid)
+    return out
+
+
+def _end(d):
+    """Chiude i processi di quel giro e toglie la cartella, anche dove una prova ha tolto i permessi."""
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        left = _using(d)
+        if not left:
+            break
+        for pid in left:
+            try:
+                os.kill(pid, sig)
+            except OSError:
+                pass
+        until = time.time() + 2
+        while left and time.time() < until and any(proc_alive(x) and not proc_zombie(x) for x in left):
+            time.sleep(0.05)
+    shutil.rmtree(d, ignore_errors=True)
+    if os.path.isdir(d):
+        for top, dirs, _ in os.walk(d):
+            for x in dirs:
+                if not os.path.islink(os.path.join(top, x)):
+                    os.chmod(os.path.join(top, x), stat.S_IRWXU)
+        shutil.rmtree(d, ignore_errors=True)
+
+
+def _sweep(base):
+    """Le cartelle di un giro ucciso senza preavviso (SIGKILL, PC spento): piu' vecchie di un'ora e col blocco libero, cioe' chi
+    le ha create non c'e' piu'."""
+    for d in Path(base).glob(RUN_PREFIX + "*"):
+        try:
+            if d.is_symlink() or d.stat().st_uid != os.getuid() or time.time() - d.stat().st_mtime < RUN_STALE_S:
+                continue
+            with open(d / ".lock", "a") as f:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                _end(d)
+        except OSError:
+            continue
+
+
+def _start():
+    """La cartella di questo processo, sul disco; dentro quella di chi lo ha lanciato, se e' una prova anche lui."""
+    up = os.environ.get("CM_TEST_RUN") or ""
+    base = up if os.path.isdir(up) else os.environ.get("CM_TEST_TMP") or "/var/tmp"
+    _sweep(base)
+    d = tempfile.mkdtemp(prefix=RUN_PREFIX, dir=base)
+    lock = open(os.path.join(d, ".lock"), "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    owner = os.getpid()
+
+    def end():
+        if os.getpid() == owner:   # un figlio nato con fork eredita atexit e segnali
+            _end(d)
+
+    def stop(sig, _frame):
+        end()
+        signal.signal(sig, signal.SIG_DFL)
+        os.kill(os.getpid(), sig)
+
+    atexit.register(end)
+    for sig in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        if signal.getsignal(sig) != signal.SIG_IGN:
+            signal.signal(sig, stop)
+    tempfile.tempdir = os.environ["TMPDIR"] = os.environ["CM_TEST_RUN"] = d
+    return d, lock
+
 
 def _proc():
     """cm-proc del plugin: i test leggono i processi come il prodotto, su Linux e su macOS (11/11/2026)."""
@@ -60,6 +150,8 @@ def proc_alive(pid):
 def macos():
     return _proc().mac()
 
+
+RUN, _RUN_LOCK = _start()
 
 FAILS = []
 COUNT = 0

@@ -2,6 +2,10 @@
 
 ## 0.3.x
 
+- **0.8.296 — 2026-12-29: the tests remove their folders and close their programs (supervisor-prove-in-memoria-28-12).**
+  - Author tooling only, nothing changes in the plugin. `tests/lib/cm_test.py` gives every test one folder for all it creates, programs it starts included, and removes it at the end: passed, failed or interrupted. What is still running from that test is closed first.
+  - The folder is in `/var/tmp`, on disk: on a PC with `/tmp` in memory, 1,283 old folders had filled the swap. One left by a test killed at once goes away with the next run, after an hour, and never while its test is at work.
+  - Tests: `prove-pulite-verify.py` PP1-PP7.
 - **0.8.295 — 2026-12-28: fewer bytes from Firebase for the devices that ask for it (supervisor-firebase-sotto-10gb-27-12, contract 1.195).**
   - Results (`z: 1` in the command), state (`/tail/~z/state`) and fresh chat (`/tail/~z/<id>`) compressed before they are encrypted: 25-33% of the weight. No new database rule.
   - Op `file` with `webp: true`: a PNG comes as WebP without loss, the same points, checked after the conversion; heavier or not convertible, the PNG comes. Without `webp`, always the original.
