@@ -117,6 +117,9 @@ def _start():
         if signal.getsignal(sig) != signal.SIG_IGN:
             signal.signal(sig, stop)
     tempfile.tempdir = os.environ["TMPDIR"] = os.environ["CM_TEST_RUN"] = d
+    # Per Apport (Ubuntu) un programma Python sotto /var e' di un pacchetto: quelli che una prova fa cadere apposta aprivano un
+    # avviso sullo schermo. Il rapporto va nella cartella del giro e se ne va con lei (supervisor-prove-apport-29-12)
+    os.environ["APPORT_REPORT_DIR"] = d
     return d, lock
 
 

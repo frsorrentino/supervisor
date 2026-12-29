@@ -12,6 +12,8 @@ PP4 una prova che gira da piu' di un'ora non perde la sua cartella
 PP5 un figlio nato con fork che esce non toglie la cartella a chi lo ha creato
 PP6 le cartelle stanno sul disco e non in memoria; una prova lanciata da un'altra sta dentro la sua
 PP7 ogni prova importa cm_test prima di creare una cartella
+PP8 un programma Python che cade apposta in una prova: il rapporto di Apport (Ubuntu) resta nella cartella del giro, niente di
+    nuovo in /var/crash, che apre un avviso sullo schermo (supervisor-prove-apport-29-12); saltata dove Apport non c'e'
 """
 import os
 import re
@@ -125,4 +127,20 @@ for f in sorted((T.ROOT / "tests").glob("*-verify.py")):
     if imp is None or (made is not None and made < imp):
         late.append(f.name)
 T.check("PP7 every test imports cm_test before it makes a folder", not late, str(late))
+
+# ------------------------------------------------------------------ PP8
+hook = subprocess.run([sys.executable, "-c", "import sys, apport_python_hook as h; print(h.enabled() and sys.excepthook is not sys.__excepthook__)"],
+                      capture_output=True, text=True).stdout.strip() == "True"
+if hook and T.RUN.startswith("/var/"):
+    crash = Path("/var/crash")
+    seen = {x.name for x in crash.glob("*.crash")}
+    boom = tmp / "cade-apposta.py"
+    boom.write_text("raise RuntimeError('apposta')\n")
+    r = subprocess.run([sys.executable, str(boom)], capture_output=True, text=True, timeout=60)
+    here = [x.name for x in Path(T.RUN).glob("*cade-apposta.py.*.crash")]
+    new = [x.name for x in crash.glob("*.crash") if x.name not in seen and "cade-apposta" in x.name]
+    T.check("PP8 a program that crashes on purpose: its Apport report is in the folder of the run, nothing new in /var/crash",
+            r.returncode == 1 and len(here) == 1 and not new, f"{here} {new} {r.stderr[-200:]}")
+else:
+    print("  --  PP8 skipped: no Apport here, or it would not look at this folder")
 T.finish()

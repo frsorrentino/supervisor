@@ -2,6 +2,9 @@
 
 ## 0.3.x
 
+- **0.8.297 — 2026-12-29: a program that a test makes crash no longer opens an error window on Ubuntu (supervisor-prove-apport-29-12).**
+  - Author tooling only. Since 0.8.296 the folders of the tests are in `/var/tmp`, and Apport takes a Python program under `/var` for one of a package: its report went to `/var/crash` and a window opened. Now the report stays in the folder of the run (`APPORT_REPORT_DIR`) and goes away with it.
+  - Tests: `prove-pulite-verify.py` PP8.
 - **0.8.296 — 2026-12-29: the tests remove their folders and close their programs (supervisor-prove-in-memoria-28-12).**
   - Author tooling only, nothing changes in the plugin. `tests/lib/cm_test.py` gives every test one folder for all it creates, programs it starts included, and removes it at the end: passed, failed or interrupted. What is still running from that test is closed first.
   - The folder is in `/var/tmp`, on disk: on a PC with `/tmp` in memory, 1,283 old folders had filled the swap. One left by a test killed at once goes away with the next run, after an hour, and never while its test is at work.
