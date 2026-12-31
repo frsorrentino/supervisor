@@ -186,6 +186,43 @@ comp = [e for e in tlm.transcript_events(str(d1 / "S-C.jsonl"), NOW - 6 * 3600) 
 T.check("TL13 an idle compaction (auto, 54 minutes after the last message) is a `compact` event with the tokens before and after; a full-context one and a manual one are not",
         comp == [{"at": T0 + 10 + 54 * 60 + 65, "kind": "compact", "text": "compacted after 54 min idle: 916k → 15k tokens", "ok": None, "ref": None}], str(comp))
 
+# TL14 (31/12/2026, supervisor-cronologia-lenta-31-12): ogni compattazione rileggeva il file dall'inizio, e la cronologia del
+# telefono e' passata da 0,7 a 10 secondi. Si contano le righe lette, non il tempo: una lettura sola, piu' le prime 50 di ogni
+# finestra provata. Lo stesso file si legge intero e dalla coda (sopra i 4 MB), dove le posizioni partono da meta' riga
+N_COMP, T14 = 60, NOW - 5 * 3600
+rows14, t14, want14 = [], T14, []
+for i in range(N_COMP):
+    for j in range(100):
+        t14 += 0.02
+        rows14.append(line("assistant", f"f{i}-{j}", t14, [{"type": "thinking", "thinking": "è" * 400}], d1))
+    gap = 51 * 60 if i in (5, 58) else 5   # due sole a sessione ferma
+    t14 += gap
+    rows14 += [json.dumps({"type": "system", "subtype": "turn_duration", "timestamp": iso(t14)}, separators=(",", ":")), "", boundary(t14 + 20, "auto", 20000)]
+    if gap > 60:
+        want14.append(int(t14) + 20)
+    t14 += 20
+big14 = tmp / "S-BIG.jsonl"
+big14.write_text("\n".join(rows14) + "\n")
+seen14, real14 = [0], tlm.core.lines_of
+
+
+def counted(*a, **k):
+    for x in real14(*a, **k):
+        seen14[0] += 1
+        yield x
+
+
+tlm.core.lines_of = counted
+res14 = []
+for since14 in (T14 - 60, want14[-1] - 30):   # il file intero; poi solo la coda
+    seen14[0] = 0
+    got14 = [e["at"] for e in tlm.transcript_events(str(big14), since14) if e["kind"] == "compact"]
+    res14.append((got14, seen14[0]))
+tlm.core.lines_of = real14
+T.check("TL14 a conversation with many compactions is read once, not once more for each; the idle ones are the same, from the whole file and from its tail",
+        big14.stat().st_size > 5 * 1024 * 1024 and [r[0] for r in res14] == [want14, want14[-1:]] and res14[0][1] <= len(rows14) + 200 and res14[1][1] < len(rows14),
+        str((big14.stat().st_size, len(rows14), want14, res14)))
+
 # 1.98 (01/11, il maintainer: gli esiti raggruppati per categoria): la riga «Tipo:»/«Type:» subito dopo l'esito
 def _tmod(name):
     sp = __import__("importlib.util").util.spec_from_file_location(name.replace("-", "_"), T.SCRIPTS / f"{name}.py")

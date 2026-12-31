@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.302 — 2026-12-31: the timeline is fast again, and chats open without waiting for it (supervisor-cronologia-lenta-31-12).**
+  - Defect of 0.8.299: for every automatic compaction the timeline read the conversation again from the start. It went from 0.7 to 10 seconds, and the app's other requests waited behind it. Now it reads the file once and keeps only the position of the last 400 lines.
+  - Conversations over 32 MB were read whole when the last 32 MB did not reach back far enough. Now larger parts are tried first (64 to 512 MB).
+  - Measured on ten real conversations from midnight, 1.2 GB: 7.9 seconds before, 1.2 after, the same events. Memory stays low.
+  - Tests: `timeline-verify.py` TL14.
 - **0.8.301 — 2026-12-31: a path in the chat can open in the PC's file manager, with the file selected; contract 1.197 (supervisor-apri-percorso-31-12).**
   - The new op `show_path` works like `open_url`: only from the windows of the app on this PC (`relay.pc_devices`), and also from the Plasma panel. The file is never opened and never run. If it is gone, its folder opens and the answer says so. The path is not written in the log.
   - Linux uses `org.freedesktop.FileManager1` (Dolphin, Nautilus and others), then `xdg-open`; macOS `open -R`; WSL Windows Explorer. macOS and WSL are tested only on the command they run.

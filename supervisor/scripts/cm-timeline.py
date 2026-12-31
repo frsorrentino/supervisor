@@ -44,7 +44,7 @@ TEST_RE = re.compile(r"(?:^|[\s;&|(/])(?:python3?\s+(?:-\S+\s+)*\S*-verify\.py|p
 OUTCOME_RE = re.compile(r"^\s*(?:Esito|Outcome)\s*:\s*(.+)$", re.M)
 TEXT_MAX = 160
 FULL_PROMPTS = False   # cm-night-report sets it on its own copy: prompt events then carry the uncut text in "full"
-WINDOWS = (4 * 1024 * 1024, 32 * 1024 * 1024, None)
+WINDOWS = tuple(n * 1024 * 1024 for n in (4, 32, 64, 128, 256, 512)) + (None,)   # 31/12: con (4, 32, tutto) una da 500 MB si leggeva intera ogni volta
 
 
 _S = None
@@ -106,17 +106,27 @@ def human_prompt(out, at, content):
 
 
 IDLE_COMPACT_S = 50 * 60
+IDLE_LOOKBACK = 400   # righe
+
+
+def lines_before(path, places):
+    """Le righe prima dell'ultima di `places` (le posizioni nel file), dalla piu' vicina, lette solo quando servono. 31/12/2026
+    (supervisor-cronologia-lenta-31-12): rileggere il file dall'inizio a ogni compattazione portava la cronologia da 0,7 a 10 s."""
+    with open(path, "rb") as f:
+        for at in list(places)[-2::-1]:
+            f.seek(at)
+            yield f.readline()
 
 
 def idle_compaction(before, d):
-    """Il testo dell'evento se il compact_boundary `d` (`before()` = le righe prima, dalla piu' vicina) e' una compattazione a sessione ferma, altrimenti None.
+    """Il testo dell'evento se il compact_boundary `d` (`before` = le righe prima, dalla piu' vicina) e' una compattazione a sessione ferma, altrimenti None.
     La 2.1.299 compatta una conversazione oltre i 200k token ferma da circa 54 minuti e la scrive con trigger «auto»,
     come quella a contesto pieno: la distingue solo la pausa fra l'ultimo messaggio e l'inizio del riassunto."""
     meta = d.get("compactMetadata") or {}
     if meta.get("trigger") != "auto":
         return None
     start = core._turn_epoch(d.get("timestamp")) - int(meta.get("durationMs") or 0) / 1000
-    for raw in before():
+    for raw in before:
         if (b'"type":"assistant"' not in raw and b'"type":"user"' not in raw) or core.noise(raw):
             continue
         try:
@@ -152,8 +162,16 @@ def transcript_events(path, since):
                 continue
         if not start or (first and first < since):
             break
+    if start:   # dalla prima riga intera, cosi' `pos` e' la posizione vera di ogni riga
+        with open(path, "rb") as f:
+            f.seek(start)
+            start += len(f.readline())
     out, tests, peers = [], {}, set()
-    for i, raw in enumerate(core.lines_of(path, start, size)):   # 31/12: una riga alla volta, mai la finestra intera in memoria
+    pos, places = start, collections.deque(maxlen=IDLE_LOOKBACK + 1)   # dove cominciano le ultime righe, questa compresa
+    # 31/12: una riga alla volta, mai la finestra intera in memoria (da start-1, il «\n» prima: la riga saltata e' vuota)
+    for raw in core.lines_of(path, max(0, start - 1), size):
+        places.append(pos)
+        pos += len(raw) + 1
         if not raw.strip() or core.noise(raw) or not (b'"Bash"' in raw or b"tool_result" in raw or b"Esito" in raw or b"Outcome" in raw or b'"type":"user"' in raw
                                    or b'"peer"' in raw or b"queued_command" in raw or b'"compact_boundary"' in raw):
             continue
@@ -165,7 +183,7 @@ def transcript_events(path, since):
         if at < since or d.get("isSidechain"):
             continue
         if d.get("type") == "system" and d.get("subtype") == "compact_boundary":
-            text = idle_compaction(lambda: reversed(collections.deque(itertools.islice(core.lines_of(path, start, size), i), maxlen=400)), d)
+            text = idle_compaction(lines_before(path, places), d)
             if text:
                 out.append({"at": at, "kind": "compact", "text": text, "ok": None, "ref": None})
             continue
