@@ -145,6 +145,13 @@
     "min_free_mb": 5000,
     "max_s": 20
   },
+  "chat_files": {
+    "enabled": true,
+    "dir": "",
+    "days": 90,
+    "max_gb": 3,
+    "exclude": []
+  },
   "sessions": {
     "stall_min": 20,
     "recent_min": 5,

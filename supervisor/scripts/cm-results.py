@@ -217,6 +217,16 @@ def _duration(path):
         return None
 
 
+_CF = None
+
+
+def _kept(path):
+    """(la copia, i suoi byte) di un file che non c'e' piu', o None (cm-chat-files.py, 31/12)."""
+    global _CF
+    _CF = _CF or _load("cm-chat-files")
+    return _CF.kept(path)
+
+
 def _mtime(path):
     try:
         return int(os.path.getmtime(path))
@@ -568,8 +578,9 @@ def _replaced(x):
     if x.get("host") not in (None, "local"):
         return None
     m = _mtime(x["path"])
-    if m is None:
-        return True
+    if m is None:   # 31/12: con la copia si apre ancora quello che era stato consegnato
+        copy = _kept(x["path"])
+        return not copy or (x.get("size") is not None and copy[1] != x["size"])
     try:
         size = os.path.getsize(x["path"])
     except OSError:
@@ -634,7 +645,7 @@ def image_beside(x):
     """L'immagine che accompagna una bozza HTML (27/12, supervisor-miniature-filmati-27-12): la prima della stessa consegna,
     o la piu' vicina nel tempo fra quelle della stessa sessione entro BESIDE_S; None se non c'e'. Solo file dell'indice."""
     def shown(p):
-        return str(p or "").lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")) and os.path.isfile(p)
+        return str(p or "").lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp")) and (os.path.isfile(p) or bool(_kept(p)))
     for f in x.get("files") or []:
         if shown(f.get("path")):
             return f["path"]

@@ -715,6 +715,9 @@ def file_open(cmd, session, tm, arg):
                 return _too_large(size, cap, mime)
             return False, M("relay.cmd_file_unreadable")
         src = str(got)
+    elif not os.path.exists(src):
+        copy = core.kept_file(path)   # 31/12: l'originale non c'e' piu', la copia presa all'invio si'
+        src = str(copy[0]) if copy else src
     try:
         size = os.path.getsize(src)
     except FileNotFoundError:

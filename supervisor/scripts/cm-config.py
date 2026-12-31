@@ -146,6 +146,10 @@ DEFAULTS = {
     # openvino_genai e numpy, model = la cartella di un modello Whisper per OpenVINO: senza, solo i fotogrammi. busy = pezzi
     # della riga di comando dei programmi che tengono un modello in memoria: se uno gira, niente parole
     "film": {"python": "", "model": "", "device": "NPU", "cache_dir": "", "busy": [], "min_free_mb": 5000, "max_s": 20},
+    # 31/12/2026 (supervisor-copia-file-chat-30-12): le copie dei file mandati in chat (cm-chat-files.py), aperte solo quando
+    # l'originale non c'e' piu'. exclude = cartelle i cui file non devono mai essere copiati. dir vuota = quella di sempre, la
+    # sola in cui un altro PC le cerca
+    "chat_files": {"enabled": True, "dir": "", "days": 90, "max_gb": 3, "exclude": []},
     "sessions": {"stall_min": 20, "recent_min": 5, "max_sessions": 5, "idle_hours": 2, "orphan_grace_s": 120, "orphan_wait_s": 3},
     # 1.90 (28/10/2026): il monitoraggio della macchina nel relay (cm-system.py) — soglie del livello e dei consigli;
     # kill_patterns = i soli processi senza padre che il pulsante «Chiudi» puo' chiudere

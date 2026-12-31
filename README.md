@@ -263,7 +263,12 @@ you turn it on.
   on`, off by default): then it reads only the access token and sends it only
   to `api.anthropic.com`, never storing or renewing it.
   It writes its state folder (`~/.local/state/cc-supervisor/`), report images in
-  a project's `docs/segnalazioni/`, and, only after your yes to `init`, the shim,
+  a project's `docs/segnalazioni/`, a copy of each file a session sends you in chat
+  (`~/.local/share/cc-supervisor/chat-files`, only for you, 90 days and 3 GB at most: it
+  opens when the original is gone, so a file you delete stays there until then;
+  `supervisor chat-files rm FILE` removes it, `chat_files.exclude` in the
+  [configuration](details/configuration.md) lists folders never copied),
+  and, only after your yes to `init`, the shim,
   one shell line and crontab lines. What can leave the machine, and only when
   you turn it on, is listed in [PRIVACY.md](PRIVACY.md).
 

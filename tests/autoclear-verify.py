@@ -10,6 +10,9 @@ AC4 l'annuncio dopo /clear: il caso della master del 05/11 (due /clear di fila: 
     consumato al primo prompt della sessione che l'ha avuto; senza session_id una volta sola come prima
 AC5 l'esecutore: aspetta la casella vuota, digita /clear come un prompt dell'app; un dialogo aperto o mai libero: niente
 AC6 le sessioni di win dal giro del sondatore: ferma, con la copia della trascrizione; occupata no
+AC8 il percorso in una variabile (31/12, supervisor-autoclear-variabile-29-12: tema-plasma ferma 80 minuti): vale il puntatore che
+    --written ha scritto in quel turno e in quella cartella; uno di prima o di un'altra cartella no; quando non parte,
+    autoclear.log dice perche', una volta per turno
 AC7 il comando handoff non chiede piu' alla persona di mandare /clear
 (AC4 anche: un puntatore scritto da fable-director non si annuncia qui; features.json per fable-director)
 """
@@ -107,6 +110,41 @@ T.check("AC2 no /clear when the turn asks (Tipo: aspetta), a needs-you is open, 
         got2 == ["asks", "needs_you", "restart_armed", "waiting"] and len(spawned()) == 1, str(got2))
 (state / "needs-you" / "x.json").unlink()
 (state / "restart-delta.json").unlink()
+
+# AC8
+def with_cwd(path, cwd):
+    p = Path(path)
+    p.write_text("\n".join(json.dumps(dict(json.loads(x), cwd=str(cwd))) for x in p.read_text().splitlines()) + "\n")
+    return path
+
+
+def point(cwd, file, at):
+    q = HO.pointer(cwd)
+    q.parent.mkdir(parents=True, exist_ok=True)
+    q.write_text(json.dumps({"path": str(file), "at": int(at), "cwd": str(cwd)}))
+
+
+LOG8 = state / "handoffs" / "autoclear.log"
+lines8 = lambda n: [x for x in LOG8.read_text().splitlines() if f" {n} " in x] if LOG8.exists() else []  # noqa: E731
+w1, w2, w3 = tmp / "w1", tmp / "w2", tmp / "w3"
+for w in (w1, w2, w3):
+    w.mkdir()
+f8 = mkfile("var.md")
+CMD8 = 'F=$(supervisor handoff --prepare | head -1 | cut -c7-); printf x > "$F"; supervisor handoff --written "$F"'
+point(w1, f8, NOW - 40)
+point(w3, f8, NOW - 4000)
+n8 = len(spawned())
+got8 = HO.on_stop("var", with_cwd(transcript("var", [(NOW - 50, "handoff", [CMD8], "Scritto.")]), w1))
+bare8 = HO.last_turn_handoff(with_cwd(transcript("var-b", [(NOW - 50, "handoff", [CMD8.replace('"$F"', "$F")], "Scritto.")]), w1))
+T.check("AC8 --written with the path in a variable, quoted or not: /clear starts, with the file --written recorded",
+        got8 == (True, str(f8)) and spawned()[n8:] == [["var", str(f8)]] and bare8 and bare8[0] == str(f8), f"{got8} {bare8} {spawned()[n8:]}")
+t_no = {n: with_cwd(transcript(n, [(NOW - 50, "handoff", [CMD8], "Scritto.")]), w) for n, w in (("var-none", w2), ("var-old", w3))}
+r8 = [HO.on_stop(n, t) for n, t in t_no.items() for _ in range(2)]
+T.check("AC8 no record for that folder, or one of an earlier turn: no /clear, and the log says why, once for the turn",
+        r8 == [(False, "no_handoff")] * 4 and len(spawned()) == n8 + 1 and all(len(lines8(n)) == 1 and "not_a_file" in lines8(n)[0] for n in t_no), f"{r8} {[lines8(n) for n in t_no]}")
+HO.on_stop("vuoto", t_empty)
+HO.on_stop("altro", t_old)
+T.check("AC8 an empty file is in the log too; a turn with no handoff writes nothing", len(lines8("vuoto")) == 1 and "empty_or_old" in lines8("vuoto")[0] and not lines8("altro"), str(lines8("vuoto")))
 
 # AC3
 HOOK_ENV = dict(os.environ, CM_HOOK_TMUX_NAME="hooked", CM_HOOK_SESSION_ID="s-h")

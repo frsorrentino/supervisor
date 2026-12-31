@@ -2,6 +2,22 @@
 
 ## 0.3.x
 
+- **0.8.300 — 2026-12-31: the web app notifies also with its page closed; contract 1.196 (supervisor-web-push-22-12).**
+  - The relay publishes its key in `state.push.vapid`; a browser that turns the notifications on in the app's Settings receives questions, requests for you and the outcomes of followed sessions, encrypted for that browser only. On iPhone and iPad the app must be on the Home Screen.
+  - **To do once**: publish the new database rules (`supervisor relay setup` again, or `supervisor/relay/database.rules.json`). Without them the browser cannot subscribe; everything else works as before.
+  - Tests: `web-push-verify.py` WP1-WP8.
+- **0.8.299 — 2026-12-31: `/clear` after a handoff also with the path in a variable (supervisor-autoclear-variabile-29-12); `needs-you list` lists (supervisor-needs-you-elenco-28-12).**
+  - `supervisor handoff --written "$F"`: supervisor read the variable and not the path, found no file and never sent `/clear`, without a word. Now it uses the file that `--written` recorded in that turn, in that folder. When `/clear` does not start for a handoff it cannot find, `handoffs/autoclear.log` says why.
+  - `supervisor needs-you list` (also `ls`, `show`, `status`) shows the open requests. Before, it opened one with the text «list» on the phone. A word alone only: any other text is a request, as before.
+  - Tests: `autoclear-verify.py` AC8, `needs-you-elenco-verify.py` NE1-NE3.
+- **0.8.299 — 2026-12-31: the relay no longer loads a whole conversation in memory (supervisor-relay-memoria-29-12).**
+  - Measured: a peak of 2.8 GB. At start the search read each conversation in one go and then split it, twice its size, and the largest was 1.3 GB. Now every reader goes line by line: search, chat, changes pill, deploys, tokens of today, timeline. That conversation reads with 28 MB. What the phone receives does not change.
+  - Tests: `relay-memoria-verify.py` RM1-RM4: a 300 MB conversation and ten more, peak under 400 MB (it was 942, now 54).
+- **0.8.298 — 2026-12-31: a file sent in chat still opens after the original is moved or deleted (supervisor-copia-file-chat-30-12).**
+  - Just before a session sends a file with `SendUserFile`, supervisor copies it on the same computer, readable only by the user. While the original is there, the original opens; when it is gone, the copy: from the phone, the web, the panel, Results and the previews, also for a session on another computer. Nothing changes for the app.
+  - A hook of its own, only for `SendUserFile`, before the tool: a command that deletes the file in the same message comes after the copy. The other tools do not start it.
+  - The same content is kept once; a copy leaves after 90 days, or the oldest over 3 GB (`chat_files.days`, `chat_files.max_gb`). `chat_files.exclude`: folders whose files are never copied. `supervisor chat-files`: the count, `rm FILE`, `clear --yes`.
+  - Tests: `copia-file-chat-verify.py` CC1-CC12.
 - **0.8.297 — 2026-12-29: a program that a test makes crash no longer opens an error window on Ubuntu (supervisor-prove-apport-29-12).**
   - Author tooling only. Since 0.8.296 the folders of the tests are in `/var/tmp`, and Apport takes a Python program under `/var` for one of a package: its report went to `/var/crash` and a window opened. Now the report stays in the folder of the run (`APPORT_REPORT_DIR`) and goes away with it.
   - Tests: `prove-pulite-verify.py` PP8.

@@ -14,7 +14,9 @@ Per ogni sessione (le vive, e le chiuse con la trascrizione toccata nella finest
   da 50 minuti o piu' senza turni, con i token di prima e di dopo.
 Tutto dal codice, nessun modello. `task board --timeline` e il riepilogo del telefono la usano.
 """
+import collections
 import importlib.util
+import itertools
 import json
 import os
 import re
@@ -106,15 +108,15 @@ def human_prompt(out, at, content):
 IDLE_COMPACT_S = 50 * 60
 
 
-def idle_compaction(lines, i, d):
-    """Il testo dell'evento se il compact_boundary `d` (riga i) e' una compattazione a sessione ferma, altrimenti None.
+def idle_compaction(before, d):
+    """Il testo dell'evento se il compact_boundary `d` (`before()` = le righe prima, dalla piu' vicina) e' una compattazione a sessione ferma, altrimenti None.
     La 2.1.299 compatta una conversazione oltre i 200k token ferma da circa 54 minuti e la scrive con trigger «auto»,
     come quella a contesto pieno: la distingue solo la pausa fra l'ultimo messaggio e l'inizio del riassunto."""
     meta = d.get("compactMetadata") or {}
     if meta.get("trigger") != "auto":
         return None
     start = core._turn_epoch(d.get("timestamp")) - int(meta.get("durationMs") or 0) / 1000
-    for raw in reversed(lines[max(0, i - 400):i]):
+    for raw in before():
         if (b'"type":"assistant"' not in raw and b'"type":"user"' not in raw) or core.noise(raw):
             continue
         try:
@@ -138,13 +140,8 @@ def transcript_events(path, since):
     size = os.path.getsize(path)
     for window in WINDOWS:
         start = 0 if window is None or window >= size else size - window
-        with open(path, "rb") as f:
-            f.seek(start)
-            lines = f.read().split(b"\n")
-        if start:
-            lines = lines[1:]
         first = None
-        for raw in lines[:50]:
+        for raw in itertools.islice(core.lines_of(path, start, size), 50):
             if core.noise(raw):
                 continue
             try:
@@ -156,7 +153,7 @@ def transcript_events(path, since):
         if not start or (first and first < since):
             break
     out, tests, peers = [], {}, set()
-    for i, raw in enumerate(lines):
+    for i, raw in enumerate(core.lines_of(path, start, size)):   # 31/12: una riga alla volta, mai la finestra intera in memoria
         if not raw.strip() or core.noise(raw) or not (b'"Bash"' in raw or b"tool_result" in raw or b"Esito" in raw or b"Outcome" in raw or b'"type":"user"' in raw
                                    or b'"peer"' in raw or b"queued_command" in raw or b'"compact_boundary"' in raw):
             continue
@@ -168,7 +165,7 @@ def transcript_events(path, since):
         if at < since or d.get("isSidechain"):
             continue
         if d.get("type") == "system" and d.get("subtype") == "compact_boundary":
-            text = idle_compaction(lines, i, d)
+            text = idle_compaction(lambda: reversed(collections.deque(itertools.islice(core.lines_of(path, start, size), i), maxlen=400)), d)
             if text:
                 out.append({"at": at, "kind": "compact", "text": text, "ok": None, "ref": None})
             continue

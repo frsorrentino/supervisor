@@ -123,13 +123,11 @@ def usage_today(rows, now):
                     f.update(off=0, tokens=0, last="")
                 if st.st_size > f["off"]:
                     try:
-                        with open(p, "rb") as fh:
-                            fh.seek(f["off"])
-                            chunk = fh.read()
+                        end = core.line_end(p, f["off"], st.st_size)
+                        lines = core.lines_of(p, max(0, f["off"] - 1), end) if end > f["off"] and os.access(p, os.R_OK) else ()
                     except OSError:
                         continue
-                    end = chunk.rfind(b"\n") + 1
-                    for line in chunk[:end].splitlines():
+                    for line in lines:   # 31/12: una riga alla volta, mai la conversazione intera in memoria
                         if not f["cwd"] and b'"cwd"' in line:
                             try:
                                 f["cwd"] = str(json.loads(line).get("cwd") or "")
@@ -152,7 +150,7 @@ def usage_today(rows, now):
                             continue   # lo stesso messaggio scritto a pezzi: un blocco per riga, lo stesso usage
                         f["last"] = mid
                         f["tokens"] += sum(int(u.get(x) or 0) for x in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"))
-                    f["off"] += end
+                    f["off"] = end
                 files[k] = f
         by_sid = {r.get("session_id"): S.short_name(r.get("name") or r.get("tmux") or "", prefixes()) for r in rows or [] if r.get("session_id")}
         tot, per = {}, {}

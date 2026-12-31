@@ -261,15 +261,36 @@ def _ts(e):
         return 0.0
 
 
+def _pointed(cwds, t0):
+    """Il file che --written ha registrato in questo turno, per una delle cartelle in cui il turno ha lavorato, o None."""
+    best = (0, None)
+    for c in cwds:
+        try:
+            d = json.loads(pointer(c).read_text())
+            at = int(d.get("at") or 0)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+        if at >= int(t0) and at > best[0] and d.get("path") and d.get("by") != "riassunto":
+            best = (at, os.path.join(str(d.get("cwd") or c), str(d["path"])))
+    return best[1]
+
+
 def last_turn_handoff(transcript):
     """(path, inizio del turno, testo finale) se nell'ultimo turno un comando Bash ha registrato un passaggio di consegne
     (--written PATH di supervisor o di fable-director) e il file c'e', non vuoto e non piu' vecchio del turno; se no None."""
+    return _turn_handoff(transcript)[0]
+
+
+def _turn_handoff(transcript):
+    """(quello di last_turn_handoff, None), o (None, perche' no) se il turno ne ha registrato uno che non si trova; (None, None) se
+    non ne ha registrati. 31/12/2026 (supervisor-autoclear-variabile-29-12): con `--written "$F"` nel comando c'e' la variabile e non
+    il percorso, e il /clear non partiva, in silenzio. Se quello letto non e' un file vale il puntatore che --written ha scritto."""
     es = _entries(transcript)
     start = next((i for i in range(len(es) - 1, -1, -1) if _is_prompt(es[i])), None)
     if start is None:
-        return None
+        return None, None
     t0 = _ts(es[start])
-    path, final = None, ""
+    path, final, cwds = None, "", {str(e["cwd"]) for e in es[start:] if e.get("cwd")}
     for e in es[start + 1:]:
         if e.get("isSidechain"):
             continue
@@ -283,13 +304,18 @@ def last_turn_handoff(transcript):
             elif x.get("type") == "text" and str(x.get("text") or "").strip():
                 final = str(x["text"])
     if not path:
-        return None
+        return None, None
     p = Path(os.path.expanduser(path))
+    if not p.is_file():
+        found = _pointed(cwds, t0)
+        if not found:
+            return None, ("not_a_file", path, t0)
+        p = Path(found)
     try:
         ok = p.is_file() and p.stat().st_size > 0 and p.stat().st_mtime >= t0 - 5
     except OSError:
         ok = False
-    return (str(p), t0, final) if ok else None
+    return ((str(p), t0, final), None) if ok else (None, ("empty_or_old", str(p), t0))
 
 
 WAITS_RE = re.compile(r"(?im)^\s*[*_]*(?:tipo|type)[*_]*\s*:\s*[*_]*(?:aspetta|waiting)\b")
@@ -396,8 +422,10 @@ def on_stop(name, transcript, waiting=False):
     write_features()
     if not name or not transcript:
         return False, "no_session"
-    hit = last_turn_handoff(transcript)
+    hit, miss = _turn_handoff(transcript)
     if not hit:
+        if miss and claim(name, f"{miss[0]}:{miss[1]}:{int(miss[2])}"):   # una riga per turno: il giro di win ripassa ogni minuto
+            _log(f"{name} {miss[1]}: no /clear (no_handoff: {miss[0]})")
         return False, "no_handoff"
     path, _, final = hit
     why = clear_blocked(name, final, waiting)

@@ -44,6 +44,12 @@
         ".validate": "newData.isNumber()"
       }
     },
+    "push": {
+      "$uid": {
+        ".write": "auth != null && auth.uid === $uid && root.child('allowed').child($uid).val() === true",
+        ".validate": "newData.child('enc').isString() && newData.child('enc').val().length <= 4000"
+      }
+    },
     "pair": {
       "$node": {
         ".read": "auth != null",

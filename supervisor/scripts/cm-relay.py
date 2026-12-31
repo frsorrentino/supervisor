@@ -703,6 +703,59 @@ def fcm_send(data, topic=None):
     return True
 
 
+_WP, _WP_SUBS, WP_SUBS_S = [], {"at": 0.0, "subs": {}}, 60
+
+
+def webpush_mod():
+    if not _WP:
+        _WP.append(_load("cm-webpush"))
+    return _WP[0]
+
+
+def webpush_key():
+    """1.196: la chiave pubblica per state.push.vapid; None senza Firebase o senza `cryptography`."""
+    try:
+        return None if local_only() or not sa_project() else webpush_mod().public(rdir())
+    except OSError:
+        return None
+
+
+def webpush_subs(now=None):
+    """Le iscrizioni di /push dei soli dispositivi accoppiati, {uid: {endpoint, p256dh, auth}}; rilette al piu' ogni WP_SUBS_S."""
+    now = now or time.time()
+    if now - _WP_SUBS["at"] >= WP_SUBS_S:
+        subs, k, devs = {}, key(), read_json(devices_path(), {})
+        for uid, d in (rtdb("GET", "push") or {}).items():
+            try:
+                if uid in devs:
+                    subs[uid] = C.decrypt(d, k)
+            except Exception:   # noqa: BLE001 — scritta con la chiave di un accoppiamento di prima
+                continue
+        _WP_SUBS.update(at=now, subs=subs)
+    return _WP_SUBS["subs"]
+
+
+def web_push(events, wait=False):
+    """1.196 (31/12/2026, supervisor-web-push-22-12): gli stessi eventi della sveglia FCM ai browser iscritti, con la pagina chiusa.
+    In un thread: un servizio lento non ferma la push dopo (un processo breve lo aspetta prima di uscire)."""
+    def go():
+        try:
+            followed = {s.get("name") for s in ((read_json(rdir() / "last-state.json", {}).get("full") or {}).get("sessions") or []) if s.get("followed")}
+            for uid in webpush_mod().send(rdir(), webpush_subs(), events, followed, ssl_ctx(), log):
+                rtdb("DELETE", f"push/{uid}")
+                _WP_SUBS["subs"].pop(uid, None)
+                log(f"web push {uid[:6]}: iscrizione finita, tolta")
+        except Exception as ex:   # noqa: BLE001 — un avviso in meno, mai una push in meno
+            log(f"web push FAILED: {type(ex).__name__}")
+    if not events or not webpush_key():
+        return None
+    t = threading.Thread(target=go, name="web-push")
+    t.start()
+    if wait:
+        t.join()
+    return t
+
+
 # ------------------------------------------------------------------ sorgenti di /state
 def prefixes():
     return [a.get("tmux_prefix") or "" for a in CFG["accounts"].values()]
@@ -1155,10 +1208,7 @@ def pill_from_passages(row, prev=None):
         return None, None
     p = prev if prev and prev.get("path") == path and 0 < int(prev.get("end") or 0) <= size else {"path": path, "end": 0, "paths": [], "added": 0, "removed": 0}
     start = int(p["end"])
-    with open(path, "rb") as f:
-        f.seek(start)
-        cut = f.read(size - start).rfind(b"\n")
-    end = start + cut + 1 if cut >= 0 else start
+    end = core.line_end(path, start, size)
     paths, added, removed = set(p["paths"]), int(p["added"]), int(p["removed"])
     if end > start:
         # da start-1 (il «\n» che chiude l'ultima riga contata): transcript_entries salta il primo pezzo, qui vuoto
@@ -1418,13 +1468,10 @@ def transcript_deploys(path, start, scan):
         scan.clear()
     off = int(scan.get("offset") or 0)
     pending, items = scan.setdefault("pending", {}), scan.setdefault("items", [])
-    with open(path, "rb") as f:
-        f.seek(off)
-        data = f.read()
-    end = data.rfind(b"\n")
-    if end < 0:
+    end = core.line_end(path, off, size)
+    if end <= off:
         return items
-    for raw in data[:end].split(b"\n"):
+    for raw in core.lines_of(path, max(0, off - 1), end):   # da off-1, il «\n» prima: la prima riga, saltata, e' vuota
         if not (b"deploy" in raw or (pending and b"tool_result" in raw)):
             continue
         try:
@@ -1448,7 +1495,7 @@ def transcript_deploys(path, start, scan):
                 if not b.get("is_error") and DEPLOY_DONE in res:
                     u = re.search(r"Hosting URL:\s*(https?://\S+)", res)
                     items.append({"at": at, "kind": "deploy", "cwd": cwd, "text": _deploy_text(cmd, res), "url": u.group(1) if u else None})
-    scan["offset"] = off + end + 1
+    scan["offset"] = end
     return items
 
 
@@ -1678,7 +1725,7 @@ def collect_sources(now=None):
         "icons": icons, "colors": R.get("colors") or None, "tool_notes": notes, "runtime": runtime,
         "favicons": favicons_of(rows),   # 1.153
         "favorites": favorites_of(rows),   # 1.176
-        "advice": advice_of(rows, now), "duplicates": dups, "approvals": approvals_list(), "pc_devices": pc_devices(),   # 1.175
+        "advice": advice_of(rows, now), "duplicates": dups, "approvals": approvals_list(), "pc_devices": pc_devices(), "vapid": webpush_key(),   # 1.175, 1.196
         "attention": attention_open(rows, ledger), "needs_you": needs_you_of(rows),
         "attention_dismissed": read_json(rdir() / "attention-dismissed.json", {}),   # 1.80: i turn_blocking chiusi dall'app
         "handoffs": handoffs_of(rows), "resolved": resolved_of(questions, rows, now), "project_parents": sorted({str(Path(x["path"]).parent) for x in inv}),
@@ -2588,6 +2635,7 @@ def _push(dry_run=False, now=None, m=None):
             except (urllib.error.URLError, OSError, ValueError) as ex:
                 woken = False
                 log(f"fcm FAILED: {ex}")
+        web_push(events)
         if events and not woken:
             # lo stato e' sul bus ma la sveglia non parte: l'orologio se ne accorge solo quando lo si guarda
             fallback_notice(events, fallback_mark(now))
@@ -2746,6 +2794,7 @@ def emit(kind, title, body, ref=None, account=None, now=None, session=None, extr
                   **fcm_attention(kind, ev), **fcm_pub(last.get("pub"))})
     except (urllib.error.URLError, OSError, ValueError) as ex:
         log(f"fcm FAILED ({kind}): {ex}")
+    web_push([ev])
     log(f"evento {kind}: {ev['title']}")
     return ev
 
@@ -3116,6 +3165,8 @@ def unpair(arg):
         return False, M("relay.cmd_unpair_last")
     rtdb("DELETE", f"allowed/{uid}")
     rtdb("DELETE", f"seen/{uid}")
+    rtdb("DELETE", f"push/{uid}")   # 1.196
+    _WP_SUBS["at"] = 0.0
     name = str((devs.get(uid) or {}).get("name") or uid)
     devs.pop(uid, None)
     write_json(devices_path(), devs)
@@ -4570,7 +4621,7 @@ def serve():
 
 # 28/10: anche cm-system.py, che il demone tiene caricato (1.90) — senza, la 0.8.76 restava fuori fino al riavvio
 # 24/11/2026 (supervisor-relay-256kb-24-11): anche le due parti nuove, eseguite nel namespace del relay come cm-relay-cmds.py
-CODE_FILES = ("cm-relay.py", "cm-relay-cmds.py", "cm-relay-guest.py", "cm-relay-sessions.py", "cm-relay-measure.py", "cm-relay-state.py", "cm-relay-crypto.py", "cm-relay-web.py", "cm-core.py", "cm-diff.py", "cm-system.py", "cm-plugins.py", "cm-kpi.py")
+CODE_FILES = ("cm-relay.py", "cm-relay-cmds.py", "cm-relay-guest.py", "cm-relay-sessions.py", "cm-relay-measure.py", "cm-relay-state.py", "cm-relay-crypto.py", "cm-relay-web.py", "cm-core.py", "cm-chat-files.py", "cm-diff.py", "cm-system.py", "cm-plugins.py", "cm-kpi.py", "cm-webpush.py")
 STALE_S = 180
 # 17/11/2026 (supervisor-avvisi-telegram-17-11): la guardia spinge a STALE_S, ma su Telegram va solo un guasto che dura da
 # relay.alarm_after_s (15 minuti): il 17/11 fino alle 12:14 nove «stato fermo da 3 min» che la guardia risolveva da sola

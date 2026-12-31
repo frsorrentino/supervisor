@@ -61,6 +61,21 @@ lost. If it fails, `terminal.backend: none` keeps everything else working.
 Arranging windows exists only on ChromeOS through chrome-bridge, and Chrome
 only sees a monitor that has a window on it: `move` tells you to drag one there.
 
+## Files sent in chat
+
+A file a session sends you with `SendUserFile` still opens, from the phone, the web and Results, after the original has been moved or
+deleted (31/12/2026). supervisor copies it just before it is sent, in `~/.local/share/cc-supervisor/chat-files`: on the
+computer of the session, readable only by you. While the original is there, the original opens. **A file you delete on purpose
+stays in the copy until it expires**: `supervisor chat-files rm FILE` removes it, `clear --yes` removes them all.
+
+| `chat_files.` | default | |
+|---|---|---|
+| `enabled` | `true` | `false` = no new copies |
+| `days` | 90 | a copy leaves after these days from the last time the file was sent |
+| `max_gb` | 3 | over this the oldest leave; the same content counts once |
+| `exclude` | `[]` | folders whose files are never copied, their links included; what was already copied leaves at the next file sent |
+| `dir` | `""` | another folder on this computer. With sessions on another host leave it empty there: it is looked for in the default one |
+
 ## Videos
 
 A video sent to a session (from the phone, the web or `supervisor report`) arrives with

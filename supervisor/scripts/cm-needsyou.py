@@ -9,6 +9,7 @@
   supervisor needs-you "<cosa>" --session NOME [--from CHI]
                                           da fuori da una sessione: la richiesta va sulla sessione NOME (13/11)
   supervisor needs-you --clear            non serve piu' (lo fa anche il prompt dopo, da solo)
+  supervisor needs-you list               le richieste aperte, di ogni sessione (anche ls, show, status)
 
 Per una cosa che solo la persona puo' fare. La sessione passa a «ferma per te» con il motivo: il relay la mette in
 cima a «Serve te» su telefono e orologio, con un avviso e i promemoria, e la master la vede nella sua casella e in una
@@ -197,7 +198,31 @@ def wake_relay():
         pass
 
 
+LIST_WORDS = ("list", "ls", "show", "status")
+
+
+def listing():
+    """Le richieste aperte. 31/12/2026 (supervisor-needs-you-elenco-28-12): due volte `needs-you list` ha aperto una richiesta alla
+    persona col testo «list»."""
+    now, rows = time.time(), []
+    for f in (Path(cm.expand(CFG["state_dir"])) / "needs-you").glob("*.json"):
+        try:
+            r = json.loads(f.read_text())
+            if float(r.get("expires_at") or now + 1) > now:
+                rows.append((float(r.get("at") or 0), r))
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    for at, r in sorted(rows, key=lambda x: x[0]):
+        print(M("needs_you.list_row", at=time.strftime("%d/%m %H:%M", time.localtime(at)), name=r.get("name") or "?", reason=r.get("reason") or "")
+              + (f" · {r['task']}" if r.get("task") else ""))
+    if not rows:
+        print(M("needs_you.list_none"))
+    return 0
+
+
 def main(argv):
+    if len(argv) == 1 and argv[0].strip().lower() in LIST_WORDS:   # una parola sola: con altro intorno e' un testo per la persona
+        return listing()
     if argv[:1] == ["--starting"]:
         if len(argv) < 3 or not argv[1].strip():
             print(M("needs_you.usage"), file=sys.stderr)

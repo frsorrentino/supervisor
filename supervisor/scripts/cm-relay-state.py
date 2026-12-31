@@ -1088,6 +1088,8 @@ def build_state(src, now, fit=True):
     # un'app che trova il suo uid qui apre i link esterni con l'op open_url, nel browser della persona. Assente senza
     if src.get("pc_devices"):
         state["pc_devices"] = [str(u) for u in src["pc_devices"]][:8]
+    if src.get("vapid"):   # 1.196: la chiave con cui un browser si iscrive agli avvisi; assente = questo relay non li manda
+        state["push"] = {"vapid": src["vapid"]}
     # 1.64: le cartelle madri ammesse per un progetto nuovo dal telefono (op project_new); assente = relay precedente
     if src.get("project_parents"):
         state["project_parents"] = list(src["project_parents"])

@@ -140,6 +140,7 @@ case "$cmd" in
   recap|diary|diario)     exec python3 "$S/cm-recap.py" "$@" ;;
   night|notte)            exec python3 "$S/cm-night.py" "$@" ;;
   fav|preferiti)          exec python3 "$S/cm-fav.py" "$@" ;;   # 12/12 (1.176): i preferiti, anche a gruppi
+  chat-files|copie-chat)  exec python3 "$S/cm-chat-files.py" "$@" ;;   # 31/12: le copie dei file mandati in chat
   share|condividi)        exec python3 "$S/cm-share.py" "$@" ;;   # 12/12: accesso limitato a una cartella (setup, selftest sessioni)
   guard|guardia)          exec python3 "$S/cm-guard.py" "$@" ;;
   answer|rispondi)        exec python3 "$S/cm-answer.py" "$@" ;;

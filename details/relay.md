@@ -1980,3 +1980,12 @@ Contract 1.195 (28/12/2026, task supervisor-firebase-sotto-10gb-27-12: 435 MB a 
 - **For the device only, no change here**: `/file/<id>/meta` is written after the parts and has `sha256`; who already has that file reads the meta and skips the parts. `/events`: listen from the last key seen (`orderBy "$key"`, `startAt`) and not to the last 200 at every connection.
 - The guests' channel (`g/<gid>/…`) does not change: `z` is ignored there and the envelope is the one of always.
 - Fixture: `tests/fixtures/relay/bus-compressed-sample.json` (a test key, `result` and `state` as they are on the bus and in clear, `file_cmd`, `file_meta`). Test: `tests/peso-bus-verify.py` (PB1-PB7).
+
+Contract 1.196 (31/12/2026, task supervisor-web-push-22-12). Additive, `v` stays 1. The notifications of the web app with its page closed.
+
+- **`state.push.vapid`**: the relay's VAPID public key, base64url, the 65 bytes of the P-256 point, for `applicationServerKey`. Absent: this relay does not send web push (older, without Firebase, or without the Python module `cryptography`). If it changes, subscribe again.
+- **`/push/<uid>`**: the browser writes its subscription `{endpoint, p256dh, auth}` there, encrypted as every document, and deletes it to turn the notifications off. Each device only its own; only the PC reads them. **It needs the new database rules**: publish `supervisor/relay/database.rules.json` or run `supervisor relay setup` again; without them the browser's write is refused.
+- **The message** (RFC 8291, `aes128gcm`; VAPID, RFC 8292) is JSON: `{kind, title, body, session, key}` and, only when set, `quiet: "1"`, `urgent: "1"`, `ref`, `wid`. `title` and `body` are already without secrets (1.56), so there is no `preview`; at most 3000 bytes. The same events as the FCM wake-up, but not `launched` and `answered`, and `outcome` only for a followed session, as the phone does.
+- `TTL` one hour, `Urgency` `high`, or `low` for a quiet event. The relay sends only to the push services of Google, Mozilla, Apple and Microsoft. A subscription that answers 404 or 410 is removed from `/push`; op `unpair` removes it too. A new subscription counts within a minute.
+- The guests' channel does not have it: no `push` in the guest's state.
+- Test: `tests/web-push-verify.py` (WP1-WP8).

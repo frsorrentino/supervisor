@@ -1236,7 +1236,9 @@ def fetch_file(host, path, max_bytes):
     a = adapter(host)
     if not hasattr(a, "file_size"):
         return None, -1
-    size = a.file_size(path)
+    size, src = a.file_size(path), path
+    if size < 0 and hasattr(a, "kept_file"):   # 31/12: di la' l'originale non c'e' piu', la copia presa all'invio forse si'
+        src, size = a.kept_file(path)
     if size < 0 or size > max_bytes:
         return None, size
     d = state_dir() / "hosts" / "files"
@@ -1246,7 +1248,7 @@ def fetch_file(host, path, max_bytes):
             old.unlink(missing_ok=True)
     base = re.sub(r"[^A-Za-z0-9._-]", "_", re.split(r"[\\/]", path)[-1])[-80:]
     local = d / f"{hashlib.sha1(f'{host}|{path}'.encode()).hexdigest()[:12]}-{base}"
-    a.file_get(path, local)
+    a.file_get(src, local)
     os.chmod(local, 0o600)
     return local, local.stat().st_size
 

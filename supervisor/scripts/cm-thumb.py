@@ -262,9 +262,22 @@ def _text_head(src):
     return text[:TEXT_MAX]
 
 
+_CF = None
+
+
+def _src(path):
+    """Il file da leggere: l'originale, o la sua copia se non c'e' piu' (cm-chat-files.py, 31/12). None se mancano tutti e due."""
+    global _CF
+    if os.path.isfile(path or ""):
+        return path
+    _CF = _CF or _load("cm-chat-files")
+    copy = _CF.kept(path)
+    return str(copy[0]) if copy else None
+
+
 def _sig(path):
     try:
-        st = os.stat(path)
+        st = os.stat(_src(path) or path)
         return f"{st.st_size}:{int(st.st_mtime)}"
     except OSError:
         return None
@@ -291,15 +304,20 @@ def make(item, beside=None, cover=False):
     base = {"id": rid, "path": path, "at": int(time.time()), **({"size": "cover"} if cover else {})}
     if item.get("host") not in (None, "", "local"):
         return dict(base, kind="none", why="remote")
-    if not path or not os.path.isfile(path):
+    src = _src(path)
+    if not src:
         return dict(base, kind="none", why="missing")
-    ext = _ext(path)
+    ext, name = _ext(path), os.path.basename(path)
     if ext in TEXT_EXT:
-        text = _text_head(path)
+        text = _text_head(src)
         return dict(base, kind="text", text=text) if text is not None else dict(base, kind="none", why="unreadable")
     tmp = tempfile.mkdtemp(prefix="cm-thumb-")
     try:
         got = None
+        if src != path:   # la copia non ha il nome: ai programmi che guardano l'estensione si da' un collegamento che ce l'ha
+            os.mkdir(os.path.join(tmp, "copia"))
+            path = os.path.join(tmp, "copia", name)
+            os.symlink(src, path)
         if ext in IMAGE_EXT:
             got = _from_image(path, cover)
         elif ext in PDF_EXT:
@@ -310,7 +328,7 @@ def make(item, beside=None, cover=False):
         elif ext in VIDEO_EXT:
             got = _video_frame(path, item.get("duration_s"), tmp, cover)
         elif beside:
-            got = _from_image(beside, cover)
+            got = _from_image(_src(beside) or beside, cover)
         if got is None and sys.platform == "darwin" and (ext in IMAGE_EXT | PDF_EXT | OFFICE_EXT):
             got = _quicklook(path, tmp, cover)
         if got is None:
@@ -361,7 +379,7 @@ def has_picture(item):
     if t is not None:
         return t.get("kind") == "image"
     path = item.get("path") or ""
-    return item.get("host") in (None, "", "local") and os.path.isfile(path) and (_ext(path) in IMAGE_EXT | VIDEO_EXT or bool(_beside(item)))
+    return item.get("host") in (None, "", "local") and bool(_src(path)) and (_ext(path) in IMAGE_EXT | VIDEO_EXT or bool(_beside(item)))
 
 
 def prepare(items, limit=3):

@@ -84,6 +84,9 @@ RULES = {"rules": {
     "file": {"$id": {".read": ALLOWED, ".write": ALLOWED + " && !newData.exists()"}},
     # 1.20: ogni dispositivo scrive solo il proprio /seen/<uid>, l'ora (del server) dell'ultima lettura di /state
     "seen": {"$uid": {".write": "auth != null && auth.uid === $uid && root.child('allowed').child($uid).val() === true", ".validate": "newData.isNumber()"}},
+    # 1.196: ogni browser scrive (o toglie) solo la propria iscrizione agli avvisi, cifrata; la legge solo il PC
+    "push": {"$uid": {".write": "auth != null && auth.uid === $uid && root.child('allowed').child($uid).val() === true",
+                      ".validate": "newData.child('enc').isString() && newData.child('enc').val().length <= 4000"}},
     "pair": {"$node": {".read": "auth != null", "watch": {".write": "auth != null"}}},
     # 12/12/2026 (supervisor-ospite-relay-12-12): il canale di ogni ospite, g/<gid>/…, letto e scritto solo dai suoi
     # dispositivi (g/<gid>/allowed, che scrive solo il PC); i suoi comandi in gcmd/<gid>, a parte perche' lo stream del

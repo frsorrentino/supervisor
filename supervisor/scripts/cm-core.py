@@ -980,6 +980,19 @@ def _file_ref(path, cwd):
     return {"path": p, "mime": mimetypes.guess_type(p)[0] or "application/octet-stream", "size": size}
 
 
+_CF = None
+
+
+def kept_file(path):
+    """(la copia, i suoi byte) di un file mandato in chat che non c'e' piu', o None (cm-chat-files.py, 31/12)."""
+    global _CF
+    try:
+        _CF = _CF or _load("cm-chat-files")
+        return _CF.kept(path)
+    except (OSError, ValueError):
+        return None
+
+
 def _files_of(name, inp, cwd):
     if not isinstance(inp, dict):
         return []
@@ -988,7 +1001,11 @@ def _files_of(name, inp, cwd):
         return [_file_ref(p, cwd)] if str(p).rsplit(".", 1)[-1].lower() in FILE_EXTS else []
     if name == "SendUserFile":
         ps = inp.get("files") or inp.get("file_paths") or [inp.get("file_path") or inp.get("path") or ""]   # dal vivo: files
-        return [f for f in (_file_ref(x, cwd) for x in ps if isinstance(x, str)) if f]
+        refs = [f for f in (_file_ref(x, cwd) for x in ps if isinstance(x, str)) if f]
+        for f in refs:
+            if f["size"] is None and not WIN_ABS.match(f["path"]):   # l'originale non c'e' piu': i byte della copia, che e' cio' che si apre
+                f["size"] = (kept_file(f["path"]) or (None, None))[1]
+        return refs
     return []
 
 
@@ -1163,6 +1180,38 @@ def _rs():
     return _RS
 
 
+def lines_of(path, offset=0, limit=None):
+    """Le righe (bytes, senza il «\n») di un file da `offset` a `limit` (senza: la fine che ha adesso), una alla volta; con un
+    offset la prima, che puo' essere a meta', si salta. 31/12/2026 (supervisor-relay-memoria-29-12): una conversazione da 1,3 GB letta
+    in un colpo solo e poi divisa portava il relay a 2,8 GB; cosi' in memoria c'e' una riga. OSError se il file non si apre."""
+    with open(path, "rb", buffering=1024 * 1024) as f:
+        left = (os.fstat(f.fileno()).st_size if limit is None else limit) - offset
+        f.seek(offset)
+        skip = bool(offset)
+        while left > 0:
+            raw = f.readline(left)
+            if not raw:
+                return
+            left -= len(raw)
+            if skip:
+                skip = False
+                continue
+            yield raw[:-1] if raw.endswith(b"\n") else raw
+
+
+def line_end(path, start, end):
+    """Il byte dopo l'ultimo «\n» fra `start` e `end`, o `start` se non ce n'e': si cerca dal fondo, a pezzi."""
+    with open(path, "rb") as f:
+        while end > start:
+            a = max(start, end - 1024 * 1024)
+            f.seek(a)
+            i = f.read(end - a).rfind(b"\n")
+            if i >= 0:
+                return a + i + 1
+            end = a
+    return start
+
+
 def transcript_entries(path, offset=0, limit=None, text_max=ENTRY_TEXT_MAX, chat_only=False, diff_cap=None):
     """1.22 (30/09): la conversazione di una sessione come chat, dal transcript dopo `offset` byte. Voci in ordine:
     user (quello che la persona ha scritto), assistant (il testo di Claude), tool (una per chiamata: nome, dettaglio
@@ -1175,15 +1224,9 @@ def transcript_entries(path, offset=0, limit=None, text_max=ENTRY_TEXT_MAX, chat
     1.72 (15/10): `diff_cap` = (righe, byte): le voci di Edit, MultiEdit, Write e NotebookEdit riuscite prendono `diff`
     dal toolUseResult della riga del loro risultato (cm-diff.entry_diff), tagliato a quel tetto, righe NON mascherate:
     chi pubblica le passa da cm-diff.redact_diff. Senza diff_cap `diff` resta None (ricerca, file, handoff)."""
-    try:
-        with open(path, "rb") as f:
-            f.seek(offset)
-            data = f.read() if limit is None else f.read(max(0, limit - offset))
-    except OSError:
+    if not (os.path.isfile(path) and os.access(path, os.R_OK)):
         return []
-    lines = data.split(b"\n")
-    if offset:
-        lines = lines[1:]   # la prima riga puo' essere a meta'
+    lines = lines_of(path, offset, limit)
     _entry = functools.partial(globals()["_entry"], text_max=text_max)
     out, by_tool, tokens, peer_seen, queued, taken, waiting_q, qkey = [], {}, [0, 0], set(), {}, [], [], {}
     writes = {}   # 1.72: tool_use_id → (nome, input, cwd) delle scritture, finche' arriva il loro risultato

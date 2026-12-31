@@ -675,6 +675,19 @@ if (Test-Path -LiteralPath $p -PathType Leaf) {{ ConvertTo-Json -Compress @{{ si
 else {{ ConvertTo-Json -Compress @{{ size = -1 }} }}""")
         return int(d.get("size", -1))
 
+    def kept_file(self, path):
+        """31/12 (supervisor-copia-file-chat-30-12): (la copia di la', i suoi byte) di un file mandato in chat che non c'e' piu', o
+        (None, -1). La cartella e' quella di sempre di cm-chat-files.py."""
+        ref = hashlib.sha1(str(path).encode()).hexdigest() + ".json"
+        d = self.ps_json(f"""
+$d = Join-Path $env:USERPROFILE '.local\\share\\cc-supervisor\\chat-files'
+$r = Join-Path $d {self.q("refs" + chr(92) + ref)}
+$b = $null
+if (Test-Path -LiteralPath $r -PathType Leaf) {{ $b = Join-Path $d ('blobs\\' + (Get-Content -LiteralPath $r -Raw -Encoding UTF8 | ConvertFrom-Json).sha256) }}
+if ($b -and (Test-Path -LiteralPath $b -PathType Leaf)) {{ ConvertTo-Json -Compress @{{ path = $b; size = (Get-Item -LiteralPath $b).Length }} }}
+else {{ ConvertTo-Json -Compress @{{ size = -1 }} }}""")
+        return d.get("path"), int(d.get("size", -1))
+
     def file_get(self, path, local):
         """10/10: un file di la' (percorso assoluto, D:\\… o D:/…) copiato qui con scp."""
         self.ssh.get("/" + str(path).replace("\\", "/").lstrip("/"), local)
