@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """The person's notes between this PC and their devices (31/12/2026, supervisor-note-canale-31-12, contract 1.198): ops `notes`,
-`note_put`, `note_delete`, only with `relay.notes_dir`.
+`note_put`, `note_delete`, only with `relay.notes_dir`. Contract 1.199 (supervisor-note-date-31-12): a note can have a date.
 
 The folder: one Markdown file per note, `<title>-<id>.md`, with a header (id, creata, modificata, scritta_su, colore,
-etichette, da; an unknown line stays as it is); images in `allegati/<id>/`; a deleted note goes to `.cestino/`. Other programs
+etichette, da, and for a date quando, fine, ripeti, importo, fatto; an unknown line stays as it is); images in `allegati/<id>/`; a deleted note goes to `.cestino/`. Other programs
 write in the same folder at any time: an editor, the notes window of the desktop.
 
-- No text is ever lost. `rev` is the fingerprint of what the note says (text, colour, labels, link), not of the file. A change
+- No text is ever lost. `rev` is the fingerprint of what the note says (text, colour, labels, link, date), not of the file. A change
   that starts from an older `rev` becomes a second note. The new file takes the place of the old one with an exchange in one
   step, and what comes out is read again: if someone wrote in that moment, that becomes the second note.
 - The same command sent twice gives the same answer and writes once (`puts` in the index).
@@ -35,7 +35,14 @@ PUTS_MAX, GONE_MAX = 1000, 2000
 ATTACH_MAX = 5
 IMAGES = {"image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif", "image/heic": ".heic"}
 HEADER = {"id": "id", "creata": "created", "modificata": "modified", "scritta_su": "written_on", "colore": "color",
-          "etichette": "labels", "da": "from"}
+          "etichette": "labels", "da": "from", "quando": "when", "fine": "end", "ripeti": "repeat", "importo": "amount", "fatto": "done"}
+LISTS = ("labels", "done")
+DATED = ("when", "end", "repeat", "amount", "done")   # 1.199: all optional, to the devices as they are written in the file
+DONE_MAX = 4000
+DAY = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
+REPEAT = re.compile(r"ogni (?:giorno|settimana|mese|anno|(?:[2-9]|[1-9][0-9]{1,2}) (?:giorni|settimane|mesi|anni))")
+AMOUNT = re.compile(r"[0-9]{1,9}(?:,[0-9]{2})? €")
+ONE_NOTE = "google"   # the event of a calendar: it stays in the file, never goes to a device, and only one note has it
 HEAD_LINE = re.compile(r"([A-Za-z_][\w-]*):(?:\s+(.*))?")
 _SEEN = {}   # file name -> (its stat, id, rev, attachments): in memory only
 
@@ -53,7 +60,28 @@ def now_iso():
 
 
 def rev_of(n):
-    return hashlib.sha256(json.dumps([n["text"], n["color"], n["labels"], n["from"]], ensure_ascii=False).encode("utf-8", "surrogatepass")).hexdigest()[:12]
+    dated = {k: n[k] for k in DATED if n.get(k)}   # without them the rev is the one of 1.198: the devices have changes in their queue that start from it
+    said = [n["text"], n["color"], n["labels"], n["from"]] + ([dated] if dated else [])
+    return hashlib.sha256(json.dumps(said, ensure_ascii=False).encode("utf-8", "surrogatepass")).hexdigest()[:12]
+
+
+def dated_ok(k, v):
+    """A device can write this value: a real day, `2027-01-14T15:00`, a week `2027-W02` (only `when`), a repetition, euros."""
+    if k == "done":
+        return isinstance(v, list) and len(v) <= DONE_MAX and all(isinstance(x, str) and re.fullmatch(DAY, x) and _is_time(x) for x in v)
+    if not isinstance(v, str):
+        return False
+    if k in ("repeat", "amount"):
+        return bool((REPEAT if k == "repeat" else AMOUNT).fullmatch(v))
+    return bool(re.fullmatch(DAY + r"(?:T(?:[01][0-9]|2[0-3]):[0-5][0-9])?" + (r"|[0-9]{4}-W[0-9]{2}" if k == "when" else ""), v)) and _is_time(v)
+
+
+def _is_time(v):
+    try:
+        datetime.date.fromisocalendar(int(v[:4]), int(v[6:]), 1) if "W" in v else datetime.datetime.fromisoformat(v)
+    except ValueError:
+        return False
+    return True
 
 
 # ------------------------------------------------------------------ the file
@@ -76,7 +104,7 @@ def _labels(raw):
 
 def _plain(v):
     """A header value as it is, or in quotes when a reader could take it for something else."""
-    return v if re.fullmatch(r"[^\s\[\]{},:#&*!|>'\"%@`-][^\[\]{},#\"']*", v) and v == v.strip() and ": " not in v else json.dumps(v, ensure_ascii=False)
+    return v if re.fullmatch(r"[^\s\[\]{},:#&*!|>'\"%@`-][^\[\]{},#\"'\x00-\x1f]*", v) and v == v.strip() and ": " not in v else json.dumps(v, ensure_ascii=False)
 
 
 def parse(raw):
@@ -88,7 +116,8 @@ def parse(raw):
     except UnicodeDecodeError:
         s, locked = raw.decode("utf-8", "replace"), True
     s = s[1:] if s.startswith("\ufeff") else s
-    n = {"id": None, "created": None, "modified": None, "written_on": None, "color": None, "labels": [], "from": None}
+    n = {"id": None, "created": None, "modified": None, "written_on": None, "color": None, "labels": [], "from": None,
+         "when": None, "end": None, "repeat": None, "amount": None, "done": []}
     head, text, lines = [], s, s.split("\n")
     if lines[0].rstrip() == "---":
         end = next((i for i, ln in enumerate(lines[1:200], 1) if ln.rstrip() == "---"), None)
@@ -99,12 +128,12 @@ def parse(raw):
     for ln in head:
         m = HEAD_LINE.fullmatch(ln)
         if not m:
-            if k == "labels" and ln.strip().startswith("- "):   # one label per line
+            if k in LISTS and ln.strip().startswith("- "):   # one label per line
                 n[k].append(_value(ln.strip()[2:]))
             continue
         k = HEADER.get(m.group(1))
         if k:
-            n[k] = _labels(m.group(2)) if k == "labels" else _value(m.group(2)) or None
+            n[k] = _labels(m.group(2)) if k in LISTS else _value(m.group(2)) or None
     n["text"] = text.rstrip("\r\n")
     if len(n["text"]) > TEXT_MAX:
         locked = True
@@ -114,17 +143,23 @@ def parse(raw):
 
 def build(n):
     """The bytes of the file: the known fields first, then the lines of the old header we do not know, then the text."""
-    out, skipping = ["---"], False
+    out = ["---"]
     for name, k in HEADER.items():
         v = n.get(k)
         if v:
-            out.append(f"{name}: " + ("[" + ", ".join(_plain(x) for x in v) + "]" if k == "labels" else v if k in ("id", "created", "modified") else _plain(v)))
+            out.append(f"{name}: " + ("[" + ", ".join(_plain(x) for x in v) + "]" if k in LISTS else v if k in ("id", "created", "modified") else _plain(v)))
+    return ("\n".join(out + _kept(n) + ["---", n["text"]]) + "\n").encode("utf-8")
+
+
+def _kept(n, without=()):
+    """The lines of the old header that are not one of our fields, nor one of `without`."""
+    out, skipping = [], False
     for ln in n.get("head") or []:
         m = HEAD_LINE.fullmatch(ln)
-        skipping = m.group(1) in HEADER if m else skipping   # the lines under a field we rewrite go with it
+        skipping = m.group(1) in HEADER or m.group(1) in without if m else skipping   # the lines under a field go with it
         if not skipping:
             out.append(ln)
-    return ("\n".join(out + ["---", n["text"]]) + "\n").encode("utf-8")
+    return out
 
 
 def file_name(text, nid):
@@ -270,7 +305,7 @@ class Notes:
                     raise Refused("notes.busy", retry=True) from None   # it changed in this moment
                 row = {"id": nid, "rev": rev_of(n), "created": n["created"] or n["modified"] or self._mtime(nid), "modified": n["modified"] or self._mtime(nid),
                        "written_on": n["written_on"], "color": n["color"], "labels": n["labels"], "from": n["from"], "files": self._attached(nid),
-                       "deleted": False, **({"locked": True} if n["locked"] else {}), "text": n["text"][:TEXT_MAX]}
+                       **{k: n[k] for k in DATED if n[k]}, "deleted": False, **({"locked": True} if n["locked"] else {}), "text": n["text"][:TEXT_MAX]}
             if row:
                 b = len(json.dumps(row, ensure_ascii=False).encode("utf-8", "replace")) + 2
                 if out and size + b > max_bytes:
@@ -294,16 +329,19 @@ class Notes:
         done = self.ix["puts"].get(dig)
         if done:   # the answer got lost and the device sends it again
             return {"id": done[0], "rev": done[1], **({"conflict": True} if done[2] else {})}
-        images = [fetch(s) for s in q["attach"]]
-        os.makedirs(self.dir, mode=0o700, exist_ok=True)
         nid, name, conflict = q["id"], self.files.get(q["id"]), False
         old = self.read(name) if name else None
+        # a value written by hand in the file («quando: domani») comes back as it went: it does not stop a change of the text
+        if any(q[k] and not dated_ok(k, q[k]) and not (old and q[k] == old[k]) for k in DATED if k in q["given"]):
+            raise Refused("notes.bad_field")
+        images = [fetch(s) for s in q["attach"]]
+        os.makedirs(self.dir, mode=0o700, exist_ok=True)
         new = dict(old or {"head": [], "created": None}, id=nid, text=q["text"], written_on=q["written_on"] or (old or {}).get("written_on"),
                    modified=q["modified"] or now_iso())
         new["created"] = new["created"] or q["created"] or new["modified"]
-        for k in ("color", "labels", "from"):
+        for k in ("color", "labels", "from", *DATED):
             if k in q["given"] or not old:
-                new[k] = q[k]
+                new[k] = q.get(k)
         if old and (old["locked"] or rev_of(old) not in (q["base"], rev_of(new))):
             conflict = True
         elif not old:
@@ -375,7 +413,12 @@ class Notes:
             raise Refused("notes.bad_field")
         out = {"id": nid, "base": base, "text": text, "attach": attach, "labels": [x for x in (line(v, LABEL_MAX) for v in labels) if x],
                "color": line(d.get("color") or "", 24), "from": line(d.get("from") or "", LINK_MAX), "written_on": line(d.get("written_on") or "", 24),
-               "given": sorted(k for k in ("color", "labels", "from") if k in d)}
+               "given": sorted(k for k in ("color", "labels", "from", *DATED) if k in d)}
+        for k in DATED:   # only the ones that came: a command without dates keeps the digest it had in 1.198, in `puts`
+            if k in d:
+                if d[k] is not None and not (isinstance(d[k], list) if k == "done" else isinstance(d[k], str) and d[k]):
+                    raise Refused("notes.bad_field")
+                out[k] = d[k] or None
         if any(out[k] and not WORD.fullmatch(out[k]) for k in ("color", "written_on")):
             raise Refused("notes.bad_field")
         for k in ("created", "modified"):
@@ -416,8 +459,9 @@ class Notes:
         except OSError:   # a file system without links
             os.rename(tmp, path)
 
-    def _replace(self, name, n, rev):
-        """False: done. None: the file has changed and nothing was written. A note: what was there, changed in that moment."""
+    def _replace(self, name, n, rev, kept=None):
+        """False: done. None: the file has changed and nothing was written. A note: what was there, changed in that moment.
+        `kept`: the lines we do not know that the file has now, when they are not the ones of `n`."""
         path = os.path.join(self.dir, name)
         tmp = self._tmp(build(n), like=path)
         try:
@@ -428,7 +472,12 @@ class Notes:
                 return False
             with open(tmp, "rb") as f:
                 was = parse(f.read())
-            return False if rev_of(was) == rev else was
+            if rev_of(was) != rev:
+                return was
+            # in that moment only a line we do not know was written (the event of the calendar): it stays
+            if _kept(was) != (_kept(n) if kept is None else kept):
+                return self._replace(name, dict(n, head=was["head"]), rev_of(n), _kept(n))
+            return False
         except FileNotFoundError:
             return None   # deleted in this moment: the second note keeps the text
         finally:
@@ -437,6 +486,7 @@ class Notes:
 
     def _second(self, n, source, dig, copy_title, images):
         """A note beside `source`, with its own id (made from the command: the same command makes the same one) and its own images."""
+        n = dict(n, head=_kept(n, without=(ONE_NOTE,)))
         h = hashlib.sha256(dig.encode()).hexdigest()
         ids = [h[i:i + 8] for i in range(0, 64, 8)]
         nid = next((i for i in ids if i in self.files and rev_of(self.read(self.files[i])) == rev_of(self._named(n, source, i, copy_title))), None)

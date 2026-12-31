@@ -2016,3 +2016,23 @@ Contract 1.198 (31/12/2026, asked by the maintainer at 18:14 and 19:07; task sup
 - **Images**: up to 5 per command (JPEG, PNG, WebP, GIF, HEIC), in `/share` in parts (1.48), their ids in `attach`. They go to `allegati/<id>/<name>`: write the link `![](allegati/<id>/<name>)` in `text`; without a link one is added at the end. Use a name of letters, digits, `-`, `_` and `.`, new for each image. If that name has another image already, the file and the link in the text change name: the text to keep is the one `notes` gives back. To read one: op `file` without a session, `arg` = `note:<id>/<name>`, in parts (1.34).
 - `rev` is the fingerprint of text, colour, labels and link: a file saved again with the same words does not change it.
 - Fixture: `notes-sample.json`. Test: `tests/note-canale-verify.py` (NC1-NC16).
+
+Contract 1.199 (31/12/2026, asked by the maintainer at 23:05 and 23:21; task supervisor-note-date-31-12). Additive, `v` stays 1. A note of 1.198 can have a date: it is an appointment, a thing to do, a payment.
+
+- **Five optional keys**, in the notes of `notes` and in `note_put`. The values are as they are written in the header of the file, in local time without a zone:
+
+  | key | in the file | values |
+  |---|---|---|
+  | `when` | `quando` | `2027-01-14`, `2027-01-14T15:00`, a week `2027-W02` |
+  | `end` | `fine` | a day, or a day and time |
+  | `repeat` | `ripeti` | `ogni giorno`, `ogni settimana`, `ogni mese`, `ogni anno`; `ogni 2 settimane`, up to 999, with `giorni`, `settimane`, `mesi`, `anni` |
+  | `amount` | `importo` | `12 €`, `450,50 €`: a normal space before `€`, no separator of the thousands |
+  | `done` | `fatto` | a list of days, `["2027-01-14"]`, at most 4000 |
+
+- **In `notes`** a key that the note does not have is absent. A value written by hand can be anything (`when: "domani"`): show the note without a date.
+- **In `note_put` absent = as it is, null = removed** (`[]` too for `done`). An app of 1.198 does not send them and does not remove them. Send only the ones the person changed. Another value is refused without `retry` and nothing is written, unless it is the one the file already has.
+- The relay does not compare `end` with `when`: who moves the beginning moves the end too. It never moves a date by itself.
+- **`rev` changes with each of the five.** A note without any of them keeps the `rev` of 1.198, so what a device has in its queue is still good.
+- When two changes were made together, each note has its own date; a command without the keys leaves the date of the first in the second too.
+- `google`, the event of a calendar, is a line of the file for the programs of the PC: it is never in an answer, and a second note does not have it.
+- Fixture: `notes-sample.json`. Test: `tests/note-canale-verify.py` (NC17-NC20).

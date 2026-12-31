@@ -19,6 +19,11 @@ NC13 cancellare: nel cestino con le immagini, mai se intanto e' cambiata
 NC14 un ospite (accesso limitato) non vede le note: ne' op, ne' conteggio, ne' file, nemmeno se la cartella sta dentro la sua
 NC15 titoli e testi mai fuori dalla cartella: stato, indice, log, registro, osservazioni
 NC16 contratto 1.198 in details/relay.md, e il campione
+1.199 (supervisor-note-date-31-12), le note con una data:
+NC17 andata e ritorno, anche scritte a mano; una nota senza data tiene rev, riga e impronta del comando di 1.198
+NC18 chiave assente = resta, null = si toglie; un campo solo cambiato nel file arriva al dispositivo
+NC19 i valori sbagliati sono rifiutati senza scrivere; quello scritto a mano nel file torna com'era e non ferma una modifica
+NC20 `google` non esce, resta nella prima nota, mai nella seconda; scritto mentre il relay sostituisce il file, non si perde
 """
 import hashlib
 import importlib.util
@@ -479,18 +484,141 @@ def nc15():
 check("NC15 no title and no text outside the folder: index, log, ledger, observations", nc15)
 
 
+D = {"when": "2027-01-14T15:00", "end": "2027-01-14T16:30", "repeat": "ogni 2 settimane", "amount": "450,50 €", "done": ["2027-01-14", "2027-01-28"]}
+
+
 def nc16():
     doc = (T.SCRIPTS.parent.parent / "details" / "relay.md").read_text()
     s = json.loads((Path(__file__).parent / "fixtures" / "relay" / "notes-sample.json").read_text())
     fresh()
     live = {"put": set(do("note_put", note())[1]), "read": set(do("notes")[1]), "row": set(do("notes")[1]["notes"][0])}
     read = json.loads(s["results"][0]["text"])
-    return ("Contract 1.198" in doc and all(f"`{o}`" in doc for o in ("notes", "note_put", "note_delete")) and set(s["state"]["notes"]) == {"cursor", "count"}
-            and list(RL.NOTES_OPS) == s["state"]["ops_notes"] and set(read) == live["read"] and set(read["notes"][0]) == live["row"]
+    return ("Contract 1.198" in doc and "Contract 1.199" in doc and all(f"`{o}`" in doc for o in ("notes", "note_put", "note_delete")) and set(s["state"]["notes"]) == {"cursor", "count"}
+            and list(RL.NOTES_OPS) == s["state"]["ops_notes"] and set(read) == live["read"] and set(read["notes"][0]) == live["row"] and {k: read["notes"][1].get(k) for k in D} == D and set(read["notes"][1]) == live["row"] | set(D)
             and set(json.loads(s["results"][1]["text"])) == live["put"]), (live, read)
 
 
 check("NC16 contract 1.198 in details/relay.md, and the sample has the shape of the real answers", nc16)
+
+def head(nid="7f3a9c21"):
+    return next(p for p in files() if nid in p.name).read_text().split("\n---\n")[0]
+
+
+def nc17():
+    fresh()
+    p = note("0a0a0a0a", text="Pane", color="verde", labels=["casa"])
+    plain = do("note_put", p)[1]
+    old_rev = hashlib.sha256(json.dumps(["Pane", "verde", ["casa"], None], ensure_ascii=False).encode()).hexdigest()[:12]
+    # il comando com'era in 1.198: chi lo rimanda dopo l'aggiornamento riceve la stessa risposta
+    q = {k: p[k] for k in ("id", "base", "text", "labels", "color", "from", "written_on", "created", "modified")} | {"attach": [], "given": ["color", "from", "labels"]}
+    dig = hashlib.sha256(json.dumps(q, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    puts = list(json.loads((rdir / "notes.json").read_text())["puts"])
+    a = do("note_put", note(**D))[1]
+    h = head()
+    (box / "mano.md").write_text("---\nid: 0b0b0b0b\nquando: '2027-W02'\nimporto: 12,00 €\nfatto:\n  - 2027-01-12\n  - 2027-01-13\n---\nA mano\n")
+    got = {n["id"]: n for n in do("notes")[1]["notes"]}
+    ok = [do("note_put", note(f"cc{i:06x}", text="x", **{k: v}))[0]["ok"] for i, (k, v) in enumerate((
+        ("when", "2028-02-29"), ("when", "2026-W53"), ("when", "2027-01-14T00:00"), ("end", "2027-01-16"), ("repeat", "ogni giorno"), ("repeat", "ogni anno"),
+        ("repeat", "ogni 10 giorni"), ("amount", "12 €"), ("amount", "0,99 €"), ("done", [])))]
+    return (plain["rev"] == old_rev and puts == [dig] and not set(D) & set(got["0a0a0a0a"]) and {k: got["7f3a9c21"].get(k) for k in D} == D and got["7f3a9c21"]["rev"] == a["rev"]
+            and h.endswith('\nquando: 2027-01-14T15:00\nfine: 2027-01-14T16:30\nripeti: ogni 2 settimane\nimporto: "450,50 €"\nfatto: [2027-01-14, 2027-01-28]')
+            and {k: got["0b0b0b0b"].get(k) for k in D} == {"when": "2027-W02", "end": None, "repeat": None, "amount": "12,00 €", "done": ["2027-01-12", "2027-01-13"]}
+            and all(ok)), (plain, old_rev, puts, dig, h, got, ok)
+
+
+check("NC17 a note with a date there and back, also written by hand; without a date its rev, its row and the digest of its command are the ones of 1.198", nc17)
+
+
+def nc18():
+    fresh()
+    do("note_put", note(**D))
+    r = do("notes")[1]
+    cur, rev, seen = r["cursor"], r["notes"][0]["rev"], []
+    f = files()[0]
+    for a, b in (("quando: 2027-01-14T15:00", "quando: 2027-01-15"), ("fine: 2027-01-14T16:30", "fine: 2027-01-16"), ("ogni 2 settimane", "ogni mese"), ("450,50", "451,50"), (", 2027-01-28]", "]")):
+        f.write_text(f.read_text().replace(a, b))
+        r = do("notes", cur)[1]
+        seen.append(len(r["notes"]) == 1 and r["notes"][0]["rev"] != rev)
+        cur, rev = r["cursor"], r["notes"][0]["rev"]
+    now = {"when": "2027-01-15", "end": "2027-01-16", "repeat": "ogni mese", "amount": "451,50 €", "done": ["2027-01-14"]}
+    b = do("note_put", note(base=rev, text="# Caldaia\n\nsolo il testo"))[1]   # l'app del 31/12: non conosce le date
+    kept = {k: do("notes")[1]["notes"][0].get(k) for k in D}
+    c = do("note_put", note(base=b["rev"], text="# Caldaia\n\nsolo il testo", when="2027-02-01"))[1]
+    one = {k: do("notes")[1]["notes"][0].get(k) for k in D}
+    d = do("note_put", note(base=c["rev"], text="# Caldaia\n\nsolo il testo", **{k: None for k in D}))[1]
+    row = do("notes")[1]["notes"][0]
+    return (all(seen) and "conflict" not in b and kept == now and c["rev"] != b["rev"] and one == dict(now, when="2027-02-01") and "conflict" not in d
+            and not set(D) & set(row) and not re.search(r"^(quando|fine|ripeti|importo|fatto):", head(), re.M)), (seen, b, kept, one, d, row)
+
+
+check("NC18 an absent key stays, null takes it away; each of the five, changed alone in the file, reaches the device", nc18)
+
+
+def nc19():
+    fresh()
+    a = do("note_put", note(**D))[1]
+    before = {p.name: p.read_bytes() for p in files()}
+    days = ("", "domani", "2027-02-30", "2027-1-4", "2027-01-14T24:00", "2027-01-14T25:00", "2027-01-14 15:00", "2027-01-14T15:00:00", "2027-01-14T15:00+01:00", "2027-01-14\nid: 00000000",
+            "2027-01-14\n", " 2027-01-14", "２０２７-01-14", 20270114, ["2027-01-14"], {})
+    bad = [("when", v) for v in (*days, "2027-W60", "2027-W00", "2027-W02T15:00", "2027-W02-1")] + [("end", v) for v in (*days, "2027-W02")]
+    bad += [("repeat", v) for v in ("", "ogni tanto", "ogni 0 giorni", "ogni 1 giorni", "ogni 2 settimana", "ogni mese\n", "Ogni mese", 2)]
+    bad += [("amount", v) for v in ("", "tanto", "12", "12€", "12.50 €", "1.200,00 €", "-3 €", "12,5 €", "12 €\n", "12 $", 12)]
+    bad += [("done", v) for v in ("2027-01-14", ["ieri"], ["2027-02-30"], ["2027-01-14T15:00"], ["2027-W02"], [None], [["2027-01-14"]], ["2027-01-14"] * 4001, {}, 3)]
+    res = [do("note_put", note(base=a["rev"], text="x", **{k: v}))[0] for k, v in bad] + [do("note_put", note("aaaa0006", text="x", when="domani"))[0]]
+    same = before == {p.name: p.read_bytes() for p in files()}
+    (box / "mano.md").write_text("---\nid: 0b0b0b0b\nquando: \"il 14\\nid: ffffffff\"\nimporto: poco\n---\nA mano\n")
+    g = next(n for n in do("notes")[1]["notes"] if n["id"] == "0b0b0b0b")
+    b = do("note_put", {"id": g["id"], "base": g["rev"], "text": "A mano, di più", "when": g["when"], "amount": g["amount"]})[1]
+    g2 = next(n for n in do("notes")[1]["notes"] if n["id"] == "0b0b0b0b")
+    raw = (box / "mano.md").read_text()
+    return (not any(r["ok"] or r.get("retry") for r in res) and same and g["when"] == "il 14\nid: ffffffff" and "conflict" not in b
+            and (g2["when"], g2["amount"], g2["text"]) == (g["when"], "poco", "A mano, di più") and "\nid: ffffffff" not in raw), ([b for b, r in zip(bad, res) if r["ok"]], same, g, b, raw)
+
+
+check("NC19 a value that is not a real day, week, repetition or amount is refused and nothing is written; one written by hand in the file does not stop a change", nc19)
+
+
+def nc20():
+    fresh()
+    link = "google: evento-inventato"
+    do("note_put", note(**D))
+    f = files()[0]
+    f.write_text(f.read_text().replace("\n---\n", f"\n{link}\n---\n", 1))
+    r = do("notes")[1]
+    base = r["notes"][0]["rev"]
+    a = do("note_put", note(base=base, text="# Caldaia\n\nuno", when="2027-01-20"))[1]
+    c = do("note_put", note(base=base, text="# Caldaia\n\ndue", when="2027-01-21"))[1]
+    first, second = head(), head(c["id"])
+    mod = RL._NOTES[0]
+    real, out = mod._exchange, []
+    for text in (None, "Scritto da Kate"):   # nell'istante dello scambio lo Yoga scrive solo il collegamento, poi anche il testo
+        fresh()
+        a2 = do("note_put", note(**D))[1]
+        f, seen = files()[0], []
+
+        def racing(x, y):
+            if not seen:
+                seen.append(1)
+                g = f.with_suffix(".altro")
+                g.write_text(f.read_text().replace("\n---\n", f"\n{link}\n---\n", 1).replace("Fa rumore.", text or "Fa rumore."))
+                os.replace(g, f)
+            return real(x, y)
+
+        mod._exchange = racing
+        try:
+            b = do("note_put", note(base=a2["rev"], text="# Caldaia\n\nDal telefono"))[1]
+        finally:
+            mod._exchange = real
+        got = do("notes")[1]["notes"]
+        out.append((len(files()), texts().count(link), "Dal telefono" in texts(), not text or text in texts(), b.get("rev") in [n["rev"] for n in got], leftovers(), "evento-inventato" in json.dumps(got)))
+    RL.log_flush()
+    leaks = [p.name for p in tmp.rglob("*") if p.is_file() and box not in p.parents and re.search("evento-inventato|450,50", p.read_text(errors="replace"))]
+    return ("evento-inventato" not in json.dumps(r) and link in first and "quando: 2027-01-20" in first and "conflict" not in a and c["conflict"] is True
+            and "google" not in second and "quando: 2027-01-21" in second and out[0] == (1, 1, True, True, True, [], False) and out[1] == (2, 0, True, True, True, [], False)
+            and not leaks), (first, second, out, leaks)
+
+
+check("NC20 the link to a calendar's event never goes to a device, stays with the first note and not with the second, also written at the moment of the exchange", nc20)
 
 T.rm(str(tmp))
 T.finish()

@@ -2,6 +2,12 @@
 
 ## 0.3.x
 
+- **0.8.304 — 2026-12-31: a note can have a date: day and time, end, repetition, amount, done; contract 1.199 (supervisor-note-date-31-12).**
+  - `notes` gives `when`, `end`, `repeat`, `amount` and `done`, and `note_put` takes them. In the file they are `quando`, `fine`, `ripeti`, `importo` and `fatto`. A date moved on the PC reaches the phone.
+  - An app that does not know them does not remove them. A note without a date keeps its `rev`: the changes waiting on a phone stay good. A value that is not a real date is refused.
+  - The link to a calendar's event (`google`) stays in the file: it never goes to a device, and the second note of two changes made together does not have it.
+  - The app's side is app-note-date-31-12.
+  - Tests: `note-canale-verify.py` NC17-NC20.
 - **0.8.303 — 2026-12-31: the person's notes travel between a folder of the PC and their devices; contract 1.198 (supervisor-note-canale-31-12).**
   - Only with `relay.notes_dir` in the config: a folder of Markdown files, one per note, that any program can read and write. Without it nothing changes.
   - No text is lost: two changes made together both stay, the second as a note of its own. The same command sent twice writes once. A deleted note goes to `.cestino/`; the relay does not empty it.

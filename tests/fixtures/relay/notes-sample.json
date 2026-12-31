@@ -1,9 +1,9 @@
 {
-  "_doc": "Contratto 1.198: le note. state.notes; notes da capo (full) e da un cursore; note_put nuova e con una base vecchia (conflict, l'id della seconda nota); note_delete riuscita e fermata; un rifiuto definitivo e uno da riprovare (retry). Note inventate.",
+  "_doc": "Contratto 1.198: le note; 1.199: la seconda nota della prima lettura ha una data, e due note_put la spostano e la tolgono. state.notes; notes da capo (full) e da un cursore; note_put nuova e con una base vecchia (conflict, l'id della seconda nota); note_delete riuscita e fermata; un rifiuto definitivo e uno da riprovare (retry). Note inventate.",
   "state": {
     "notes": {
       "cursor": "c41f09aa.17",
-      "count": 1
+      "count": 2
     },
     "ops_notes": [
       "notes",
@@ -83,13 +83,40 @@
       "by": "app",
       "device": "phone",
       "uid": "VqphoneUid00000000000000000b2"
+    },
+    {
+      "id": "6f1c2d3e-1988-4000-8000-000000001988",
+      "op": "note_put",
+      "session": null,
+      "arg": "{\"id\": \"2b4c6d8e\", \"base\": \"a3f07c51d9be\", \"text\": \"Sopralluogo in cantiere\", \"modified\": \"2026-12-31T23:45:00+01:00\", \"written_on\": \"pixel\", \"when\": \"2027-01-15T09:00\", \"end\": \"2027-01-15T10:30\"}",
+      "by": "app",
+      "device": "phone",
+      "uid": "VqphoneUid00000000000000000b2"
+    },
+    {
+      "id": "6f1c2d3e-1989-4000-8000-000000001989",
+      "op": "note_put",
+      "session": null,
+      "arg": "{\"id\": \"2b4c6d8e\", \"base\": \"4e9d20b7c1f6\", \"text\": \"Sopralluogo in cantiere\", \"modified\": \"2026-12-31T23:46:00+01:00\", \"written_on\": \"pixel\", \"when\": null, \"end\": null, \"repeat\": null, \"amount\": null, \"done\": null}",
+      "by": "app",
+      "device": "phone",
+      "uid": "VqphoneUid00000000000000000b2"
+    },
+    {
+      "id": "6f1c2d3e-1990-4000-8000-000000001990",
+      "op": "note_put",
+      "session": null,
+      "arg": "{\"id\": \"2b4c6d8e\", \"base\": \"c8817ad03e52\", \"text\": \"Sopralluogo in cantiere\", \"modified\": \"2026-12-31T23:47:00+01:00\", \"written_on\": \"pixel\", \"when\": \"2027-02-30\"}",
+      "by": "app",
+      "device": "phone",
+      "uid": "VqphoneUid00000000000000000b2"
     }
   ],
   "results": [
     {
       "id": "6f1c2d3e-1980-4000-8000-000000001980",
       "ok": true,
-      "text": "{\"cursor\": \"c41f09aa.17\", \"more\": false, \"full\": true, \"notes\": [{\"id\": \"7f3a9c21\", \"rev\": \"5b1d0c7e42aa\", \"created\": \"2026-12-31T18:14:05+01:00\", \"modified\": \"2026-12-31T18:20:41+01:00\", \"written_on\": \"pixel\", \"color\": \"verde\", \"labels\": [\"casa\"], \"from\": null, \"files\": [{\"name\": \"targhetta.png\", \"size\": 48211, \"mime\": \"image/png\"}], \"deleted\": false, \"text\": \"# Caldaia\\n\\nFa rumore quando parte l'acqua calda.\\n\\n- [ ] Chiamare il tecnico\"}]}",
+      "text": "{\"cursor\": \"c41f09aa.17\", \"more\": false, \"full\": true, \"notes\": [{\"id\": \"7f3a9c21\", \"rev\": \"5b1d0c7e42aa\", \"created\": \"2026-12-31T18:14:05+01:00\", \"modified\": \"2026-12-31T18:20:41+01:00\", \"written_on\": \"pixel\", \"color\": \"verde\", \"labels\": [\"casa\"], \"from\": null, \"files\": [{\"name\": \"targhetta.png\", \"size\": 48211, \"mime\": \"image/png\"}], \"deleted\": false, \"text\": \"# Caldaia\\n\\nFa rumore quando parte l'acqua calda.\\n\\n- [ ] Chiamare il tecnico\"}, {\"id\": \"2b4c6d8e\", \"rev\": \"a3f07c51d9be\", \"created\": \"2026-12-31T23:40:00+01:00\", \"modified\": \"2026-12-31T23:40:00+01:00\", \"written_on\": \"yoga\", \"color\": null, \"labels\": [], \"from\": null, \"files\": [], \"when\": \"2027-01-14T15:00\", \"end\": \"2027-01-14T16:30\", \"repeat\": \"ogni 2 settimane\", \"amount\": \"450,50 €\", \"done\": [\"2027-01-14\", \"2027-01-28\"], \"deleted\": false, \"text\": \"Sopralluogo in cantiere\"}]}",
       "at": 1798741800
     },
     {
@@ -134,6 +161,24 @@
       "text": "note: la cartella delle note non c'è o non si legge",
       "retry": true,
       "at": 1798741807
+    },
+    {
+      "id": "6f1c2d3e-1988-4000-8000-000000001988",
+      "ok": true,
+      "text": "{\"id\": \"2b4c6d8e\", \"rev\": \"4e9d20b7c1f6\"}",
+      "at": 1798741808
+    },
+    {
+      "id": "6f1c2d3e-1989-4000-8000-000000001989",
+      "ok": true,
+      "text": "{\"id\": \"2b4c6d8e\", \"rev\": \"c8817ad03e52\"}",
+      "at": 1798741809
+    },
+    {
+      "id": "6f1c2d3e-1990-4000-8000-000000001990",
+      "ok": false,
+      "text": "note: un campo non è nella forma giusta",
+      "at": 1798741810
     }
   ]
 }
