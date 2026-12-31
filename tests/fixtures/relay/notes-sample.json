@@ -1,0 +1,139 @@
+{
+  "_doc": "Contratto 1.198: le note. state.notes; notes da capo (full) e da un cursore; note_put nuova e con una base vecchia (conflict, l'id della seconda nota); note_delete riuscita e fermata; un rifiuto definitivo e uno da riprovare (retry). Note inventate.",
+  "state": {
+    "notes": {
+      "cursor": "c41f09aa.17",
+      "count": 1
+    },
+    "ops_notes": [
+      "notes",
+      "note_put",
+      "note_delete"
+    ]
+  },
+  "cmds": [
+    {
+      "id": "6f1c2d3e-1980-4000-8000-000000001980",
+      "op": "notes",
+      "session": null,
+      "arg": null,
+      "by": "app",
+      "device": "phone",
+      "uid": "VqphoneUid00000000000000000b2"
+    },
+    {
+      "id": "6f1c2d3e-1981-4000-8000-000000001981",
+      "op": "note_put",
+      "session": null,
+      "arg": "{\"id\": \"7f3a9c21\", \"base\": null, \"text\": \"# Caldaia\\n\\nFa rumore quando parte l'acqua calda.\\n\\n- [ ] Chiamare il tecnico\", \"color\": \"verde\", \"labels\": [\"casa\"], \"from\": null, \"created\": \"2026-12-31T18:14:05+01:00\", \"modified\": \"2026-12-31T18:20:41+01:00\", \"written_on\": \"pixel\"}",
+      "by": "app",
+      "device": "phone",
+      "uid": "VqphoneUid00000000000000000b2"
+    },
+    {
+      "id": "6f1c2d3e-1982-4000-8000-000000001982",
+      "op": "note_put",
+      "session": null,
+      "arg": "{\"id\": \"7f3a9c21\", \"base\": \"0c9e11d2f300\", \"text\": \"# Caldaia\\n\\nChiamato alle 9\", \"color\": \"verde\", \"labels\": [\"casa\"], \"from\": null, \"created\": \"2026-12-31T18:14:05+01:00\", \"modified\": \"2026-12-31T18:20:41+01:00\", \"written_on\": \"pixel\"}",
+      "by": "app",
+      "device": "phone",
+      "uid": "VqphoneUid00000000000000000b2"
+    },
+    {
+      "id": "6f1c2d3e-1983-4000-8000-000000001983",
+      "op": "notes",
+      "session": null,
+      "arg": "c41f09aa.17",
+      "by": "app",
+      "device": "phone",
+      "uid": "VqphoneUid00000000000000000b2"
+    },
+    {
+      "id": "6f1c2d3e-1984-4000-8000-000000001984",
+      "op": "note_delete",
+      "session": null,
+      "arg": "{\"id\": \"7f3a9c21\", \"base\": \"5b1d0c7e42aa\"}",
+      "by": "app",
+      "device": "phone",
+      "uid": "VqphoneUid00000000000000000b2"
+    },
+    {
+      "id": "6f1c2d3e-1985-4000-8000-000000001985",
+      "op": "note_delete",
+      "session": null,
+      "arg": "{\"id\": \"7f3a9c21\", \"base\": \"000000000000\"}",
+      "by": "app",
+      "device": "phone",
+      "uid": "VqphoneUid00000000000000000b2"
+    },
+    {
+      "id": "6f1c2d3e-1986-4000-8000-000000001986",
+      "op": "note_put",
+      "session": null,
+      "arg": "{\"id\": \"../../fuori\", \"base\": null, \"text\": \"# Caldaia\\n\\nFa rumore quando parte l'acqua calda.\\n\\n- [ ] Chiamare il tecnico\", \"color\": \"verde\", \"labels\": [\"casa\"], \"from\": null, \"created\": \"2026-12-31T18:14:05+01:00\", \"modified\": \"2026-12-31T18:20:41+01:00\", \"written_on\": \"pixel\"}",
+      "by": "app",
+      "device": "phone",
+      "uid": "VqphoneUid00000000000000000b2"
+    },
+    {
+      "id": "6f1c2d3e-1987-4000-8000-000000001987",
+      "op": "notes",
+      "session": null,
+      "arg": "c41f09aa.18",
+      "by": "app",
+      "device": "phone",
+      "uid": "VqphoneUid00000000000000000b2"
+    }
+  ],
+  "results": [
+    {
+      "id": "6f1c2d3e-1980-4000-8000-000000001980",
+      "ok": true,
+      "text": "{\"cursor\": \"c41f09aa.17\", \"more\": false, \"full\": true, \"notes\": [{\"id\": \"7f3a9c21\", \"rev\": \"5b1d0c7e42aa\", \"created\": \"2026-12-31T18:14:05+01:00\", \"modified\": \"2026-12-31T18:20:41+01:00\", \"written_on\": \"pixel\", \"color\": \"verde\", \"labels\": [\"casa\"], \"from\": null, \"files\": [{\"name\": \"targhetta.png\", \"size\": 48211, \"mime\": \"image/png\"}], \"deleted\": false, \"text\": \"# Caldaia\\n\\nFa rumore quando parte l'acqua calda.\\n\\n- [ ] Chiamare il tecnico\"}]}",
+      "at": 1798741800
+    },
+    {
+      "id": "6f1c2d3e-1981-4000-8000-000000001981",
+      "ok": true,
+      "text": "{\"id\": \"7f3a9c21\", \"rev\": \"5b1d0c7e42aa\"}",
+      "at": 1798741801
+    },
+    {
+      "id": "6f1c2d3e-1982-4000-8000-000000001982",
+      "ok": true,
+      "text": "{\"id\": \"e07b55d1\", \"rev\": \"91fe6b20c8d4\", \"conflict\": true}",
+      "at": 1798741802
+    },
+    {
+      "id": "6f1c2d3e-1983-4000-8000-000000001983",
+      "ok": true,
+      "text": "{\"cursor\": \"c41f09aa.19\", \"more\": false, \"full\": false, \"notes\": [{\"id\": \"0a0b0c0d\", \"rev\": \"77aa01be93c5\", \"deleted\": true}]}",
+      "at": 1798741803
+    },
+    {
+      "id": "6f1c2d3e-1984-4000-8000-000000001984",
+      "ok": true,
+      "text": "{\"id\": \"7f3a9c21\", \"deleted\": true}",
+      "at": 1798741804
+    },
+    {
+      "id": "6f1c2d3e-1985-4000-8000-000000001985",
+      "ok": true,
+      "text": "{\"id\": \"7f3a9c21\", \"rev\": \"5b1d0c7e42aa\", \"conflict\": true}",
+      "at": 1798741805
+    },
+    {
+      "id": "6f1c2d3e-1986-4000-8000-000000001986",
+      "ok": false,
+      "text": "note: l'id di una nota è di otto cifre esadecimali",
+      "at": 1798741806
+    },
+    {
+      "id": "6f1c2d3e-1987-4000-8000-000000001987",
+      "ok": false,
+      "text": "note: la cartella delle note non c'è o non si legge",
+      "retry": true,
+      "at": 1798741807
+    }
+  ]
+}

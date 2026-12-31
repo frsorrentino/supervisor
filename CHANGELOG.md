@@ -2,6 +2,12 @@
 
 ## 0.3.x
 
+- **0.8.303 — 2026-12-31: the person's notes travel between a folder of the PC and their devices; contract 1.198 (supervisor-note-canale-31-12).**
+  - Only with `relay.notes_dir` in the config: a folder of Markdown files, one per note, that any program can read and write. Without it nothing changes.
+  - No text is lost: two changes made together both stay, the second as a note of its own. The same command sent twice writes once. A deleted note goes to `.cestino/`; the relay does not empty it.
+  - Titles and texts never appear in the state, in a log or in an error. A guest never sees the notes.
+  - The app's side is app-note-31-12.
+  - Tests: `note-canale-verify.py` NC1-NC16.
 - **0.8.302 — 2026-12-31: the timeline is fast again, and chats open without waiting for it (supervisor-cronologia-lenta-31-12).**
   - Defect of 0.8.299: for every automatic compaction the timeline read the conversation again from the start. It went from 0.7 to 10 seconds, and the app's other requests waited behind it. Now it reads the file once and keeps only the position of the last 400 lines.
   - Conversations over 32 MB were read whole when the last 32 MB did not reach back far enough. Now larger parts are tried first (64 to 512 MB).

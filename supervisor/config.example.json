@@ -367,6 +367,7 @@
     "alarm_after_s": 900,
     "pc_devices": [],
     "open_url_cmd": "",
+    "notes_dir": "",
     "window_hint_dir": "~/.claude/fable-director/sessions",
     "window_unmarked": [
       "claude-fable-5-1",

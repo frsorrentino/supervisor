@@ -732,7 +732,7 @@ def guest_execute(share, cmd, now=None):
     arg = cmd.get("arg")
     if op in ("launch", "project_new", "file"):
         p = str(arg or "").strip() or (folder if op == "project_new" else "")   # project_new: the parent, the folder by default
-        if not p or not under(folder, p):
+        if not p or not under(folder, p) or (R.get("notes_dir") and under(cm.expand(str(R["notes_dir"])), p)):   # 1.198: mai le note
             return _guest_refuse(gid, op, "percorso fuori cartella", M("relay.guest_outside"))
     if op == "launch" and not st.get("new_sessions", True):
         return _guest_refuse(gid, op, "impostazione", M("relay.guest_setting_off"))

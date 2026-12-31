@@ -113,6 +113,8 @@ HANDOFF_OPS = ("handoffs",)
 WORKS_OPS = ("works", "works_all")
 # 28/12/2026 (1.194, i filmati): film_words, le parole di un filmato caricato e non ancora mandato, subito dopo works_all
 FILM_OPS = ("film_words",)
+# 31/12/2026 (1.198, supervisor-note-canale-31-12): le note della persona, solo con relay.notes_dir: senza, mai offerte e rifiutate
+NOTES_OPS = ("notes", "note_put", "note_delete")
 OPEN_URL_MAX = 2048
 _SP = []   # cm-showpath, caricato al primo show_path
 LAST_MAX = 4000   # 1.4: l'ultimo messaggio per la lettura vocale — oltre, l'ascolto non regge
@@ -1727,7 +1729,7 @@ def collect_sources(now=None):
         "icons": icons, "colors": R.get("colors") or None, "tool_notes": notes, "runtime": runtime,
         "favicons": favicons_of(rows),   # 1.153
         "favorites": favorites_of(rows),   # 1.176
-        "advice": advice_of(rows, now), "duplicates": dups, "approvals": approvals_list(), "pc_devices": pc_devices(), "vapid": webpush_key(),   # 1.175, 1.196
+        "advice": advice_of(rows, now), "duplicates": dups, "approvals": approvals_list(), "pc_devices": pc_devices(), "vapid": webpush_key(), "notes": notes_summary(),   # 1.175, 1.196, 1.198
         "attention": attention_open(rows, ledger), "needs_you": needs_you_of(rows),
         "attention_dismissed": read_json(rdir() / "attention-dismissed.json", {}),   # 1.80: i turn_blocking chiusi dall'app
         "handoffs": handoffs_of(rows), "resolved": resolved_of(questions, rows, now), "project_parents": sorted({str(Path(x["path"]).parent) for x in inv}),
@@ -3484,7 +3486,7 @@ def commands_from(ev, payload):
     return {}
 
 
-PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato", "fd_runs", "handoffs", "works", "works_all", "film_words")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
+PASSIVE_OPS = ("transcript", "screen", "last", "file", "projects", "search", "timeline", "pair_add", "night", "agenda", "changes", "diff", "studio", "nights", "done", "close_preview", "plugins", "kpi", "prove", "decisioni", "prima_raccolta", "seguiti", "conti", "results", "attese", "attesa", "monitors", "thumb", "favicon", "subagents", "root_reg_info", "root_reg_stato", "fd_runs", "handoffs", "works", "works_all", "film_words", "notes")   # letture: non cambiano lo stato, vengono dopo i comandi dell'utente
 
 
 # 03/11/2026, misura del relay dal 02/11 (p95 dell'esecuzione): done 39 s, timeline 34 s, file 13 s, plugins 9 s, kpi
@@ -4108,6 +4110,7 @@ def offered_ops(duplicates=False):
         off = off + ("night",)
     # 1.176: fav_add e fav_remove sempre, subito dopo OPS: le op che dipendono da qualcosa restano in coda
     return ([o for o in OPS if o not in off] + list(FAV_OPS) + list(SHARE_OPS) + list(FD_OPS) + list(HANDOFF_OPS) + list(WORKS_OPS) + list(FILM_OPS) + (list(ROOT_OPS) if root_mod().offered() else [])
+            + (list(NOTES_OPS) if R.get("notes_dir") else [])   # 1.198
             + (list(DUP_OPS) if duplicates else []) + (list(PC_OPS) if pc_devices() else []))   # 1.174, 1.175
 
 
@@ -4222,7 +4225,7 @@ def _run_cmd(cmd, arrived=None):
     # vuota e' normale dopo un after e non lo e' alla prima lettura, e senza l'argomento il log non le distingueva
     if cmd.get("op") == "transcript":
         asked = f" · {S.one_line(str(cmd.get('arg') or ''))[:100]}"
-    log(f"cmd {cid}: {cmd.get('op')} {cmd.get('session') or ''} da {by}{' (locale)' if cmd.get('_local') else ''}{asked} → {'ok' if ok else 'ERR'} {str(text)[:80]}{timing}")
+    log(f"cmd {cid}: {cmd.get('op')} {cmd.get('session') or ''} da {by}{' (locale)' if cmd.get('_local') else ''}{asked} → {'ok' if ok else 'ERR'} {str(text)[:80] if cmd.get('op') != 'notes' or not ok else f'{len(str(text))} caratteri'}{timing}")   # 1.198: mai una nota nel log
     row = last_sessions().get(str(cmd.get("session") or "")) or {}
     # 17/10/2026: le letture (PASSIVE_OPS) non vanno nel registro: non cambiano niente, e ogni apertura della chat ne
     # scriveva una riga; un errore resta nel log e nelle osservazioni
@@ -4637,7 +4640,7 @@ def serve():
 
 # 28/10: anche cm-system.py, che il demone tiene caricato (1.90) — senza, la 0.8.76 restava fuori fino al riavvio
 # 24/11/2026 (supervisor-relay-256kb-24-11): anche le due parti nuove, eseguite nel namespace del relay come cm-relay-cmds.py
-CODE_FILES = ("cm-relay.py", "cm-relay-cmds.py", "cm-relay-guest.py", "cm-relay-sessions.py", "cm-relay-measure.py", "cm-relay-state.py", "cm-relay-crypto.py", "cm-relay-web.py", "cm-core.py", "cm-chat-files.py", "cm-diff.py", "cm-system.py", "cm-plugins.py", "cm-kpi.py", "cm-webpush.py", "cm-showpath.py")
+CODE_FILES = ("cm-relay.py", "cm-relay-cmds.py", "cm-relay-guest.py", "cm-relay-sessions.py", "cm-relay-measure.py", "cm-relay-state.py", "cm-relay-crypto.py", "cm-relay-web.py", "cm-core.py", "cm-chat-files.py", "cm-diff.py", "cm-system.py", "cm-plugins.py", "cm-kpi.py", "cm-webpush.py", "cm-showpath.py", "cm-notes.py")
 STALE_S = 180
 # 17/11/2026 (supervisor-avvisi-telegram-17-11): la guardia spinge a STALE_S, ma su Telegram va solo un guasto che dura da
 # relay.alarm_after_s (15 minuti): il 17/11 fino alle 12:14 nove «stato fermo da 3 min» che la guardia risolveva da sola

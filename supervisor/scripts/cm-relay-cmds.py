@@ -651,9 +651,12 @@ def file_open(cmd, session, tm, arg):
     riduce solo se il comando lo chiede, `fit`). Il dispositivo lo cancella dopo averlo letto; il relay quelli non
     letti dopo SHARE_TTL_S (10 minuti)."""
     path = str(arg or "").strip()
-    row = next((r for r in (_json_cmd("sessions", "--json", "--no-screen") or []) if (r.get("tmux") or r.get("name")) == tm), None)
+    note = note_file(path) if path.startswith("note:") else None   # 1.198: l'immagine di una nota, senza sessione
+    row = next((r for r in (_json_cmd("sessions", "--json", "--no-screen") or []) if (r.get("tmux") or r.get("name")) == tm), None) if not note else None
     tr = core.transcript_of(row) if row else None
     listed, host = False, (row or {}).get("host")
+    if note:
+        path, listed, host = note, True, "local"
     if row and tr:
         size = os.path.getsize(tr)
         for window in TRANSCRIPT_WINDOWS:
@@ -782,6 +785,69 @@ def file_open(cmd, session, tm, arg):
     if fitted:
         return True, M("relay.cmd_file_ready_fitted", mime=mime, size=len(data), from_size=fitted["from_bytes"])
     return True, M("relay.cmd_file_ready", mime=mime, size=len(data))
+
+
+_NOTES = []   # cm-notes, caricato alla prima nota
+
+
+def notes_box():
+    if not _NOTES:
+        _NOTES.append(_load("cm-notes"))
+    return _NOTES[0].Notes(cm.expand(str(R["notes_dir"])), str(rdir()))
+
+
+def notes_summary():
+    """1.198: state.notes, {cursor, count}; None senza relay.notes_dir o con la cartella che non si legge."""
+    if not R.get("notes_dir"):
+        return None
+    try:
+        box = notes_box()
+        with box.open():
+            return box.summary()
+    except Exception as e:   # noqa: BLE001 — uno stato senza note, mai uno stato in meno; il nome di un file e' un titolo: solo il tipo
+        log(f"note: non lette ({type(e).__name__})")
+        return None
+
+
+def note_file(ref):
+    """1.198: «note:<id>/<nome>» → il percorso dell'immagine di quella nota, o None."""
+    nid, _, name = ref[len("note:"):].partition("/")
+    return notes_box().attachment(nid, name) if R.get("notes_dir") and name else None
+
+
+def notes_op(cmd, op, arg):
+    """1.198 (31/12/2026, supervisor-note-canale-31-12): notes (arg = il cursore dell'ultima volta o null), note_put e note_delete
+    (arg = un JSON in una stringa). Nessun testo di qui porta un titolo: finisce nel log e nel registro. `retry` = lo stesso
+    comando puo' riuscire piu' tardi; senza, rimandarlo uguale non serve."""
+    box = notes_box()
+    refused = _NOTES[0].Refused
+
+    def fetch(sid):
+        ok, got = share_fetch(cmd, sid)
+        if not ok:
+            raise refused("notes.no_image")
+        return got[0], str((got[3] or {}).get("name") or ""), got[2]
+
+    def copy_title(device):
+        return M("notes.copy_pixel") if device == "pixel" else M("notes.copy_from", device=(device or "?").capitalize())
+
+    try:
+        d = json.loads(arg) if op != "notes" and isinstance(arg, str) else {}
+        if op != "notes" and not isinstance(d, dict):
+            raise ValueError
+        with box.open():
+            res = box.changes(arg, TRANSCRIPT_MAX_BYTES) if op == "notes" else box.put(d, fetch, copy_title) if op == "note_put" else box.delete(d)
+    except refused as e:
+        return False, M(e.key, **e.kw), ({"retry": True} if e.retry else {})
+    except ValueError:
+        return False, M("notes.bad_json")
+    except Exception as e:   # noqa: BLE001 — il testo di un errore del disco ha il nome del file
+        log(f"{op}: {type(e).__name__}")
+        return False, M("notes.failed"), {"retry": True}
+    if op == "note_put":
+        for sid in d.get("attach") or []:
+            share_drop(cmd, sid)
+    return True, json.dumps(res, ensure_ascii=False)
 
 
 RESULT_NOTE_MAX = 2000
@@ -3279,7 +3345,7 @@ def execute(cmd):
     op = str(cmd.get("op") or "")
     session = str(cmd.get("session") or "")
     arg = cmd.get("arg")
-    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS and op not in FAV_OPS and op not in SHARE_OPS and op not in FD_OPS and op not in FILM_OPS and op not in HANDOFF_OPS and op not in WORKS_OPS:   # 1.184 works; 1.179 handoffs; 1.178 fd_runs; 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url; 1.176 fav_add, fav_remove
+    if op not in OPS and op not in ROOT_OPS and op not in DUP_OPS and op not in PC_OPS and op not in FAV_OPS and op not in SHARE_OPS and op not in FD_OPS and op not in FILM_OPS and op not in HANDOFF_OPS and op not in WORKS_OPS and not (op in NOTES_OPS and R.get("notes_dir")):   # 1.184 works; 1.179 handoffs; 1.178 fd_runs; 1.173: le op di `supervisor root` stanno in una lista loro; 1.174 close_duplicate; 1.175 open_url; 1.176 fav_add, fav_remove
         return False, M("relay.cmd_not_allowed", op=op or "?")
     tm = tmux_of(session)
     info = last_sessions().get(session) or {}
@@ -3537,6 +3603,8 @@ def execute(cmd):
             return close_duplicate(cmd, arg)
         if op == "open_url":   # 1.175
             return open_url(cmd, arg)
+        if op in NOTES_OPS:   # 1.198
+            return notes_op(cmd, op, arg)
         if op == "show_path":   # 1.197
             return show_path(cmd, arg)
         if op in SHARE_OPS:   # 12/12/2026: share_create, shares, share_set, share_revoke (cm-relay-guest)

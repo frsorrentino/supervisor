@@ -1997,3 +1997,22 @@ Contract 1.197 (31/12/2026, asked by the maintainer from the PC at 11:41; task s
 - The cmd-result has **`shown`**: `file` (its folder is open, the file selected), `folder` (that folder is open), `parent` (the file is gone and the folder it was in is open; ok true), `none` (gone, and so is its folder; ok false, nothing opened). Absent: the path or the device was refused, or no file manager started. `text` is the sentence to show, and never has the path: the relay's log and ledger do not either.
 - How: `org.freedesktop.FileManager1` (`ShowItems`, `ShowFolders`), then `xdg-open` on the folder; on macOS `open -R`; in WSL `explorer.exe /select,`, or the folder alone when the path has spaces.
 - Fixture: `show-path-sample.json`. Test: `tests/apri-percorso-verify.py` (SP1-SP12).
+
+Contract 1.198 (31/12/2026, asked by the maintainer at 18:14 and 19:07; task supervisor-note-canale-31-12). Additive, `v` stays 1. The person's notes, between a folder of the PC and their devices.
+
+- **`relay.notes_dir`** (config, empty by default): the folder, one Markdown file per note. Empty: the three ops are not in `/state.ops` and are refused, and `/state.notes` is absent.
+- **`/state.notes`** `{cursor, count}`: read again when `cursor` changes. Never a title or a text in the state, in the events, in the log. **A guest has neither the ops nor the count**, and `file` never serves a note to them.
+- **op `notes`** `{arg: cursor | null}`, a reading. `text` = JSON `{cursor, more, full, notes: [...]}`, what changed after `cursor`, also from another program:
+  - a note: `{id, rev, created, modified, written_on, color, labels, from, files: [{name, size, mime}], deleted: false, text}`; `text` is the Markdown without the header. `locked: true`: over 200,000 characters or not UTF-8, to read only; a `note_put` on it becomes a second note;
+  - a deleted one: `{id, rev, deleted: true}`;
+  - `more`: ask again with the new `cursor`;
+  - **`full: true`**: this reading starts from everything (`arg` null, or a cursor the relay does not know any more). It names no deleted note: when it reaches `more: false`, a note the device has and that did not come is gone, unless it is still in the device's queue. The next pages have `full: false`.
+- **op `note_put`** `{arg: JSON string}`: `{id, base, text, color, labels, from, created, modified, written_on, attach}`. `id`: eight hex digits, made by the device. `base`: the `rev` the change starts from, null for a new note. `color`, `labels`, `from`: absent = as they are, null or `[]` = removed. `color` and `written_on`: a lowercase word. Dates: ISO 8601 with the offset. `text` = `{id, rev}`.
+  - If the note has changed since `base`, both stay: `{id, rev, conflict: true}`, with the id of the second note, titled «Caldaia (dal Pixel)». Then read `notes`: the first one comes as it is on the PC. The same words on both sides are not a conflict.
+  - Deleted meanwhile: the note comes back with its id.
+  - **The same command sent again** (every field the same, `modified` too) gives the same answer and writes nothing: until an answer arrives, repeat it as it was.
+- **op `note_delete`** `{arg: JSON string}`: `{id, base}`. `{id, deleted: true}`, also when it is already gone; `{id, rev, conflict: true}` if it has changed, and it stays. The note goes to `.cestino/` in the folder, with its images.
+- **Refusals**, `ok: false`: with **`retry: true`** the same command may work later (the folder is not there, it changed at that moment); without, sending it again is no use.
+- **Images**: up to 5 per command (JPEG, PNG, WebP, GIF, HEIC), in `/share` in parts (1.48), their ids in `attach`. They go to `allegati/<id>/<name>`: write the link `![](allegati/<id>/<name>)` in `text`; without a link one is added at the end. Use a name of letters, digits, `-`, `_` and `.`, new for each image. If that name has another image already, the file and the link in the text change name: the text to keep is the one `notes` gives back. To read one: op `file` without a session, `arg` = `note:<id>/<name>`, in parts (1.34).
+- `rev` is the fingerprint of text, colour, labels and link: a file saved again with the same words does not change it.
+- Fixture: `notes-sample.json`. Test: `tests/note-canale-verify.py` (NC1-NC16).
