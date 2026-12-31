@@ -254,7 +254,7 @@ DEFAULTS = {
               # scorta su Telegram quando il polso non riceve da tanto (0 = mai): 10 minuti
               "telegram_fallback_after_s": 600, "alarm_after_s": 900,
               # 09/12/2026 (contratto 1.175, supervisor-link-pc-09-12): gli uid dei dispositivi che sono finestre dell'app su
-              # questo PC (op open_url: un link esterno nel browser predefinito della persona) e il comando che lo apre
+              # questo PC (op open_url: un link esterno nel browser predefinito della persona; op show_path: un file nel gestore di file) e il comando che lo apre
               # ("" = xdg-open, su macOS open)
               "pc_devices": [], "open_url_cmd": "",
               # contesto di una sessione (1.13.1): dove una statusline salva la finestra dichiarata da Claude Code, e i

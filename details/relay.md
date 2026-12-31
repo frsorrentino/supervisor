@@ -1989,3 +1989,11 @@ Contract 1.196 (31/12/2026, task supervisor-web-push-22-12). Additive, `v` stays
 - `TTL` one hour, `Urgency` `high`, or `low` for a quiet event. The relay sends only to the push services of Google, Mozilla, Apple and Microsoft. A subscription that answers 404 or 410 is removed from `/push`; op `unpair` removes it too. A new subscription counts within a minute.
 - The guests' channel does not have it: no `push` in the guest's state.
 - Test: `tests/web-push-verify.py` (WP1-WP8).
+
+Contract 1.197 (31/12/2026, asked by the maintainer from the PC at 11:41; task supervisor-apri-percorso-31-12). Additive, `v` stays 1. A path written in the chat opens in the PC's file manager, with the file selected.
+
+- **op `show_path`** `{arg: path}`: only from a device of `relay.pc_devices`, or from the local API (`/api/cmd`: the Plasma panel, whose commands have no `uid`; the relay marks them itself, a mark written by the sender is dropped). Offered in `/state.ops` with `relay.pc_devices`, right after `open_url` (1.175). Every other device gets the same refusal whether the file exists or not. The file is never opened and never run.
+- `arg` starts with `/` or `~/`; spaces and accents are fine, control characters are refused, at most 4096 characters. `:42` or `:42:7` at the end is dropped, unless a file with that name exists. No `file://`: the plain path as it is written.
+- The cmd-result has **`shown`**: `file` (its folder is open, the file selected), `folder` (that folder is open), `parent` (the file is gone and the folder it was in is open; ok true), `none` (gone, and so is its folder; ok false, nothing opened). Absent: the path or the device was refused, or no file manager started. `text` is the sentence to show, and never has the path: the relay's log and ledger do not either.
+- How: `org.freedesktop.FileManager1` (`ShowItems`, `ShowFolders`), then `xdg-open` on the folder; on macOS `open -R`; in WSL `explorer.exe /select,`, or the folder alone when the path has spaces.
+- Fixture: `show-path-sample.json`. Test: `tests/apri-percorso-verify.py` (SP1-SP12).

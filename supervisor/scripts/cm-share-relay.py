@@ -338,7 +338,7 @@ def selftest_relay(as_json=False):
             r = bus.get(f"g/{gid}/result/{cid}")
             return C.decrypt(r, gk) if r else None
 
-        forbidden = ["approve", "approval_close", "talk", "task", "sys_kill", "open_url", "night_add", "monitors",
+        forbidden = ["approve", "approval_close", "talk", "task", "sys_kill", "open_url", "show_path", "night_add", "monitors",
                      "pair_add", "unpair", "share_create", "shares", "share_set", "share_revoke"]
         ran.clear()
         fr = {op: send({"op": op, "session": "accordo-01", "arg": "x"}) for op in forbidden}

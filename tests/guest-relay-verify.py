@@ -317,7 +317,7 @@ def gcmd(cmd, cid=None):
 
 
 RUN.clear(); TALK.clear(); EXEC.clear()
-forbidden = ["approve", "approval_close", "talk", "task", "sys_kill", "sys_unit_stop", "open_url", "night_add", "monitors",
+forbidden = ["approve", "approval_close", "talk", "task", "sys_kill", "sys_unit_stop", "open_url", "show_path", "night_add", "monitors",
              "monitor_refresh", "pair_add", "unpair", "share_create", "shares", "share_set", "share_revoke", "slash",
              "permission_mode", "model", "seguiti_azione", "attesa", "decision", "agenda_set", "max_sessions_set", "thumb", "fd_runs", "handoffs"]
 res5 = {op: gcmd({"op": op, "session": "accordo-01", "arg": "x"}) for op in forbidden}

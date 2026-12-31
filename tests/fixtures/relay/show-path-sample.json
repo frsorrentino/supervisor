@@ -1,0 +1,110 @@
+{
+  "_doc": "Contratto 1.197: l'op show_path dalla finestra del PC e i suoi sei risultati (file mostrato, cartella aperta, file sparito con la cartella aperta, sparito anche lei, percorso rifiutato, dispositivo non del PC).",
+  "state": {
+    "pc_devices": [
+      "NKpcUid0000000000000000000a1"
+    ],
+    "ops_tail": [
+      "open_url",
+      "show_path"
+    ]
+  },
+  "cmds": [
+    {
+      "id": "6f1c2d3e-1970-4000-8000-000000001970",
+      "op": "show_path",
+      "session": null,
+      "arg": "~/Immagini/anteprima à.png",
+      "by": "web",
+      "device": "web",
+      "uid": "NKpcUid0000000000000000000a1"
+    },
+    {
+      "id": "6f1c2d3e-1971-4000-8000-000000001971",
+      "op": "show_path",
+      "session": null,
+      "arg": "/home/utente/Immagini",
+      "by": "web",
+      "device": "web",
+      "uid": "NKpcUid0000000000000000000a1"
+    },
+    {
+      "id": "6f1c2d3e-1972-4000-8000-000000001972",
+      "op": "show_path",
+      "session": null,
+      "arg": "/home/utente/Immagini/sparita.png",
+      "by": "web",
+      "device": "web",
+      "uid": "NKpcUid0000000000000000000a1"
+    },
+    {
+      "id": "6f1c2d3e-1973-4000-8000-000000001973",
+      "op": "show_path",
+      "session": null,
+      "arg": "/home/utente/vecchio/sparita.png",
+      "by": "web",
+      "device": "web",
+      "uid": "NKpcUid0000000000000000000a1"
+    },
+    {
+      "id": "6f1c2d3e-1974-4000-8000-000000001974",
+      "op": "show_path",
+      "session": null,
+      "arg": "sparita.png",
+      "by": "web",
+      "device": "web",
+      "uid": "NKpcUid0000000000000000000a1"
+    },
+    {
+      "id": "6f1c2d3e-1975-4000-8000-000000001975",
+      "op": "show_path",
+      "session": null,
+      "arg": "/home/utente/Immagini",
+      "by": "web",
+      "device": "web",
+      "uid": "VqphoneUid00000000000000000b2"
+    }
+  ],
+  "results": [
+    {
+      "id": "6f1c2d3e-1970-4000-8000-000000001970",
+      "ok": true,
+      "text": "mostrato nel gestore di file",
+      "shown": "file",
+      "at": 1798714000
+    },
+    {
+      "id": "6f1c2d3e-1971-4000-8000-000000001971",
+      "ok": true,
+      "text": "mostrato nel gestore di file",
+      "shown": "folder",
+      "at": 1798714010
+    },
+    {
+      "id": "6f1c2d3e-1972-4000-8000-000000001972",
+      "ok": true,
+      "text": "Non c'è più: ho aperto la cartella",
+      "shown": "parent",
+      "at": 1798714020
+    },
+    {
+      "id": "6f1c2d3e-1973-4000-8000-000000001973",
+      "ok": false,
+      "text": "Non c'è più",
+      "shown": "none",
+      "at": 1798714030
+    },
+    {
+      "id": "6f1c2d3e-1974-4000-8000-000000001974",
+      "ok": false,
+      "text": "mostra file: serve un percorso intero, che comincia con / o ~/",
+      "at": 1798714040
+    },
+    {
+      "id": "6f1c2d3e-1975-4000-8000-000000001975",
+      "ok": false,
+      "text": "mostra file: questo dispositivo non è una finestra dell'app su questo PC (relay.pc_devices)",
+      "at": 1798714050
+    }
+  ]
+}

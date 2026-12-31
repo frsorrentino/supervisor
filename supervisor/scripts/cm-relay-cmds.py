@@ -3537,6 +3537,8 @@ def execute(cmd):
             return close_duplicate(cmd, arg)
         if op == "open_url":   # 1.175
             return open_url(cmd, arg)
+        if op == "show_path":   # 1.197
+            return show_path(cmd, arg)
         if op in SHARE_OPS:   # 12/12/2026: share_create, shares, share_set, share_revoke (cm-relay-guest)
             return share_op(cmd)
         if op in FAV_OPS:   # 1.176

@@ -97,7 +97,8 @@ ROOT_OPS = ("root_approva", "root_rifiuta", "root_reg_info", "root_registra", "r
 DUP_OPS = ("close_duplicate",)
 # 09/12/2026 (1.175, supervisor-link-pc-09-12): open_url, fuori da OPS: accettata sempre, offerta in /state.ops solo con
 # relay.pc_devices (le finestre dell'app su questo PC), e solo da loro eseguita
-PC_OPS = ("open_url",)
+# 31/12/2026 (1.197, supervisor-apri-percorso-31-12): show_path, alle stesse condizioni
+PC_OPS = ("open_url", "show_path")
 # 12/12/2026 (1.176, supervisor-preferiti-12-12): fav_add e fav_remove, fuori da OPS come le altre aggiunte: accettate e
 # offerte sempre, subito dopo OPS in /state.ops (l'app mostra i preferiti solo con fav_add in ops)
 FAV_OPS = ("fav_add", "fav_remove")
@@ -113,6 +114,7 @@ WORKS_OPS = ("works", "works_all")
 # 28/12/2026 (1.194, i filmati): film_words, le parole di un filmato caricato e non ancora mandato, subito dopo works_all
 FILM_OPS = ("film_words",)
 OPEN_URL_MAX = 2048
+_SP = []   # cm-showpath, caricato al primo show_path
 LAST_MAX = 4000   # 1.4: l'ultimo messaggio per la lettura vocale — oltre, l'ascolto non regge
 
 
@@ -2213,6 +2215,19 @@ def open_url(cmd, arg):
         return False, M("relay.cmd_open_url_failed", cmd=argv[0], err=str(e)[:120])
     log(f"open_url: {host} ({len(url)} caratteri)")
     return True, M("relay.cmd_open_url_done", host=host)
+
+
+def show_path(cmd, arg):
+    """1.197 (31/12/2026, supervisor-apri-percorso-31-12): op show_path, arg un percorso di questo PC: il gestore di file si apre
+    col file selezionato (org.freedesktop.FileManager1, in cm-showpath). Solo da un dispositivo di relay.pc_devices o dall'API locale (il pannello di Plasma,
+    senza uid; `_local` lo mette solo LocalApi, e dal bus si toglie): gli altri non devono sapere quali file esistono. Il testo dell'esito va nel log e nel registro, quindi non porta mai il percorso."""
+    uid = cmd.get("uid")
+    if cmd.get("_local") is not True and (not isinstance(uid, str) or uid not in pc_devices()):
+        return False, M("relay.cmd_show_path_not_pc")
+    if not _SP:
+        _SP.append(_load("cm-showpath"))
+    outcome, shown = _SP[0].show(arg, _display_env())
+    return outcome in ("done", "folder_only"), M(f"relay.cmd_show_path_{outcome}"), ({"shown": shown} if shown else {})
 
 
 def root_op(cmd, op, arg):
@@ -4409,6 +4424,7 @@ NORMAL_STATE_KEYS = (
     # 26/11/2026 (supervisor-issue4-osservazioni-26-11): la domanda cambiata dopo la risposta (niente premuto), un file che la conversazione
     # nomina ma che non c'e' piu' sul disco, un suggerimento accettato con la master chiusa (resta nella lista)
     "relay.cmd_question_changed", "relay.cmd_file_gone", "relay.cmd_suggestion_master_closed",
+    "relay.cmd_show_path_gone",
 )
 NORMAL_STATE_LITERALS = ("empty prompt", "no night report yet")
 _NORMAL_RE = []
@@ -4621,7 +4637,7 @@ def serve():
 
 # 28/10: anche cm-system.py, che il demone tiene caricato (1.90) — senza, la 0.8.76 restava fuori fino al riavvio
 # 24/11/2026 (supervisor-relay-256kb-24-11): anche le due parti nuove, eseguite nel namespace del relay come cm-relay-cmds.py
-CODE_FILES = ("cm-relay.py", "cm-relay-cmds.py", "cm-relay-guest.py", "cm-relay-sessions.py", "cm-relay-measure.py", "cm-relay-state.py", "cm-relay-crypto.py", "cm-relay-web.py", "cm-core.py", "cm-chat-files.py", "cm-diff.py", "cm-system.py", "cm-plugins.py", "cm-kpi.py", "cm-webpush.py")
+CODE_FILES = ("cm-relay.py", "cm-relay-cmds.py", "cm-relay-guest.py", "cm-relay-sessions.py", "cm-relay-measure.py", "cm-relay-state.py", "cm-relay-crypto.py", "cm-relay-web.py", "cm-core.py", "cm-chat-files.py", "cm-diff.py", "cm-system.py", "cm-plugins.py", "cm-kpi.py", "cm-webpush.py", "cm-showpath.py")
 STALE_S = 180
 # 17/11/2026 (supervisor-avvisi-telegram-17-11): la guardia spinge a STALE_S, ma su Telegram va solo un guasto che dura da
 # relay.alarm_after_s (15 minuti): il 17/11 fino alle 12:14 nove «stato fermo da 3 min» che la guardia risolveva da sola

@@ -148,7 +148,7 @@ def lp5():
     write_cfg(pc=False)
     off = push_state()
     write_cfg(pc=True)
-    ok = (on.get("pc_devices") == [PC] and (on.get("ops") or [])[-1:] == ["open_url"]
+    ok = (on.get("pc_devices") == [PC] and (on.get("ops") or [])[-2:] == ["open_url", "show_path"]
           and "pc_devices" not in off and "open_url" not in (off.get("ops") or []) and off.get("ops"))
     return ok, (on.get("pc_devices"), (on.get("ops") or [])[-3:], off.get("pc_devices"), (off.get("ops") or [])[-3:], on.get("_err"), off.get("_err"))
 

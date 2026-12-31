@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.301 — 2026-12-31: a path in the chat can open in the PC's file manager, with the file selected; contract 1.197 (supervisor-apri-percorso-31-12).**
+  - The new op `show_path` works like `open_url`: only from the windows of the app on this PC (`relay.pc_devices`), and also from the Plasma panel. The file is never opened and never run. If it is gone, its folder opens and the answer says so. The path is not written in the log.
+  - Linux uses `org.freedesktop.FileManager1` (Dolphin, Nautilus and others), then `xdg-open`; macOS `open -R`; WSL Windows Explorer. macOS and WSL are tested only on the command they run.
+  - The app's side (the link in the chat) is app-percorsi-dolphin-31-12.
+  - Tests: `apri-percorso-verify.py` SP1-SP12.
 - **0.8.300 — 2026-12-31: the web app notifies also with its page closed; contract 1.196 (supervisor-web-push-22-12).**
   - The relay publishes its key in `state.push.vapid`; a browser that turns the notifications on in the app's Settings receives questions, requests for you and the outcomes of followed sessions, encrypted for that browser only. On iPhone and iPad the app must be on the Home Screen.
   - **To do once**: publish the new database rules (`supervisor relay setup` again, or `supervisor/relay/database.rules.json`). Without them the browser cannot subscribe; everything else works as before.
