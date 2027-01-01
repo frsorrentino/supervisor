@@ -1385,6 +1385,21 @@ T.check("R15 (1.19) refusals in plain words, no report run: a gone session (as i
         res and res["ok"] is False and res["text"] == RES[16]["text"] and res2 and res2["text"] == "file missing or unreadable" and res3 and res3["text"] == "image missing or unreadable"
         and res4 and res4["text"] == "too large" and res5 and res5["text"] == "empty report: nothing to send"
         and not any(c.startswith("report ") for c in cm_calls()[n_calls:]) and bad not in (STORE.get("share") or {}) and big not in (STORE.get("share") or {}), str([res, res2, res3, res4, res5]))
+# 01/01/2027 (supervisor-observe-01-01, nota 90776dbf): un file arrivato con 0 byte diceva «missing or unreadable», come un tipo sbagliato
+_EMPTY15 = json.loads((T.ROOT / "supervisor/messages/it.json").read_text())["relay.cmd_report_empty_file"]
+def _empty15(i, mime, parts):   # noqa: E302
+    sid_ = f"6f1c2d3e-0125-4000-8000-00000000e00{i}"
+    if parts:
+        http("PUT", f"/share/{sid_}/parts/0.json", C.encrypt_raw(b"", k))
+        http("PUT", f"/share/{sid_}/meta.json", C.encrypt({"n": 1, "size": 0, "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "mime": mime, "name": "foglio.pdf"}, k))
+    else:
+        http("PUT", f"/share/{sid_}.json", C.encrypt({"mime": mime, "data": "", "name": "foglio.pdf"}, k))
+    return send_cmd(dict(CMDS[14], id=f"6f1c2d3e-0125-4000-8000-00000000030{i}", arg=sid_)), sid_
+n_calls = len(cm_calls())
+e15 = [_empty15(1, "application/pdf", False), _empty15(2, "application/pdf", True), _empty15(3, "image/png", True)]
+T.check("R15 a file that arrives with no bytes, whole or in parts, a document or an image: the answer says it is empty, not that it is missing; no report, the node deleted",
+        all(r_ and r_["ok"] is False and r_["text"] == _EMPTY15 and s_ not in (STORE.get("share") or {}) for r_, s_ in e15)
+        and "(0 byte)" in _EMPTY15 and not any(c.startswith("report ") for c in cm_calls()[n_calls:]), str(e15))
 old, fresh = "6f1c2d3e-0125-4000-8000-00000000b003", "6f1c2d3e-0125-4000-8000-00000000b004"
 http("PUT", f"/share/{old}.json", {"v": 1, "enc": "x"}); http("PUT", f"/share/{fresh}.json", {"v": 1, "enc": "x"})
 (rdir2 / "share-seen.json").write_text(json.dumps({old: time.time() - 700}))

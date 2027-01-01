@@ -129,10 +129,11 @@ def share_drop(cmd, sid):
 
 def share_fetch(cmd, sid):
     """L'allegato /share/<sid> (o quello della web locale): (True, (mime, ext, bytes, meta)) — ext solo per le
-    immagini di IMAGE_EXT —, o (False, ragione) come nel report di sempre."""
+    immagini di IMAGE_EXT —, o (False, ragione) come nel report di sempre. 01/01/2027 (supervisor-observe-01-01, nota 90776dbf): un
+    file arrivato con 0 byte lo dice, prima era «missing or unreadable» come un tipo sbagliato o un nodo che manca."""
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", sid):
         return False, M("relay.cmd_report_no_image")
-    blob = None
+    blob, empty = None, False
     if (kept := film_kept(sid)):   # 1.194: un filmato gia' preso da film_words non si scarica due volte
         return True, (kept[0]["mime"], None, kept[1].read_bytes(), {"name": kept[0].get("name")})
     if cmd.get("_local"):
@@ -142,6 +143,7 @@ def share_fetch(cmd, sid):
         ext = IMAGE_EXT.get(mime)
         try:
             data = (local_dir("share") / f"{sid}.bin").read_bytes() if blob and (ext or MIME_RE.fullmatch(mime)) else b""
+            empty = bool(blob and (ext or MIME_RE.fullmatch(mime)) and not data)
         except OSError:
             data = b""
     elif isinstance(meta_doc := rtdb("GET", f"share/{sid}/meta"), dict):
@@ -152,6 +154,7 @@ def share_fetch(cmd, sid):
         blob, data = got
         mime = str(blob.get("mime") or "").strip().lower()
         ext = IMAGE_EXT.get(mime)
+        empty = bool((ext or MIME_RE.fullmatch(mime)) and not data)
         if not (ext or MIME_RE.fullmatch(mime)):
             data = b""
     else:
@@ -163,8 +166,11 @@ def share_fetch(cmd, sid):
             mime = str((blob or {}).get("mime") or "").strip().lower()
             ext = IMAGE_EXT.get(mime)
             data = base64.b64decode(str(blob["data"]), validate=True) if ext or MIME_RE.fullmatch(mime) else b""
+            empty = bool((ext or MIME_RE.fullmatch(mime)) and not data)
         except (ValueError, KeyError, TypeError, binascii.Error):
             ext, data, mime = None, b"", ""
+    if empty:
+        return False, M("relay.cmd_report_empty_file")
     if not data:
         return False, M("relay.cmd_report_no_image" if ext or not mime or mime.startswith("image/") else "relay.cmd_report_no_file")
     return True, (mime, ext, data, blob or {})

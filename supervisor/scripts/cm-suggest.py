@@ -46,7 +46,6 @@ import importlib.util
 import json
 import os
 import re
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -449,11 +448,8 @@ def dirty_now(project):
     p = folder_of(project)
     if p is None:
         return None
-    try:
-        r = subprocess.run(["git", "-C", str(p), "status", "--porcelain"], capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return len([l for l in r.stdout.splitlines() if l.strip()]) if r.returncode == 0 else None
+    rows = _load("cm-core").git_changes(p)   # 01/01/2027: senza il riepilogo che supervisor scrive da se'
+    return None if rows is None else len(rows)
 
 
 def latest_conv(s):

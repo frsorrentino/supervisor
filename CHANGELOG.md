@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.306 — 2027-01-01: the evening recap no longer makes a clean project look unsaved (supervisor-recap-non-conta-01-01); «Close now» works also with a question on screen (supervisor-observe-01-01).**
+  - The evening recap adds a line to `docs/recap.md` of every project of the day, also of the closed ones. The day after, a clean project came back as «closed with 1 file not committed». That file (`recap.project_log`) no longer counts and is not listed, in the closing of a session and in the suggestions. All the other files count as before. supervisor still does not commit it.
+  - «Close now» (`close` with `when: "immediate"`) was refused for a session with its window open and a question on screen. Now the session closes from its tab, and the question ends with it, as the contract says. A plain close still refuses. `supervisor close` has `--question` for this.
+  - A file sent from the phone that arrives with 0 bytes now says so. Before it was «file missing or unreadable», the same words as for a wrong type.
+  - Tests: `recap-non-conta-verify.py` RN1-RN8, `chiudi-attaccate-verify.py` CA7, `relay-verify.py` R15.
 - **0.8.305 — 2027-01-01: a card no longer appears twice in «For you» (supervisor-prossimi-id-compito-01-01).**
   - A session that ends with `Prossimi: ! Approva #ID`, with the name of the task and not the `#w…` of its card, opened a second request beside the card. Now it is bound to the card, and goes away with it.
   - The requests without a card stay as they were: a name that is not a task, a task without a card, a card closed before that turn, another «!» in the same line.

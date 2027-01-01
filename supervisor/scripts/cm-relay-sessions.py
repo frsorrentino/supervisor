@@ -198,16 +198,12 @@ def closed_saved(now=None):
 
 
 def git_dirty(cwd):
-    """(dirty_n, i primi DIRTY_MAX percorsi) da `git status --porcelain`; (None, None) fuori da git o se git non risponde."""
-    if not cwd or not os.path.isdir(cwd):
+    """(dirty_n, i primi DIRTY_MAX percorsi) da `git status --porcelain`, senza il riepilogo di supervisor (core.git_changes);
+    (None, None) fuori da git o se git non risponde."""
+    rows = core.git_changes(cwd) if cwd and os.path.isdir(cwd) else None
+    if rows is None:
         return None, None
-    try:
-        r = subprocess.run(["git", "-C", cwd, "status", "--porcelain"], capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.SubprocessError):
-        return None, None
-    if r.returncode != 0:
-        return None, None
-    paths = [ln[3:].strip() for ln in r.stdout.splitlines() if len(ln) > 3]
+    paths = [ln[3:].strip() for ln in rows if len(ln) > 3]
     return len(paths), paths[:S.DIRTY_MAX]
 
 
@@ -498,7 +494,9 @@ def close_one(n, row, chk, by, armed=None, handoff=None, timing=None):
     if armed == "immediate" and row.get("host") and row.get("host") != "local":
         rc, out = run_cm("close", row.get("tmux") or row.get("name"), "--subito", "--force")
     else:
-        rc, out = run_cm("close", row.get("tmux") or row.get("name"), "--subito")   # 19/11: il salvataggio lo fa il relay prima
+        # 19/11: il salvataggio lo fa il relay prima. 01/01/2027 (supervisor-observe-01-01, nota e9638e33): «Chiudi subito» vale anche
+        # con una domanda a video e la finestra aperta, che `supervisor close` da solo rifiuta
+        rc, out = run_cm("close", row.get("tmux") or row.get("name"), "--subito", *(["--question"] if armed == "immediate" else []))
     if rc != 0:
         closed_file(rec["tmux"]).unlink(missing_ok=True)
         return (out.strip().splitlines() or ["close failed"])[0].strip()

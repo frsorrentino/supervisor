@@ -1062,6 +1062,7 @@
   "relay.cmd_report_not_saved": "attachment not saved: {error}",
   "relay.report_image_only": "(image from the phone)",
   "relay.cmd_report_no_file": "file missing or unreadable",
+  "relay.cmd_report_empty_file": "il file è arrivato vuoto (0 byte): sceglilo di nuovo",
   "relay.cmd_report_bad_name": "bad name",
   "relay.cmd_report_sent_file": "sent {file} to {name}",
   "relay.share_file": "ti ho mandato il file {name} ({mime}, {size}): {path}",

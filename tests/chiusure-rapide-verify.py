@@ -347,14 +347,14 @@ ok6, t6 = RL.execute({"op": "close", "arg": "alfa", "when": "immediate", "by": "
 rec6 = closed_rec()
 led6 = [json.loads(x) for x in (state / "ledger.jsonl").read_text().splitlines()] if (state / "ledger.jsonl").exists() else []
 T.check("CR6 when immediate on a working session: Esc to the turn, then closed at once with --subito, no request, no handoff",
-        ok6 and any(c.startswith("interrupt alfa") for c in log()) and "close alfa --subito" in log() and not any(c.startswith("talk ") for c in log())
+        ok6 and any(c.startswith("interrupt alfa") for c in log()) and "close alfa --subito --question" in log() and not any(c.startswith("talk ") for c in log())
         and rec6 and not rec6.get("handoff"), f"{t6} {log()} {rec6}")
 T.check("CR6 the ledger says the closing was immediate", any(x.get("event") == "closed-from-app" and x.get("armed") == "immediate" for x in led6), str(led6))
 reset()
 alive.write_text(json.dumps([row("idle", waiting=True)]))
 ok6b, _ = RL.execute({"op": "close", "arg": "alfa", "when": "immediate", "by": "phone"})[:2]
 T.check("CR6 on a session waiting on a question: closed at once (no Esc: interrupt does not send it to a dialog, the closing ends it)",
-        ok6b and not any(c.startswith("interrupt ") for c in log()) and "close alfa --subito" in log(), str(log()))
+        ok6b and not any(c.startswith("interrupt ") for c in log()) and "close alfa --subito --question" in log(), str(log()))
 reset()
 alive.write_text(json.dumps([wrow("busy")]))
 ok6c, _ = RL.execute({"op": "close", "arg": "win:app", "when": "immediate", "by": "phone"})[:2]

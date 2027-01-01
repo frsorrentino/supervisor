@@ -159,6 +159,23 @@ def ledger_rows():
         return [r for r in c["rows"] if ok(r.get("cwd") or "", r.get("host"))]
 
 
+def git_changes(cwd):
+    """Le righe di `git status --porcelain` in cwd, o None fuori da git o se git non risponde.
+    01/01/2027 (supervisor-recap-non-conta-01-01): senza il riepilogo che supervisor scrive da se' ogni sera (recap.project_log), se no
+    un progetto chiuso e pulito il giorno dopo aveva «1 file non committato». Lo toglie git con un percorso escluso, relativo a cwd:
+    vale anche in una sottocartella del repository, e una docs/ tutta nuova (`?? docs/`) conta solo se ha altro dentro."""
+    rel = str((_cfg().get("recap") or {}).get("project_log") or "").strip()
+    only = [["--", ":(top)", f":(exclude,literal){rel}"]] if rel and not os.path.isdir(os.path.join(cwd, rel)) else []
+    for args in only + [[]]:   # un percorso fuori dal repository git lo rifiuta: allora si conta tutto
+        try:
+            r = subprocess.run(["git", "-C", str(cwd), "status", "--porcelain", *args], capture_output=True, text=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if r.returncode == 0:
+            return [ln for ln in r.stdout.splitlines() if ln.strip()]
+    return None
+
+
 def transcript_of(row):
     """Il transcript jsonl della sessione (come cm-talk): <config_dir>/projects/<slug>/<sessionId>.jsonl, o ""."""
     if row and row.get("host") and row.get("host") != "local":

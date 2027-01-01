@@ -2,6 +2,7 @@
 # supervisor close — chiude una sessione Claude per davvero.
 #
 #   supervisor close <nome-tmux> [--subito]   chiude quella sessione; prima le chiede il passaggio di consegne se serve
+#   supervisor close <nome-tmux> --subito --question   anche se e' ferma su una domanda a video, che finisce con la sessione (it: --domanda)
 #   supervisor close --abandoned [--dry-run]  quelle staccate E ferme su una domanda   (it: --abbandonate --prova)
 #
 # 19/11/2026 (supervisor-chiudi-salva-19-11, l'utente: «se chiudo da supervisor la sessione prima di exit dovrebbe
@@ -20,12 +21,13 @@
 set -u
 source "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/cm-lib.sh"
 
-PROVA=no; BERSAGLIO=""; ABBANDONATE=no; FORZA=""; SUBITO=no
+PROVA=no; BERSAGLIO=""; ABBANDONATE=no; FORZA=""; SUBITO=no; DOMANDA=no
 for arg in "$@"; do
   case "$arg" in
     --dry-run|--prova) PROVA=si ;;
     --subito|--now) SUBITO=si ;;
     --force|--forza) FORZA=--force ;;   # solo per le sessioni su un altro host: chiude anche una busy o waiting
+    --question|--domanda) DOMANDA=si ;;   # 01/01/2027: anche ferma su una domanda a video, che finisce con la sessione («Chiudi subito» dell'app)
     --abandoned|--abbandonate) ABBANDONATE=si ;;
     -*) cm_msg close.unknown_option "opt=$arg" >&2; exit 2 ;;
     *) BERSAGLIO="$arg" ;;
@@ -116,7 +118,7 @@ for r in json.load(sys.stdin):
 else:
     print("?")' "$BERSAGLIO")
   fi
-  if [ "$stato" != idle ]; then
+  if [ "$stato" != idle ] && ! { [ "$DOMANDA" = si ] && [ "$stato" = waiting ]; }; then
     cm_msg close.attached_busy "name=$BERSAGLIO" "state=$stato" >&2; exit 4
   fi
   # 30/11/2026 (issue #5): rc 3 = nessuna scheda certa; gli altri (5 un terminale di cui supervisor non sa chiudere le schede,

@@ -202,6 +202,7 @@ check("PC5 the other requests of the same turn stay: a second «!», the «Da te
 
 
 def pc6():
+    # un turno di dieci minuti fa: la scheda si e' chiusa in PC2, e su una macchina lenta erano gia' passati piu' di 10 secondi
     nome = "insegna-chiusa-01-01"
     AT = RL.attese_mod()
     real = AT.cards_closed
@@ -211,10 +212,10 @@ def pc6():
 
     AT.cards_closed = rotto
     try:
-        att, s, n = giro(f"! Approva #{nome}")
+        att, s, n = giro(f"! Approva #{nome}", fra=-600)
     finally:
         AT.cards_closed = real
-    return sola(att, nome)[0] == [f"Approva #{nome}"] and not giro(f"! Approva #{nome}")[1].get("turn_blocking"), (sola(att, nome), passi(s))
+    return sola(att, nome)[0] == [f"Approva #{nome}"] and not giro(f"! Approva #{nome}", fra=-600)[1].get("turn_blocking"), (sola(att, nome), passi(s))
 
 
 check("PC6 closed cards that cannot be read: better twice than a question gone", pc6)

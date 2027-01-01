@@ -217,4 +217,50 @@ T.check("CA6 the real chain: a session launched with its window (a tmux client a
         "→ the tab closed through chrome-bridge (fake) and the session ended; the answer «chiusa: beta»",
         attached6 is True and st6 == "idle" and ok6 is True and t6 == "chiusa: beta" and gone6 and any(x.startswith("tab_action ") for x in tabs6),
         f"launch rc {r.returncode} {r.stderr[-300:]} | attached {attached6} {st6} | {ok6} {t6!r} | gone {gone6} | {tabs6}")
+
+# ------------------------------------------------------------------ CA7: «Chiudi subito» con una domanda a video
+# 01/01/2027 (supervisor-observe-01-01, nota e9638e33): il contratto 1.170 dice che la chiusura chiude anche la domanda, ma con la
+# finestra aperta `supervisor close` rifiutava («è aperta e non è ferma (waiting)»)
+gamma = ws / "personali" / "gamma"
+gamma.mkdir(parents=True)
+bridge_log.write_text("")
+pc7 = now7 = im7 = (None, "")
+with T.PrivateTmux() as tm:
+    env7 = dict(os.environ, PATH=os.environ["PATH"], WAYLAND_DISPLAY="fake-0", CM_TMUX_ARGS=tm.env["CM_TMUX_ARGS"], CM_CLAUDE_BIN=str(FAKE),
+                FAKE_CLAUDE_SCENARIO="question", CM_TERMINAL_FAKE_LOG=str(tmp / "fake-terminal.log"), CM_TERMINAL_FAKE_ATTACH="1", FAKE_TABS="gamma")
+    env7.pop("CM_RELAY_CM", None)
+    tm("new-session", "-d", "-s", "master", "sleep 600", env=env7)
+    r7 = subprocess.run([str(T.SCRIPTS / "cm-launch.sh"), str(gamma)], capture_output=True, text=True, env=env7, timeout=120)
+    sess = []
+    for _ in range(60):
+        out = subprocess.run([str(T.SCRIPTS / "supervisor"), "sessions", "--json"], capture_output=True, text=True, env=env7, timeout=60).stdout
+        sess = [x for x in json.loads(out or "[]") if x.get("tmux") == "gamma"]
+        if sess and sess[0].get("attached") and sess[0].get("waiting"):
+            break
+        time.sleep(0.5)
+    st7 = (sess[0].get("attached"), sess[0].get("waiting")) if sess else None
+
+    def op7(**kw):
+        q = subprocess.run([sys.executable, "-c", f"""
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("rl7", {str(T.SCRIPTS / "cm-relay.py")!r})
+RL = importlib.util.module_from_spec(spec); spec.loader.exec_module(RL)
+RL.push_async = lambda *a, **k: None
+print(json.dumps(RL.execute(json.loads(sys.argv[1]))[:2]))
+""", json.dumps(dict({"op": "close", "arg": "gamma", "by": "phone"}, **kw))], capture_output=True, text=True, env=env7, timeout=180)
+        try:
+            return tuple(json.loads(q.stdout.strip().splitlines()[-1]))
+        except (ValueError, IndexError):
+            return None, q.stdout[-400:] + q.stderr[-600:]
+
+    p7 = subprocess.run([str(T.SCRIPTS / "supervisor"), "close", "gamma", "--subito"], capture_output=True, text=True, env=env7, timeout=90)
+    pc7 = (p7.returncode, p7.stderr)
+    now7 = op7()
+    there7 = tm("has-session", "-t", "=gamma").returncode == 0 and not bridge_log.read_text().count("tab_action ")
+    im7 = op7(when="immediate")
+    gone7 = T.wait_until(lambda: tm("has-session", "-t", "=gamma").returncode != 0, timeout=10)
+T.check("CA7 a session with its window open and a question on screen: `supervisor close` and a plain close refuse and touch nothing, as before",
+        st7 == (True, True) and pc7[0] == 4 and "waiting" in pc7[1] and now7[0] is False and now7[1].endswith("c'è una domanda in attesa") and there7, f"{r7.stderr[-300:]} {st7} {pc7} {now7} {there7}")
+T.check("CA7 «Chiudi subito» (when immediate) closes it from its tab, and the question ends with it",
+        im7[0] is True and "chiusa: gamma" in im7[1] and gone7 and any(x.startswith("tab_action ") for x in bridge_log.read_text().splitlines()), f"{im7} {gone7} {bridge_log.read_text()[-300:]}")
 T.finish()
