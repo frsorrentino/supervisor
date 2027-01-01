@@ -588,7 +588,8 @@ def attention_reminders(full, now):
     (remind_after: una carta dopo 1 e dopo 3 ore) e, per ogni voce che c'era al giro di prima e ora no (chiusa da un
     dispositivo, dal terminale, dalla master o da sola), un evento attention_closed quieto con ref, wid e
     attention_kind: telefono e orologio tolgono la notifica gia' mostrata. 1.193: una carta con `urgency` ha il suo conto
-    (urgent_reminder)."""
+    (urgent_reminder). 1.201: lo stesso attention_closed per una domanda MCP uscita da state.elicitations (attention_kind
+    «elicitation», ref il suo id), che di promemoria non ne ha."""
     items = full.get("attention") or []
     p = rdir() / "reminders.json"
     sent = read_json(p, {})
@@ -620,7 +621,9 @@ def attention_reminders(full, now):
                 emit("attention_reminder", M("relay.event_attention_reminder", min=mins, title=S.one_line(x.get("title") or "")[:120]), "",
                      ref=x.get("ref"), session=x.get("session"), extra={"attention_kind": x.get("kind"), "wid": x.get("wid")})
         live[key] = done
-    open_now = {(str(x.get("kind")), str(x.get("ref"))) for x in items}
+    asked = full.get("elicitations") or []
+    live.update({f"elicitation|{e.get('id')}|{e.get('asked_at')}": [] for e in asked})
+    open_now = {(str(x.get("kind")), str(x.get("ref"))) for x in items} | {("elicitation", str(e.get("id"))) for e in asked}
     for key in sent:
         kind, ref, _since = (key.split("|", 2) + ["", ""])[:3]
         if key in live or (kind, ref) in open_now:

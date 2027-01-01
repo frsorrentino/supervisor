@@ -2047,3 +2047,10 @@ Contract 1.200 (01/01/2027, task supervisor-domanda-mcp-resta-01-01). Additive, 
 - **`question.covered_by: {server, id?}`** (also on the attention item): the session waits for a permission, but a question of an MCP server is on top of it in the terminal. `text` says which one, `what` and `body` still say what is to be approved, `options` is empty and `unreadable` is true, so an app of 1.181 shows the sentence and no buttons. `id` is the card in `elicitations`, absent when the phone has no card for it (a form it cannot show). Once the question is answered the permission gets its options back, with the same question id. The op `answer` meanwhile is refused with the same sentence.
 - Without tmux there is no screen to write on: the card goes away after the wait, as before.
 - Fixture: `elicitation-terminal.json`. Tests: `tests/elicit-verify.py` (E6-E10), `tests/permesso-verify.py` (permesso_coperto), `tests/elicit-vero-verify.py` (EV1-EV7, with the real Claude Code).
+
+Contract 1.201 (01/01/2027, task supervisor-avviso-domanda-chiusa-01-01). Additive, `v` stays 1. Since 1.200 a question of an MCP server stays open for hours, and so does its notification; nothing said when it closed, so with the app closed the notification could stay up to 24 hours.
+
+- **Event `attention_closed`** (1.160) also for an item that left `/state.elicitations`: `{ref, attention_kind: "elicitation", wid: null, quiet: true}`, where `ref` is the question's `id`, the same as in the `elicitation` event. Once per question, however it closed: answered from a device or in the terminal, taken back by the server, its session ended, expired. The FCM wake-up carries `ref`.
+- It does not say how the question closed. A question that closes before the relay has published it has neither event.
+- No reminder for a question: `attention_reminder` stays as it was.
+- Test: `tests/elicit-verify.py` (E11).

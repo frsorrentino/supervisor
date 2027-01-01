@@ -19,6 +19,9 @@ E7  dialog(): i dialoghi veri di tests/fixtures/mcp-dialogs.txt; un testo che li
 E8  una risposta al terminale toglie una scheda sola, quella giusta
 E9  settle(): la scheda va via alla seconda lettura con la casella del prompt, o senza riquadro; con un permesso davanti resta
 E10 la risposta del telefono a una domanda nel terminale: passa da `write`, mai due insieme, un rifiuto la lascia aperta
+01/01/2027 (supervisor-avviso-domanda-chiusa-01-01, contratto 1.201):
+E11 una domanda che esce da state.elicitations, in ogni modo di chiudersi, manda una volta un attention_closed quieto (attention_kind
+    «elicitation», ref = il suo id); mai un promemoria, neanche dopo ore; le voci di state.attention come prima
 """
 import importlib.util
 import json
@@ -292,5 +295,64 @@ T.check("E9 the dialog, a permission in front, an unreadable screen: it stays; t
 metti("e-g", terminal_at=now + 127)
 fresco = [EL.settle(s8, lambda _p: None, now + 130) for _ in range(3)]
 T.check("E9 just arrived in the terminal: not judged yet; later, with its pane gone, it goes", fresco == [0, 0, 0] and [EL.settle(s8, lambda _p: None, now + 140) for _ in range(2)] == [0, 1] and "e-g" not in ids(), str((fresco, ids())))
+
+# E11
+os.environ.update(CC_SUPERVISOR_CONFIG=str(cfg), CM_HOME=str(home), CM_RELAY_NO_PUSH="1")
+_spec = importlib.util.spec_from_file_location("cm_relay_e11", T.SCRIPTS / "cm-relay.py")
+RL = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(RL)
+s8 = tmp / "s11"   # metti() scrive qui
+(s8 / "elicit").mkdir(parents=True)
+RL.CFG["state_dir"] = str(s8)
+(tmp / "r11").mkdir()
+usciti = []
+RL.rdir, RL.emit = (lambda: tmp / "r11"), (lambda kind, title, body, **kw: usciti.append((kind, kw.get("ref"), kw.get("extra") or {})))
+g0 = int(time.mktime((2027, 1, 1, 9, 0, 0, 0, 0, -1)))   # di giorno: di notte i promemoria tacciono comunque
+RIGHE = [{"name": n, "tmux": n, "session_id": f"sid-{n}", "status": "idle"} for n in ("atlas", "orbit", "ledger")]
+CARTA = {"kind": "needs_you", "session": "atlas", "ref": "atlas", "title": "il codice", "since": g0}
+
+
+def giro(t, righe=RIGHE, carte=(CARTA,)):
+    """Un giro del relay sulle domande vere della cartella: gli eventi usciti in questo giro."""
+    usciti.clear()
+    RL.attention_reminders({"attention": list(carte), "elicitations": RL.elicitations_list(righe, t)}, t)
+    return list(usciti)
+
+
+def chiusa(*eid):
+    return [("attention_closed", e, {"attention_kind": "elicitation", "wid": None, "quiet": True}) for e in eid]
+
+
+base11 = dict(asked_at=g0, expires_at=g0 + 86400, terminal_at=g0 + 120)
+metti("e-tel", session_id="sid-atlas", **base11)
+metti("e-term", session_id="sid-atlas", server="altro", **base11)
+metti("e-ritirata", session_id="sid-orbit", session="orbit", server="terzo", **base11)
+metti("e-fine", session_id="sid-ledger", session="ledger", pane="%2", **base11)
+metti("e-morta", session_id="sid-orbit", session="orbit", pane="%9", server="quarto", **base11)
+metti("e-scaduta", session_id="sid-atlas", mode="url", url="https://auth.example.com", fields=None, terminal_at=None, pane=None, asked_at=g0, expires_at=g0 + 20000)
+aperte = [giro(g0 + d) for d in (5, 700, 1900, 3700, 11000)]
+T.check("E11 open for hours: no event for a question, no reminder; the attention item keeps its two",
+        [x for g in aperte for x in g if x[1] != "atlas"] == [] and [x[0] for g in aperte for x in g] == ["attention_reminder"] * 2 and len(RL.elicitations_list(RIGHE, g0 + 11000)) == 6, str(aperte))
+t = g0 + 11010
+EL.answer(s8, "e-tel", "accept", {"env": "prod"}, "x", "phone", t, write=lambda r, a, c: (True, "elicit_accepted", {"id": r["id"], "server": "tracker"}))
+dal_tel = giro(t)
+EL.resolved(s8, "sid-atlas", "tracker", "form", {"env": "prod"})
+dal_tel2 = giro(t + 1)
+EL.resolved(s8, "sid-atlas", "altro", "form", {"env": "prod"})
+dal_term = giro(t + 2)
+T.check("E11 answered from a device, then in the terminal: one quiet attention_closed each, kind elicitation, ref its id; nothing more when the hook's event follows",
+        (dal_tel, dal_tel2, dal_term) == (chiusa("e-tel"), [], chiusa("e-term")), str((dal_tel, dal_tel2, dal_term)))
+for _ in range(2):
+    EL.settle(s8, lambda p: SCR["casella"] if p == "%1" else permesso, t + 3)
+ritirata = giro(t + 4)
+T.check("E11 taken back by the server", ritirata == chiusa("e-ritirata"), str(ritirata))
+EL.clear_session(s8, "sid-ledger")
+fine = giro(t + 5)
+T.check("E11 the session ended", fine == chiusa("e-fine"), str(fine))
+morta = giro(t + 7, [r for r in RIGHE if r["name"] != "orbit"])
+T.check("E11 its session is gone without the end hook", morta == chiusa("e-morta"), str(morta))
+scaduta = giro(g0 + 20001)
+T.check("E11 expired; then nothing, and the attention item closes as before",
+        scaduta == chiusa("e-scaduta") and giro(g0 + 20002) == [] and [(x[0], x[1], x[2]["attention_kind"]) for x in giro(g0 + 20003, carte=())] == [("attention_closed", "atlas", "needs_you")], str(scaduta))
 
 T.finish()

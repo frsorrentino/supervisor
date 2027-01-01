@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.308 — 2027-01-01: when a question of an MCP server closes, its notification can go away too; contract 1.201 (supervisor-avviso-domanda-chiusa-01-01).**
+  - Since 0.8.307 a question stays open for hours. When it closed, no event said so: with the app closed its notification could stay up to 24 hours. Now the relay sends the same quiet `attention_closed` it sends for a card, with the question's id.
+  - It is sent once, however the question closed: an answer from either side, the server that takes it back, the end of the session, the 24 hours. No new reminder.
+  - The app's side is app-domanda-terminale-01-01.
+  - Tests: `elicit-verify.py` E11.
 - **0.8.307 — 2027-01-01: a question of an MCP server stays on the phone while it is open in the terminal, and no longer blocks the session unseen; contract 1.200 (supervisor-domanda-mcp-resta-01-01).**
   - After 120 seconds without an answer the card went away, but the question stayed open in the terminal. Hours later it covered a permission: the phone said «not recognized» and nothing could be done. Now the card stays until the question is closed.
   - The phone can still answer: the values are written in the dialog in the terminal, and each one is read back before confirming. If the dialog does not take one, nothing is confirmed and the card stays. supervisor never answers by itself.
