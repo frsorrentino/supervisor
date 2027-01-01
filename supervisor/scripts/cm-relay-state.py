@@ -420,6 +420,8 @@ NEXT_RE = re.compile(r"^\s*\W*\s*prossimi\s*:\s*(.*)$", re.I)
 NEXT_MAX = 3
 # 1.152 (17/11/2026, supervisor-riall-4-plugin-16-11): un Prossimo che chiude una voce porta il suo id, «! Approva #w0123456789»
 NEXT_WID_RE = re.compile(r"\s*#(w[0-9a-f]{10})\b")
+# 01/01/2027 (supervisor-prossimi-id-compito-01-01): o il nome del compito, «! Approva #sito-nuovo-01-01»; se ha una scheda lo dice il registro
+NEXT_TASK_RE = re.compile(r"\s*`?(?<![\w/#])#([A-Za-z0-9](?:[A-Za-z0-9._-]{0,78}[A-Za-z0-9])?)(?![\w/#-])`?")
 
 
 def suggestion_of(x):
@@ -479,6 +481,45 @@ def link_steps(sessions, open_ids):
             s["next_steps"] = kept
         else:
             s.pop("next_steps", None)
+
+
+def step_task(x):
+    """Il compito nominato da un Prossimo ancora senza `wid`, o None. Con due nomi nessuno: uno dei due puo' essere una domanda senza scheda."""
+    names = [] if x.get("wid") else NEXT_TASK_RE.findall(x.get("text") or "")
+    return names[0] if len(names) == 1 else None
+
+
+def bind_steps(full, wid_of):
+    """01/01/2027: un Prossimo col nome di un compito che ha una scheda vale come «#w…»: `wid`, il testo senza il nome, e
+    nessun turn_blocking suo. Prima del calcolo delle attese, sullo stato intero. wid_of(compito, ora del turno) → l'id
+    della scheda, o None: allora la richiesta resta com'e'."""
+    for s in full.get("sessions") or []:
+        mine, at, bound = s.pop("_da_te", ""), int((s.get("outcome") or {}).get("at") or 0), False
+        for x in s.get("next_steps") or []:
+            t = step_task(x)
+            w = wid_of(t, at) if t else None
+            if w:
+                x.update(wid=w, text=NEXT_TASK_RE.sub("", x["text"]).strip())
+                bound = True
+        if not bound:
+            continue
+        block = next((x["text"] for x in s["next_steps"] if x.get("blocking") and not x.get("wid")), "") or mine
+        s["next_steps"] = [x for x in s["next_steps"] if x["text"]]
+        if not s["next_steps"]:
+            s.pop("next_steps")
+        old = s.get("turn_blocking")
+        if not old or old["text"] == one_line(block)[:200]:
+            continue
+        rows = [x for x in full.get("attention") or [] if x.get("kind") == "turn_blocking" and x.get("session") == s.get("name")]
+        if block:   # un'altra richiesta dello stesso turno: resta lei
+            old["text"] = one_line(block)[:200]
+            for x in rows:
+                x["title"] = redact_preview(old["text"])
+            continue
+        s.pop("turn_blocking")
+        full["attention"] = [x for x in full.get("attention") or [] if x not in rows]
+        if not full["attention"]:
+            full.pop("attention")
 
 
 DA_TE_RE = re.compile(r"^\s*[*_#>\s]*da te\b", re.I)
@@ -733,6 +774,8 @@ def build_session(row, src):
         dismissed = int(((src.get("attention_dismissed") or {}).get(tmux)) or 0)
         if block and not (dismissed and dismissed >= int(out["outcome"]["at"] or 0)):
             out["turn_blocking"] = {"text": one_line(block)[:200], "at": out["outcome"]["at"]}
+            if any(step_task(x) for x in steps):   # per bind_steps, che lo toglie: se il Prossimo ha gia' la sua scheda resta questa
+                out["_da_te"] = da_te(stops[-1].get("tail") or stops[-1].get("last") or "")
     # 1.68: la sessione ha detto `supervisor needs-you "<motivo>"`: {reason, at}, finche' non riceve il prompt dopo
     if (src.get("needs_you") or {}).get(tmux) and st != "gone":
         nyu = src["needs_you"][tmux]

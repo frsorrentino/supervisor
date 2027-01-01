@@ -915,6 +915,23 @@ def attese_mod():
     return _ATTESE["mod"]
 
 
+def bind_cards(full, reg):
+    """01/01/2027 (supervisor-prossimi-id-compito-01-01: una scheda due volte in «Per te»): «! Approva #compito» si lega alla scheda
+    del compito, come «#w…». Una scheda chiusa dopo la fine del turno conta ancora (il suo Prossimo lo toglie link_steps):
+    se no, dopo l'ok, la richiesta tornava fino al turno dopo. Chiusa prima, o mai esistita: la richiesta e' vera e resta."""
+    cards = {}
+    for a in reg:
+        if a.get("type") == "carta" and a.get("task"):
+            cards.setdefault(a["task"], a["id"])
+    names = {t for s in full.get("sessions") or [] for t in map(S.step_task, s.get("next_steps") or []) if t} - set(cards)
+    try:
+        closed = attese_mod().cards_closed(sorted(names)) if names else {}
+    except Exception as e:   # noqa: BLE001 — meglio una voce doppia che una domanda sparita
+        log(f"attese: schede chiuse non lette ({type(e).__name__})")
+        closed = {}
+    S.bind_steps(full, lambda t, at: cards.get(t) or (S.wid("chiusa", t) if closed.get(t, -1) >= at else None))
+
+
 def attese_view(full, now, rows=None, write=True):
     """16/11/2026 (supervisor-riall-1-dati-16-11, contratto 1.151: la direzione A dell'analisi di supervisor-app, scelta
     dal manutentore): le attese sono la fonte unica di ogni voce per te, e si contano qui, sullo stato intero appena
@@ -934,6 +951,7 @@ def attese_view(full, now, rows=None, write=True):
         if _ATTESE["reg"] is None:
             return None
         reg = copy.deepcopy(_ATTESE["reg"])
+    bind_cards(full, reg)
     items = AT.collect(int(now), state=full, alias=state_alias(rows), registry=reg)
     try:
         held = _memo("attese_held", AT.held_tasks, ttl=60, deps=[tasks_version])

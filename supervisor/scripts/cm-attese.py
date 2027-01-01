@@ -166,6 +166,31 @@ def registry_items(now_):
 
 _from_registry = registry_items   # il nome di prima
 
+
+def cards_closed(names):
+    """01/01/2027 (supervisor-prossimi-id-compito-01-01): {compito: quando si e' chiusa la sua ultima scheda}, per i compiti di
+    `names` che ne hanno avuta una; infinito = non ha ancora risposta, ma e' fuori dalle voci («Non ora», stand by)."""
+    tk = _load("cm-tasks")
+    con = tk.connect(create=False)
+    out = {}
+    if con is None:
+        return out
+    try:
+        for t in names:
+            row = con.execute("SELECT state, updated_at FROM tasks WHERE id=?", (t,)).fetchone()
+            if not row:
+                continue
+            # una scheda senza risposta di un compito finito si e' chiusa col compito
+            never = float("inf") if row["state"] in tk.OPEN_STATES else row["updated_at"]
+            ends = [g["answered_at"] or (never if g["state"] == "open" or never != float("inf") else 0) for g in tk.rounds_of(con, t)[-1:]]
+            ends += [r["end"] or never for r in con.execute(
+                "SELECT COALESCE(result_at, superseded_at) AS end FROM prove WHERE task=? UNION ALL SELECT resumed_at FROM pauses WHERE task=? AND waits='person'", (t, t))]
+            if ends:
+                out[t] = max(ends)
+    finally:
+        con.close()
+    return out
+
 CARD_KINDS = ("ok", "choice", "prova")   # 1.160: le carte che bloccano un compito in corso
 
 

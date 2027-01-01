@@ -2,6 +2,10 @@
 
 ## 0.3.x
 
+- **0.8.305 — 2027-01-01: a card no longer appears twice in «For you» (supervisor-prossimi-id-compito-01-01).**
+  - A session that ends with `Prossimi: ! Approva #ID`, with the name of the task and not the `#w…` of its card, opened a second request beside the card. Now it is bound to the card, and goes away with it.
+  - The requests without a card stay as they were: a name that is not a task, a task without a card, a card closed before that turn, another «!» in the same line.
+  - Tests: `prossimi-compito-verify.py` PC1-PC6.
 - **0.8.304 — 2026-12-31: a note can have a date: day and time, end, repetition, amount, done; contract 1.199 (supervisor-note-date-31-12).**
   - `notes` gives `when`, `end`, `repeat`, `amount` and `done`, and `note_put` takes them. In the file they are `quando`, `fine`, `ripeti`, `importo` and `fatto`. A date moved on the PC reaches the phone.
   - An app that does not know them does not remove them. A note without a date keeps its `rev`: the changes waiting on a phone stay good. A value that is not a real date is refused.
