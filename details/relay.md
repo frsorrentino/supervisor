@@ -442,7 +442,7 @@ no standing ok, no default filled in. The question stays in the terminal —
 no output from the hook — without a paired device, with
 `hooks.elicitation.enabled` false, with a schema the phone cannot show (an
 array, an object, more than 8 fields, more than 12 options) and when nobody
-answers in time; then the card disappears. Mode `url` (a sign-in in the
+answers in time; then the card disappears (until 1.199: from 1.200 it stays). Mode `url` (a sign-in in the
 browser): the card shows the link, the hook does not wait and the dialog
 stays; `ElicitationResult` (an answer given in the terminal) removes the
 session's cards, otherwise they lapse at `expires_at`. Fixtures:
@@ -2036,3 +2036,14 @@ Contract 1.199 (31/12/2026, asked by the maintainer at 23:05 and 23:21; task sup
 - When two changes were made together, each note has its own date; a command without the keys leaves the date of the first in the second too.
 - `google`, the event of a calendar, is a line of the file for the programs of the PC: it is never in an answer, and a second note does not have it.
 - Fixture: `notes-sample.json`. Test: `tests/note-canale-verify.py` (NC17-NC20).
+
+Contract 1.200 (01/01/2027, task supervisor-domanda-mcp-resta-01-01). Additive, `v` stays 1. A question of an MCP server that nobody answered within `hooks.elicitation.wait_s` stays open in the terminal, even for hours, and covers the permissions that come after it. Before, its card went away at that moment: the session was stuck and the phone could do nothing.
+
+- **The card stays** in `/state.elicitations` while the dialog is open. After the wait it carries **`where: "terminal"`** and `expires_at` becomes `asked_at` + 24 h: do not show it as a countdown. Same `id`, no second event. A link (`mode: "url"`) has `where: "terminal"` from the start.
+- **op `elicit` is the same.** With `where: "terminal"` the relay writes the values in the dialog on the session's screen and reads each one back before it confirms. It can take up to about 20 seconds with many fields. Nothing answers by itself: without the person's op the dialog is not touched.
+- **New refusals** (`ok: false`, the question stays and can be answered again): «<id>: another question covers it in the terminal, answer that one first»; «<id>: the terminal did not take the answer (<why>), the question is still open», where why is the dialog's own reason (a bad email address) or the field that could not be written.
+- A text with a `default` that the person empties arrives to the server as an empty text, not as absent: Claude Code's dialog cannot remove it.
+- **The card goes away** when the question is answered, from the phone or in the terminal; when the session ends; when the server takes the question back (within about 10 seconds).
+- **`question.covered_by: {server, id?}`** (also on the attention item): the session waits for a permission, but a question of an MCP server is on top of it in the terminal. `text` says which one, `what` and `body` still say what is to be approved, `options` is empty and `unreadable` is true, so an app of 1.181 shows the sentence and no buttons. `id` is the card in `elicitations`, absent when the phone has no card for it (a form it cannot show). Once the question is answered the permission gets its options back, with the same question id. The op `answer` meanwhile is refused with the same sentence.
+- Without tmux there is no screen to write on: the card goes away after the wait, as before.
+- Fixture: `elicitation-terminal.json`. Tests: `tests/elicit-verify.py` (E6-E10), `tests/permesso-verify.py` (permesso_coperto), `tests/elicit-vero-verify.py` (EV1-EV7, with the real Claude Code).

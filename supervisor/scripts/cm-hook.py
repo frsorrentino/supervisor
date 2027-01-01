@@ -26,7 +26,7 @@ sessione. Tutto cio' che scrive sta in `state_dir`:
 - StopFailure: ledger + il riavvio armato resta visibile come fallito.
 - Elicitation (24/10/2026, contratto 1.83): la domanda di un server MCP va al telefono (cm-elicit.py) e l'hook aspetta
   la risposta fino a `hooks.elicitation.wait_s`; senza telefono, spenta o senza risposta → niente in uscita e il
-  dialogo nel terminale. ElicitationResult (risposta data al terminale) toglie la scheda.
+  dialogo nel terminale, con la scheda che resta. ElicitationResult (risposta data al terminale) la toglie.
 
 Windows nativo (test del 27/09/2026): niente tmux, niente /proc, i .sh non si eseguono da Python. Ogni evento esce
 subito con 0 PRIMA di caricare la config; solo il primo SessionStart su quella macchina dice, in una riga, che serve
@@ -1199,6 +1199,8 @@ def run_event(argv):
         registry_update(closed=my_tmux_name() if explicit else "")
         ledger("end", p, reason=p.get("reason", ""), transcript=p.get("transcript_path") or "",   # 19/11: per il riassunto
                **({"tmux": my_tmux_name()} if my_tmux_name() else {}))   # 05/11: la catena della chat
+        if sid:
+            elicit_mod().clear_session(STATE, sid)   # 01/01: le domande MCP rimaste nel suo terminale
         relay_push()
         riassunto_later(sid)
     elif ev == "UserPromptSubmit":
@@ -1252,7 +1254,7 @@ def run_event(argv):
         if out:
             sys.stdout.write(out + "\n")
     elif ev == "ElicitationResult":
-        if sid and elicit_mod().clear_session(STATE, sid):
+        if sid and elicit_mod().resolved(STATE, sid, p.get("mcp_server_name"), p.get("mode"), p.get("content")):
             relay_push()
     elif ev == "PostToolUse":
         # il tool e' partito: la domanda o il permesso hanno avuto risposta (tastiera, telefono o polso) → via il flag e

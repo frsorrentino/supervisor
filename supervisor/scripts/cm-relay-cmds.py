@@ -3377,6 +3377,8 @@ def execute(cmd):
                 checkpoint(row.get("cwd"))
             rc, out = run_cm("answer", tm, *pick)
             if rc != 0:
+                if (info.get("question") or {}).get("covered_by"):   # 1.200: sopra c'è la domanda di un server MCP
+                    return False, info["question"]["text"]
                 if (info.get("question") or {}).get("unreadable"):   # 1.181: aspetta davvero, ma il dialogo non si riconosce
                     return False, M("relay.dialog_unreadable", name=session)
                 return False, fail_line(out, "answer failed")

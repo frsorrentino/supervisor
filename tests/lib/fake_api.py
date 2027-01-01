@@ -1,7 +1,7 @@
 """Un finto server dell'API per la vera Claude Code: al primo turno chiama lo strumento dato, poi dice «ok». Niente rete, niente quota.
   fake_api.py FILE_PORTA JSON_STRUMENTO FILE_RICHIESTE [TOKEN_IN_CACHE]   (nel terzo, una riga JSON per ogni tool_result ricevuto;
-  il quarto e' quanto della conversazione risulta gia' in cache)"""
-import json,sys
+  il quarto e' quanto della conversazione risulta gia' in cache; FAKE_API_WAIT_FOR = un file da aspettare prima di chiamare lo strumento)"""
+import json,os,sys,time
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 TOOL=json.loads(sys.argv[2])
 USAGE={"input_tokens":1,"output_tokens":1,**({"cache_read_input_tokens":int(sys.argv[4])} if len(sys.argv)>4 else {})}
@@ -19,6 +19,7 @@ class H(BaseHTTPRequestHandler):
             d=json.dumps({"input_tokens":10}).encode(); s.send_response(200); s.send_header("content-type","application/json"); s.send_header("content-length",str(len(d))); s.end_headers(); s.wfile.write(d); return
         done=any(isinstance(m.get("content"),list) and any(x.get("type")=="tool_result" for x in m["content"]) for m in b.get("messages") or [])
         use=bool(b.get("tools")) and any(t.get("name")==TOOL["name"] for t in b["tools"]) and not done
+        while use and os.environ.get("FAKE_API_WAIT_FOR") and not os.path.exists(os.environ["FAKE_API_WAIT_FOR"]): time.sleep(.2)
         block={"type":"tool_use","id":"toolu_01","name":TOOL["name"],"input":TOOL["input"]} if use else {"type":"text","text":"ok"}
         msg={"id":"msg_1","type":"message","role":"assistant","model":b.get("model") or "x","content":[block],"stop_reason":"tool_use" if use else "end_turn","stop_sequence":None,"usage":USAGE}
         if not b.get("stream"):

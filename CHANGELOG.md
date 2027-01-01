@@ -2,6 +2,12 @@
 
 ## 0.3.x
 
+- **0.8.307 — 2027-01-01: a question of an MCP server stays on the phone while it is open in the terminal, and no longer blocks the session unseen; contract 1.200 (supervisor-domanda-mcp-resta-01-01).**
+  - After 120 seconds without an answer the card went away, but the question stayed open in the terminal. Hours later it covered a permission: the phone said «not recognized» and nothing could be done. Now the card stays until the question is closed.
+  - The phone can still answer: the values are written in the dialog in the terminal, and each one is read back before confirming. If the dialog does not take one, nothing is confirmed and the card stays. supervisor never answers by itself.
+  - A permission with such a question on top says so, and which one (`covered_by`). Once the question is answered, the permission gets its buttons back.
+  - The card goes away with an answer from either side, with the end of the session, or when the server takes the question back.
+  - Tests: `elicit-verify.py` E6-E10, `permesso-verify.py` permesso_coperto, `elicit-vero-verify.py` EV1-EV7 with the real Claude Code.
 - **0.8.306 — 2027-01-01: the evening recap no longer makes a clean project look unsaved (supervisor-recap-non-conta-01-01); «Close now» works also with a question on screen (supervisor-observe-01-01).**
   - The evening recap adds a line to `docs/recap.md` of every project of the day, also of the closed ones. The day after, a clean project came back as «closed with 1 file not committed». That file (`recap.project_log`) no longer counts and is not listed, in the closing of a session and in the suggestions. All the other files count as before. supervisor still does not commit it.
   - «Close now» (`close` with `when: "immediate"`) was refused for a session with its window open and a question on screen. Now the session closes from its tab, and the question ends with it, as the contract says. A plain close still refuses. `supervisor close` has `--question` for this.

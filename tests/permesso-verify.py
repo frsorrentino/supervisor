@@ -75,6 +75,42 @@ _over = _fit(9000)["sessions"][0]["question"]
 T.check("permesso_esplicito over the cap whatever is dropped: body stays", _over.get("body") and _over.get("what"), str(_over))
 st2 = S.build_state(dict(src(), questions={"atlas": {"tool": "AskUserQuestion", "text": "Quale?", "options": ["A", "B"], "asked_at": 100}}), 200)
 T.check("permesso_esplicito a plain question gains no field", "what" not in st2["sessions"][0]["question"] and "body" not in st2["sessions"][0]["question"], str(st2["sessions"][0]["question"]))
+# 01/01/2027 (supervisor-domanda-mcp-resta-01-01): la domanda di un server MCP aperta nel terminale copre il permesso. Il relay scriveva
+# dialog-unreadable e la scheda non diceva perche'; schermi di tests/fixtures/mcp-dialogs.txt
+SCR = {x.split("\n", 1)[0]: x.split("\n", 1)[1] for x in (T.ROOT / "tests/fixtures/mcp-dialogs.txt").read_text().split("=== ")[1:]}
+(tmp / "s/elicit").mkdir(parents=True, exist_ok=True)
+(tmp / "s/elicit/e-1a2b.json").write_text(json.dumps({"id": "e-1a2b", "session": "atlas", "session_id": "S", "server": "deposito", "mode": "form", "fields": [], "asked_at": 50, "where": "terminal", "terminal_at": 170,
+                                                     "expires_at": 90000, "message": "deposito recorded 1 error of its own tools. Send it?\nNothing leaves"}))
+
+
+def coperto(schermo, name="atlas"):
+    RL.run_cm = lambda *a, **k: (0, json.dumps({"readable": bool(A.parse(schermo))}))
+    RL.pane_screen = lambda _n: schermo
+    q = {"tool": "Bash", "text": "Bash {}", "options": [], "asked_at": 100, **RL.permission_body(name, "Bash", {"command": "touch prova-uno", "description": "Crea il file di prova"})}
+    RL.permission_state(name, q, None, 200)
+    return q
+
+
+RL._load("cm-sessions")
+q = coperto(SCR["coperto"])
+T.check("permesso_coperto the card says which question covers the permission, and carries its id; what is approved stays",
+        q.get("covered_by") == {"server": "deposito", "id": "e-1a2b"} and q.get("unreadable") is True and "«deposito recorded 1 error of its own tools. Send it?»" in q["text"] and q["what"] == "Crea il file di prova: touch prova-uno", str(q))
+T.check("permesso_coperto it is not a dialog that supervisor does not recognize: no screen saved", not (tmp / "s/dialogo-non-riconosciuto.txt").exists(), "")
+q2 = coperto(SCR["misto"])
+T.check("permesso_coperto a question without a card (another one, or a form the phone cannot show): the server all the same, no id", q2.get("covered_by") == {"server": "deposito"} and "Which environment?" in q2["text"], str(q2))
+spazio = SCR["misto"].replace("→ to expand", "space to toggle")
+T.check("permesso_coperto the cursor on a yes/no of the form («space to toggle»): not a question of `supervisor answer`", A.parse(spazio) is None and coperto(spazio).get("covered_by") == {"server": "deposito"}, str(A.parse(spazio)))
+st3 = S.build_state(dict(src(), questions={"atlas": dict(src()["questions"]["atlas"], **q)}), 200)
+T.check("permesso_coperto /state: the question and the attention entry carry covered_by", st3["sessions"][0]["question"].get("covered_by") == q["covered_by"] and st3["attention"][0].get("covered_by") == q["covered_by"] and st3["sessions"][0]["question"]["text"] == q["text"], str(st3["attention"]))
+RL.run_cm = lambda *a, **k: (1, "no question") if a[0] == "answer" else (0, "[]")
+RL.last_sessions = lambda: {"atlas": {"question": dict(q)}}
+no = RL.execute({"op": "answer", "session": "atlas", "arg": "1", "by": "phone-pixel8"})
+T.check("permesso_coperto an answer to the permission from the phone is refused with that sentence", no == (False, q["text"]), str(no))
+q = coperto(real)
+T.check("permesso_coperto once the question is answered the permission is readable again", "covered_by" not in q and "unreadable" not in q, str(q))
+_el = json.loads((T.ROOT / "tests/fixtures/relay/elicitation-terminal.json").read_text())
+T.check("permesso_coperto the contract's sample has what the code sends", set(_el["session_question"]["covered_by"]) == {"server", "id"} and _el["elicitation"]["where"] == "terminal" and _el["elicitation"]["id"] == _el["session_question"]["covered_by"]["id"]
+        and "Contract 1.200" in (T.ROOT / "details/relay.md").read_text(), "")
 _fx = json.loads((T.ROOT / "tests/fixtures/relay/question-permission.json").read_text())
 T.check("permesso_esplicito the contract's sample has what the code sends", {"what", "body"} <= set(_fx["session_question"]) and _fx["event"]["body"] == _fx["session_question"]["what"], "")
 T.finish()

@@ -988,6 +988,34 @@ def settle_waiting():
     return n
 
 
+_ELICIT = []
+
+
+def elicit_mod():
+    """cm-elicit.py, uno per processo: `settle` ricorda la lettura di prima."""
+    if not _ELICIT:
+        _ELICIT.append(_load("cm-elicit"))
+    return _ELICIT[0]
+
+
+def pane_screen(target):
+    """Lo schermo di un riquadro tmux, None se non c'e' piu'."""
+    try:
+        r = subprocess.run(_load("cm-sessions").TMUX + ["capture-pane", "-p", "-t", str(target)], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ""   # non si sa: niente si toglie
+    return r.stdout if r.returncode == 0 else None
+
+
+def settle_elicit():
+    """1.200 (01/01/2027, supervisor-domanda-mcp-resta-01-01): le domande dei server MCP rimaste nel terminale vanno via quando il
+    dialogo non c'e' piu'. ElicitationResult lo dice per una risposta; un server che annulla no."""
+    n = elicit_mod().settle(cm.expand(CFG["state_dir"]), pane_screen, time.time())
+    if n:
+        push_request("elicit-chiusa")
+    return n
+
+
 def question_of(name, tool):
     """(testo intero, [etichette]) dallo schermo via `answer NAME --show` (cm-answer: piè di pagina esclusi)."""
     try:
@@ -1060,6 +1088,13 @@ def permission_state(name, q, prev, now):
     if left is not None:
         at, old = int(now + left), same.get("expires_at")
         q["expires_at"] = old if old and abs(old - at) <= 3 else at
+    over = elicit_mod().dialog(pane_screen(name)) if readable is False and not q["options"] else None
+    if over:   # 1.200: il permesso c'e', ma nel terminale ci sta sopra la domanda di un server MCP
+        mine = [r for r in elicit_mod().pending(cm.expand(CFG["state_dir"]), now) if r.get("session") == name and elicit_mod().is_it(over, r)]
+        server = str(mine[0]["server"]) if mine else over["server"]
+        q.update(unreadable=True, text=M("relay.dialog_covered", name=name, server=server, message=S.one_line(over["message"])[:120]),
+                 covered_by={"server": server, **({"id": mine[0]["id"]} if mine else {})})
+        return
     if readable is False and not q["options"] and now - q["asked_at"] >= UNREADABLE_AFTER_S:
         q["unreadable"] = True
         q["text"] = M("relay.dialog_unreadable", name=name)
@@ -2113,21 +2148,25 @@ def approvals_list():
 
 def elicitations_list(rows, now):
     """1.83 (24/10): le domande aperte dei server MCP (cm-elicit.py, scritte dall'hook Elicitation), con il nome della
-    sessione dello stato: dal session_id del registro, altrimenti il nome tmux scritto dall'hook."""
-    el = _load("cm-elicit")
+    sessione dello stato: dal session_id del registro, altrimenti il nome tmux scritto dall'hook. 1.200: una domanda rimasta nel
+    terminale di una sessione che non c'e' piu' non si mostra."""
+    el = elicit_mod()
     name = lambda r: S.short_name(r.get("name") or r.get("tmux") or "", prefixes())  # noqa: E731 — come build_session
     by_sid = {r.get("session_id"): name(r) for r in rows or [] if r.get("session_id")}
     by_tm = {r.get("tmux"): name(r) for r in rows or [] if r.get("tmux")}
     return [el.for_state(r, by_sid.get(r.get("session_id")) or by_tm.get(r.get("session")) or r.get("session") or None)
-            for r in el.pending(cm.expand(CFG["state_dir"]), int(now))]
+            for r in el.pending(cm.expand(CFG["state_dir"]), int(now))
+            if r.get("where") != "terminal" or any(x.get("status") != "dead" and (x.get("session_id") == r.get("session_id") or x.get("tmux") == r.get("session")) for x in rows or [])]
 
 
 def elicit_answer(cmd, arg):
     """1.83 (24/10): la risposta del telefono a una domanda di un server MCP — `arg` = l'id, `action` accept|decline|
     cancel, `content` i valori per chiave. Solo dai dispositivi accoppiati e dalla web app locale, come ogni op: il
-    file di risposta porta origine «relay» e l'hook della sessione la passa al server."""
-    ok, key, kw = _load("cm-elicit").answer(cm.expand(CFG["state_dir"]), arg, cmd.get("action"), cmd.get("content"),
-                                            cmd.get("by"), cmd.get("device"), int(time.time()))
+    file di risposta porta origine «relay» e l'hook della sessione la passa al server. 1.200: con la domanda gia' nel
+    terminale i valori si scrivono nel dialogo aperto."""
+    el = elicit_mod()
+    ok, key, kw = el.answer(cm.expand(CFG["state_dir"]), arg, cmd.get("action"), cmd.get("content"), cmd.get("by"), cmd.get("device"), int(time.time()),
+                            write=lambda r, action, clean: el.fill(_load("cm-answer").Tmux(r.get("pane") or r.get("session")), r, action, clean))
     return ok, M("relay." + key, **kw)
 
 
@@ -2941,6 +2980,10 @@ class PushWorker(threading.Thread):
                     settle_waiting()
                 except Exception as e:   # noqa: BLE001 — un extra: il worker delle push non deve morire
                     log(f"settle_waiting FAILED: {str(e)[:200]}")
+                try:
+                    settle_elicit()
+                except Exception as e:   # noqa: BLE001
+                    log(f"settle_elicit FAILED: {str(e)[:200]}")
             if time.monotonic() - trimmed >= TRIM_EVERY_S:   # 30/10: la memoria liberata da push e letture torna al sistema
                 _trim()
                 trimmed = time.monotonic()
@@ -4640,7 +4683,7 @@ def serve():
 
 # 28/10: anche cm-system.py, che il demone tiene caricato (1.90) — senza, la 0.8.76 restava fuori fino al riavvio
 # 24/11/2026 (supervisor-relay-256kb-24-11): anche le due parti nuove, eseguite nel namespace del relay come cm-relay-cmds.py
-CODE_FILES = ("cm-relay.py", "cm-relay-cmds.py", "cm-relay-guest.py", "cm-relay-sessions.py", "cm-relay-measure.py", "cm-relay-state.py", "cm-relay-crypto.py", "cm-relay-web.py", "cm-core.py", "cm-chat-files.py", "cm-diff.py", "cm-system.py", "cm-plugins.py", "cm-kpi.py", "cm-webpush.py", "cm-showpath.py", "cm-notes.py")
+CODE_FILES = ("cm-relay.py", "cm-relay-cmds.py", "cm-relay-guest.py", "cm-relay-sessions.py", "cm-relay-measure.py", "cm-relay-state.py", "cm-relay-crypto.py", "cm-relay-web.py", "cm-core.py", "cm-chat-files.py", "cm-diff.py", "cm-system.py", "cm-plugins.py", "cm-kpi.py", "cm-webpush.py", "cm-showpath.py", "cm-notes.py", "cm-elicit.py")
 STALE_S = 180
 # 17/11/2026 (supervisor-avvisi-telegram-17-11): la guardia spinge a STALE_S, ma su Telegram va solo un guasto che dura da
 # relay.alarm_after_s (15 minuti): il 17/11 fino alle 12:14 nove «stato fermo da 3 min» che la guardia risolveva da sola

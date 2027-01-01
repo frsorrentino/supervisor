@@ -679,6 +679,8 @@ def build_session(row, src):
             question["expires_at"], question["urgent"] = int(q["expires_at"]), True
         if q.get("unreadable"):   # 1.181: il dialogo aspetta ma non si riconosce, da qui non si può rispondere
             question["unreadable"] = True
+        if q.get("covered_by"):   # 1.200: {server, id?}, la domanda di un server MCP aperta sopra il permesso
+            question["covered_by"] = dict(q["covered_by"])
     rt = (src.get("runtime") or {}).get(tmux) or {}
     out = {
         "id": row.get("session_id") or tmux,
@@ -1091,7 +1093,7 @@ def build_state(src, now, fit=True):
     # (`expires_at`); «Fatto» dall'app (op attention_done) chiude needs_you, turn_blocking, turn_failed, quota_limit, task_red
     att = [{"kind": "question", "session": s["name"], "ref": s["question"]["id"],
             "title": s["question"].get("what") or s["question"].get("preview") or s["question"]["text"][:200], "since": s["question"]["asked_at"], "closes": "answer",
-            **{k: s["question"][k] for k in ("urgent", "expires_at", "unreadable") if s["question"].get(k)}}
+            **{k: s["question"][k] for k in ("urgent", "expires_at", "unreadable", "covered_by") if s["question"].get(k)}}
            for s in sessions if s.get("question")]
     att += [dict({"kind": "needs_you", "session": s["name"], "ref": s["name"], "title": redact_preview(s["needs_you"]["reason"]), "since": s["needs_you"]["at"],
                   "closes": "check" if s["needs_you"].get("until") else "prompt"},

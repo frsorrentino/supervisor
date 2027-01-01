@@ -1,0 +1,50 @@
+{
+  "_doc": "Contratto 1.200: una domanda di un server MCP rimasta nel terminale (where) e il permesso che ci sta sotto (covered_by).",
+  "elicitation": {
+    "id": "e-4f1c2a9b7d30",
+    "session": "atlas-shop",
+    "server": "tracker",
+    "message": "tracker recorded 1 error of its own tools. Send it?",
+    "mode": "form",
+    "asked_at": 1789214000,
+    "expires_at": 1789300400,
+    "where": "terminal",
+    "fields": [
+      {
+        "key": "choice",
+        "title": "Send the report?",
+        "required": true,
+        "kind": "choice",
+        "options": [
+          {
+            "value": "Send",
+            "label": "Send"
+          },
+          {
+            "value": "Not now",
+            "label": "Not now"
+          }
+        ]
+      }
+    ]
+  },
+  "session_question": {
+    "id": "q-1789214400-1",
+    "kind": "permission",
+    "text": "“atlas-shop” asks for a permission, but a question of “tracker” covers it in the terminal: “tracker recorded 1 error of its own tools. Send it?”. Answer that one first, then the permission can be read",
+    "options": [],
+    "tier": "low",
+    "asked_at": 1789214400,
+    "what": "Publish the docs: git push origin main",
+    "body": "Publish the docs\ngit push origin main",
+    "unreadable": true,
+    "covered_by": {
+      "server": "tracker",
+      "id": "e-4f1c2a9b7d30"
+    }
+  },
+  "refused": {
+    "ok": false,
+    "text": "e-4f1c2a9b7d30: the terminal did not take the answer (Must be a valid email address, e.g. user@example.com), the question is still open"
+  }
+}

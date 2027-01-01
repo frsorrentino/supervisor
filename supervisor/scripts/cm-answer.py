@@ -47,6 +47,7 @@ def _load(name):
 
 cm = _load("cm-config")
 sessions = _load("cm-sessions")
+elicit = _load("cm-elicit")
 CFG = cm.load(warn=False)
 M = lambda k, **kw: cm.msg(CFG, k, **kw)  # noqa: E731
 # il cursore e' «❯»; nella console di Windows Claude Code lo disegna «>» (09/10, sessioni su un altro host)
@@ -185,7 +186,9 @@ def background(name):
 def parse(text):
     """(header, domanda, [(n, label, corrente, descrizione)], footer presente). Le opzioni sono le righe
     «n. label»; la descrizione sotto (indentata, senza numero) si raccoglie (12/09: sul polso e' il testo che
-    i tasti non possono mostrare)."""
+    i tasti non possono mostrare). 01/01/2027: la domanda di un server MCP non e' di qui, si risponde con cm-elicit."""
+    if elicit.dialog(text):
+        return None
     lines = without_countdown(text)[0].splitlines()
     ask = next((i for i, l in enumerate(lines) if FOOTER.lower() in l.lower()), None)
     if ask is None:   # 2.1.355: a scelta multipla il piè è «↑/↓ to navigate · space to toggle · esc to cancel»

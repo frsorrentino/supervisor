@@ -1,0 +1,79 @@
+=== coperto
+● La pagina è online con le correzioni. Manca la versione per il telefono: la
+  build è in corso.
+
+● Confronto le immagini prima e dopo
+  ⎿  $ cd /tmp/progetto-inventato; for p in $(git diff --name-only HEAD~1); do b=$(basename $p .png); done
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  MCP server “deposito” requests your input
+  deposito recorded 1 error of its own tools. Send it?
+  Nothing leaves without your choice here. Below is the exact text, already anonymous.
+  Always anonymous: sends this one and, from now on, new errors go out the same way.
+  … (+5 more lines)
+
+  ❯ Send the anonymized report?*: ▸ not set
+
+    Accept    Decline
+
+  ↑/↓ to navigate · backspace to unset · → to expand · esc to cancel
+=== aperto
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  MCP server “deposito” requests your input
+  deposito recorded 1 error of its own tools. Send it?
+  Nothing leaves without your choice here. Below is the exact text, already anonymous.
+  Always anonymous: sends this one and, from now on, new errors go out the same way.
+  … (+5 more lines)
+
+  ❯ Send the anonymized report?*: ▾
+                             ❯ ◯ Send
+                               ◯ Always anonymous
+                               ◯ Not now
+
+    Accept    Decline
+
+  ↑/↓ to navigate · backspace to unset · space to select · esc to cancel
+=== misto
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  MCP server “deposito” requests your input
+  Which environment?
+
+  ❯ Environment*:  ▸ not set
+    Confirm*:      No
+    count:         not set
+    note:          not set
+                   Why
+
+    Accept    Decline
+
+  ↑/↓ to navigate · backspace to unset · → to expand · esc to cancel
+=== stretto
+────────────────────────────────────────────
+  MCP server “depo…” requests your input
+  Testi
+
+      Un titolo davvero molto lungo che
+      non sta di si…:
+        parola numero uno e poi molt…
+  ❯   Scelta*:
+        ▸ Una etichetta lunga che non …
+
+    Accept    Decline
+
+  ↑/↓ to navigate · backspace to unset · →
+  to expand · esc to cancel
+=== link
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  MCP server “deposito” wants to open a URL
+
+  Log in to deposito
+
+  https://auth.example.com/login
+
+  ❯ Accept    Decline
+
+  ←/→ to switch · esc to cancel
+=== casella
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · ? for shortcuts

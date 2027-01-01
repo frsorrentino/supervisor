@@ -12,6 +12,13 @@ E4  cm-hook.py Elicitation: senza telefono accoppiato o spenta → niente in usc
     valori; decline → decline; una risposta senza origine «relay» non vale; senza risposta in wait_s → niente in
     uscita e la domanda sparisce; modo URL → esce subito, la scheda resta fino alla scadenza; schema ignoto → terminale
 E5  cm-hook.py ElicitationResult toglie la scheda della sessione; hooks.json registra i due eventi (timeout 150 e 5)
+01/01/2027 (supervisor-domanda-mcp-resta-01-01, contratto 1.200; col Claude vero: elicit-vero-verify):
+E6  senza risposta in tempo, in una sessione tmux, la domanda resta: where «terminal», 24 ore; nell'istante dello scadere non si perde; la
+    fine della sessione la toglie
+E7  dialog(): i dialoghi veri di tests/fixtures/mcp-dialogs.txt; un testo che li cita, la casella del prompt → None; la domanda giusta
+E8  una risposta al terminale toglie una scheda sola, quella giusta
+E9  settle(): la scheda va via alla seconda lettura con la casella del prompt, o senza riquadro; con un permesso davanti resta
+E10 la risposta del telefono a una domanda nel terminale: passa da `write`, mai due insieme, un rifiuto la lascia aperta
 """
 import importlib.util
 import json
@@ -192,5 +199,98 @@ T.check("E5 hooks.json: Elicitation (all servers, timeout 150 > wait 140 max) an
         [(e.get("matcher"), e["hooks"][0]["timeout"], e["hooks"][0]["command"].split()[-1]) for e in hj["Elicitation"]] == [(None, 150, "Elicitation")]
         and [(e.get("matcher"), e["hooks"][0]["timeout"], e["hooks"][0]["command"].split()[-1]) for e in hj["ElicitationResult"]] == [(None, 5, "ElicitationResult")]
         and EL.WAIT_MAX_S < 150, str(hj.get("Elicitation")))
+
+# E6
+p = subprocess.Popen([sys.executable, str(T.SCRIPTS / "cm-hook.py"), "Elicitation"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                     env=dict(env(), TMUX_PANE="%987654", CM_TMUX_ARGS=f"-L elicit-verify-{os.getpid()}"))
+p.stdin.write(json.dumps(PAY))
+p.stdin.close()
+p.stdin = None
+visti = []
+while p.poll() is None:   # come il relay, che legge lo stato di continuo, anche nell'istante dello scadere
+    visti.append(len(EL.pending(state, time.time())))
+    time.sleep(0.05)
+out, errt = p.communicate()
+q6 = (EL.pending(state, int(time.time())) or [{}])[0]
+T.check("E6 nobody answers in time, the session has a terminal → no output and the question stays: where terminal, 24 h from the question, never missing in between",
+        out == "" and q6.get("where") == "terminal" and q6["expires_at"] - q6["asked_at"] == 86400 and 0 not in visti[visti.index(1):], f"{out}{errt}{q6} {visti[-15:]}")
+s6 = EL.for_state(q6, "atlas")
+T.check("E6 in /state: where, text and fields; pane, schema and session_id stay on the PC", s6.get("where") == "terminal" and [f["key"] for f in s6["fields"]] == ["env", "ok"] and not {"pane", "schema", "session_id", "terminal_at"} & set(s6), str(s6))
+hook("SessionEnd", {"session_id": "sid-other", "reason": "other"})
+n6 = len(open_requests())
+hook("SessionEnd", {"session_id": "sid-h", "reason": "other"})
+T.check("E6 the end of its session removes it, the end of another does not", n6 == 1 and open_requests() == [], str((n6, open_requests())))
+
+# E7
+SCR = {x.split("\n", 1)[0]: x.split("\n", 1)[1] for x in (T.ROOT / "tests/fixtures/mcp-dialogs.txt").read_text().split("=== ")[1:]}
+_d = getattr(EL, "dialog", lambda _t: None)
+D7 = {k: _d(v) or {} for k, v in SCR.items()}
+T.check("E7 the real dialogs: server, first line, mode, where the cursor is, the value, the open list and its entry",
+        [D7["coperto"].get(k) for k in ("server", "message", "mode", "at", "open")] == ["deposito", "deposito recorded 1 error of its own tools. Send it?", "form", "field", False]
+        and EL.value_of(D7["coperto"], "Send the anonymized report?") == "not set" and D7["aperto"]["open"] is True and D7["aperto"]["option"] == "Send"
+        and EL.value_of(D7["misto"], "Environment") == "not set" and EL.value_of(D7["misto"], "Confirm") is None
+        and D7["stretto"]["server"] == "depo…" and EL.value_of(D7["stretto"], "Scelta") == "Una etichetta lunga che non …" and [D7["link"].get(k) for k in ("mode", "at")] == ["url", "accept"], str(D7))
+cita = SCR["coperto"] + SCR["casella"]
+T.check("E7 no dialog: the prompt box, a conversation that quotes one above the prompt, a permission", D7["casella"] == {} and _d(cita) is None and _d((T.ROOT / "tests/fixtures/permission-dialog-real.txt").read_text()) is None, "")
+R7 = {"id": "e-7", "server": "deposito", "mode": "form", "message": "deposito recorded 1 error of its own tools. Send it?\nNothing leaves"}
+T.check("E7 it is this question: same server, first line and mode; another one is not", EL.is_it(D7["coperto"], R7) and not EL.is_it(D7["misto"], R7) and not EL.is_it(D7["coperto"], dict(R7, server="altro"))
+        and not EL.is_it(D7["coperto"], dict(R7, mode="url")) and not EL.is_it(None, R7), "")
+
+# E8
+s8 = tmp / "s8"
+(s8 / "elicit").mkdir(parents=True)
+
+
+def metti(eid, **k):
+    r = {"id": eid, "session": "atlas", "session_id": "sid-8", "server": "tracker", "message": eid, "mode": "form", "asked_at": now, "expires_at": now + 86400, "where": "terminal", "terminal_at": now + 120, "pane": "%1",
+         "fields": [{"key": "env", "title": "env", "required": True, "kind": "text"}], **k}
+    (s8 / "elicit" / f"{eid}.json").write_text(json.dumps({a: b for a, b in r.items() if b is not None}))
+
+
+def ids():
+    return [x["id"] for x in EL.pending(s8, now + 130)]
+
+
+metti("e-a")
+metti("e-b", terminal_at=now + 121)
+metti("e-c", server="other")
+metti("e-d", where=None, terminal_at=None, expires_at=now + 200)
+metti("e-e", terminal_at=now + 125, fields=[{"key": "mail", "title": "mail", "required": True, "kind": "text"}])
+passi = [(EL.resolved(s8, "sid-8", "tracker", "form", {"mail": "x"}), ids()), (EL.resolved(s8, "sid-8", "tracker", "form"), ids()), (EL.resolved(s8, "sid-x", "tracker", "form"), ids())]
+T.check("E8 an answer in the terminal removes one card: the one with those fields, otherwise the first that got there; not another server's, not one the hook still holds",
+        passi == [(1, ["e-a", "e-b", "e-c", "e-d"]), (1, ["e-b", "e-c", "e-d"]), (0, ["e-b", "e-c", "e-d"])], str(passi))
+
+# E10
+metti("e-f", terminal_at=now + 300)
+dentro = []
+
+
+def scrivi(r, action, clean):
+    dentro.append((r["id"], action, clean, EL.answer(s8, "e-f", "decline", None, "x", "phone", now + 130, write=scrivi)[1]))
+    return dentro_esito
+
+
+dentro_esito = (False, "elicit_terminal_failed", {"id": "e-f", "why": "env"})
+a10 = EL.answer(s8, "e-f", "accept", {"env": "prod"}, "x", "phone", now + 130, write=scrivi)
+T.check("E10 a question in the terminal: the values go to `write`, a second answer meanwhile is refused; not taken → the question stays and can be answered again",
+        a10 == dentro_esito and dentro == [("e-f", "accept", {"env": "prod"}, "elicit_already")] and "e-f" in ids() and not list((s8 / "elicit").glob("*.answer.json")), str((a10, dentro, ids())))
+T.check("E10 a missing required value never reaches the terminal", EL.answer(s8, "e-f", "accept", {}, "x", "phone", now + 130, write=scrivi)[1] == "elicit_required" and len(dentro) == 1, str(dentro))
+dentro_esito = (True, "elicit_accepted", {"id": "e-f", "server": "tracker"})
+a10 = EL.answer(s8, "e-f", "accept", {"env": "prod"}, "x", "phone", now + 130, write=scrivi)
+dopo = ids()
+n10 = EL.resolved(s8, "sid-8", "tracker", "form")
+T.check("E10 taken → the card goes at once; the hook's event that follows closes that one, not the question that got there before",
+        a10[0] and "e-f" not in dopo and "e-b" in dopo and n10 == 1 and ids() == dopo, str((a10, dopo, n10, ids())))
+
+# E9
+permesso = (T.ROOT / "tests/fixtures/permission-dialog-real.txt").read_text()
+giri = []
+for quale in (SCR["coperto"], permesso, "", SCR["casella"], permesso, SCR["casella"], SCR["casella"]):
+    giri.append((EL.settle(s8, lambda _p, x=quale: x, now + 130), "e-b" in ids()))
+T.check("E9 the dialog, a permission in front, an unreadable screen: it stays; the prompt box once: it stays; twice in a row: it goes; the one the hook holds is not touched",
+        giri == [(0, True)] * 6 + [(2, False)] and ids() == ["e-d"], str((giri, ids())))
+metti("e-g", terminal_at=now + 127)
+fresco = [EL.settle(s8, lambda _p: None, now + 130) for _ in range(3)]
+T.check("E9 just arrived in the terminal: not judged yet; later, with its pane gone, it goes", fresco == [0, 0, 0] and [EL.settle(s8, lambda _p: None, now + 140) for _ in range(2)] == [0, 1] and "e-g" not in ids(), str((fresco, ids())))
 
 T.finish()
