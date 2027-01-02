@@ -2,6 +2,11 @@
 
 ## 0.3.x
 
+- **0.8.309 — 2027-01-02: a session whose folder is deleted while it is open still reaches the phone (supervisor-cartella-sparita-02-01).**
+  - Claude Code then tells the hooks that the session is in `/`. supervisor took it for a session outside the workspace, which stays private: its outcomes and requests stopped arriving, and the app kept showing the last one from before.
+  - Now the folder the session started in counts, also after the folder is put back. A session started outside the workspace stays private.
+  - The first time, a notice on the phone says that the folder of that session no longer exists. In the quiet hours it makes no sound.
+  - Tests: `cartella-sparita-verify.py` CS1-CS4.
 - **0.8.308 — 2027-01-01: when a question of an MCP server closes, its notification can go away too; contract 1.201 (supervisor-avviso-domanda-chiusa-01-01).**
   - Since 0.8.307 a question stays open for hours. When it closed, no event said so: with the app closed its notification could stay up to 24 hours. Now the relay sends the same quiet `attention_closed` it sends for a card, with the question's id.
   - It is sent once, however the question closed: an answer from either side, the server that takes it back, the end of the session, the 24 hours. No new reminder.

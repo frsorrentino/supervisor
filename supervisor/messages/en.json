@@ -1842,6 +1842,8 @@
   "bg.block_job": "- supervisor bg job of {at}, died with no outcome: {what} (log {log})",
   "bg.block_more": "- and {n} more",
   "bg.block_tail": "Look at the log and the effects (a tag, a commit, a file) to see how far it got; then rerun what is still needed with `supervisor bg -- COMMAND` (it outlives the session, log outside /tmp) or tell the user what was lost. Never take an interrupted job as done.",
+  "hook.folder_gone_title": "{name}: the folder of this session no longer exists",
+  "hook.folder_gone_body": "{dir} was deleted or moved while the session was open. Its messages still arrive here. The session cannot work on the files until the folder is back.",
   "hook.prev_conversation": "PREVIOUS CONVERSATION of “{name}”: {sid} (last written {at}, {mb} MB). This conversation is new. If the earlier work should go on: `supervisor restart arm --resume {sid}` (at the end of the turn the session restarts on it) or /resume {sid} in the terminal. If the clean restart was intended, ignore this line.",
   "hook.master_no_tmux": "MASTER OUTSIDE TMUX: this is the master (folder {root}), but it does not run in tmux. The app sees it, but cannot write to it, restart it or close it. To drive it from the phone, close it and open it again with `supervisor launch {root}`, or with `claude` in a terminal with the shell integration. Tell the user in one line.",
   "hook.times_none": "no times recorded: the hooks write <state_dir>/hook-times.jsonl since 0.8.172, at every run",

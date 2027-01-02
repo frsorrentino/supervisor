@@ -2054,3 +2054,9 @@ Contract 1.201 (01/01/2027, task supervisor-avviso-domanda-chiusa-01-01). Additi
 - It does not say how the question closed. A question that closes before the relay has published it has neither event.
 - No reminder for a question: `attention_reminder` stays as it was.
 - Test: `tests/elicit-verify.py` (E11).
+
+A session whose folder is gone (02/01/2027, supervisor-cartella-sparita-02-01). The contract stays 1.201: no field and no kind is new. When the folder of a session is deleted while it is open, Claude Code gives the hooks `/` as its folder: the session looked out of scope, and its outcomes and requests no longer reached the devices.
+
+- The scope is now judged by the folder the session started in, when the folder of the payload is `/` or the starting one is gone. A session started out of scope stays private.
+- **Event `reminder`** (1.102) also once per session whose folder is gone: `ref` is `folder:<session name>`, `title` says it all, `body` has the folder. `quiet: true` within `tasks.quiet_hours`. No item in `state`, nothing to answer.
+- Test: `tests/cartella-sparita-verify.py` (CS1-CS4).

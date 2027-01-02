@@ -198,6 +198,74 @@ def restart_armed():
         return True
 
 
+def start_cwd(p):
+    """La cartella con cui la sessione e' partita: la sua voce nel registro di Claude Code (<config>/sessions/*.json), altrimenti
+    il primo cwd della trascrizione, che si apre solo se il nome della sua cartella non e' fuori dall'ambito. "" = non si sa."""
+    sid = str(p.get("session_id") or "")
+    if not sid:
+        return ""
+    for f in (Path(os.environ.get("CLAUDE_CONFIG_DIR") or cm.expand("~/.claude")) / "sessions").glob("*.json"):
+        try:
+            e = json.loads(f.read_text())
+            if e.get("sessionId") == sid and e.get("cwd"):
+                return str(e["cwd"])
+        except (OSError, ValueError, AttributeError):
+            continue
+    tr = str(p.get("transcript_path") or "")
+    return cm.transcript_cwd(tr) if tr and cm.transcript_in_scope(CFG, tr) else ""
+
+
+def own_cwd(p):
+    """02/01/2027 (supervisor-cartella-sparita-02-01): una sessione con la cartella cancellata mentre e' aperta riceve da Claude
+    Code cwd «/», anche dopo che la cartella e' stata rimessa. Con «/» era fuori dall'ambito: niente push, e il relay scartava le
+    sue righe del registro. In quel caso `cwd` del payload torna quella di partenza, e l'ambito si giudica da li': una sessione
+    partita fuori resta privata. Torna None quando non c'e' niente da correggere, altrimenti True se la cartella non esiste."""
+    cwd = str(p.get("cwd") or "")
+    if not cwd or (cwd != "/" and os.path.isdir(cwd) and cm.cwd_in_scope(CFG, cwd)):
+        return None   # quasi sempre: un solo stat in piu'
+    start = start_cwd(p)
+    if not start or start == "/" or (cwd != "/" and os.path.isdir(start)):
+        return None
+    p["cwd"] = start
+    return not os.path.isdir(start)
+
+
+def folder_gone(p, gone):
+    """L'avviso alla persona, una volta per ogni volta che la cartella sparisce (un segno in <state>/folder-gone); mai per una
+    sessione privata. Lo manda un figlio staccato: l'hook non aspetta la rete."""
+    name = my_tmux_name() or p.get("session_id") or ""
+    mark_ = STATE / "folder-gone" / re.sub(r"[^A-Za-z0-9_.-]", "_", str(name))[:120]
+    if not gone:
+        mark_.unlink(missing_ok=True)
+        return
+    if PRIVATE or not name or not (CFG.get("relay") or {}).get("enabled"):
+        return
+    try:
+        mark_.parent.mkdir(parents=True, exist_ok=True)
+        with open(mark_, "x") as f:   # due hook insieme: uno solo avvisa
+            f.write(p["cwd"] + "\n")
+        pr = subprocess.Popen([sys.executable, str(HERE / "cm-hook.py"), "FolderGone"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, start_new_session=True, env=dict(os.environ, CM_HOOK_TMUX_NAME=my_tmux_name() or ""))
+        pr.stdin.write(json.dumps({k: p.get(k) for k in ("session_id", "cwd", "transcript_path")}).encode())
+        pr.stdin.close()
+    except (OSError, ValueError):
+        pass
+
+
+def folder_gone_tell(p):
+    """L'evento `reminder` (il titolo dice tutto, come per una caduta di tmux); nelle ore di quiete senza suono."""
+    def load(n):
+        spec = importlib.util.spec_from_file_location(n.replace("-", "_"), HERE / f"{n}.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    if PRIVATE:
+        return
+    name = my_tmux_name() or os.path.basename(p.get("cwd") or "")
+    load("cm-core").relay_event("reminder", M("hook.folder_gone_title", name=name), M("hook.folder_gone_body", dir=cm.contract(p.get("cwd") or "")),
+                                ref=f"folder:{name}", extra={"quiet": True} if load("cm-guard").quiet_now(time.time()) else None)
+
+
 def spawn_late(p, full):
     """Il resto dello Stop in un figlio staccato e a bassa priorita' (StopLate): l'hook risponde senza aspettarlo."""
     try:
@@ -1115,6 +1183,7 @@ def run_event(argv):
     ev = argv[0] if argv else ""
     p = payload()
     sid = p.get("session_id", "")
+    gone = own_cwd(p)
     PRIVATE = not cm.cwd_in_scope(CFG, p.get("cwd") or "")
     _CWD[0] = p.get("cwd") or ""
     fast_cache()
@@ -1126,6 +1195,11 @@ def run_event(argv):
     if ev == "StopLate":
         stop_late(p)
         return 0
+    if ev == "FolderGone":
+        folder_gone_tell(p)
+        return 0
+    if gone is not None and ev != "SessionEnd":
+        folder_gone(p, gone)
     if ev == "SessionStart":
         tmux_guard_env()
         registry_update()
