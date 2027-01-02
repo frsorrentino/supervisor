@@ -27,7 +27,10 @@ TTL_S = 3600   # a browser that is off for longer finds the state when it opens
 JWT_S = 12 * 3600
 RECORD = 4096
 PLAIN_MAX = 3000   # a push service takes 4096 bytes in all
-SILENT_KINDS = ("launched", "answered")   # as on the phone: a session that starts and an answer given do not ring
+# as on the phone, a session that starts and an answer given do not ring. An item closed elsewhere neither (02/01/2027,
+# supervisor-risolto-altrove-02-01): a browser must show something for each push, and «Resolved elsewhere» says nothing to the person
+SILENT_KINDS = ("launched", "answered", "attention_closed")
+CLOSED_S, CLOSED_MAX = 86400, 20   # 1.202: the closed items that the next push names
 _JWT = {}   # (public key, audience) -> (token, expiry)
 
 
@@ -133,14 +136,33 @@ def wanted(ev, followed=()):
     return k not in SILENT_KINDS and (k != "outcome" or ev.get("session") in followed)
 
 
-def payload(ev):
-    """What the service worker shows: title and body already without secrets (`preview`), within PLAIN_MAX bytes."""
+def closed_items(events, still_open, now):
+    """1.202: the items closed in the last CLOSED_S, newest first, one per ref, [{ref, wid?, at}]: the browser removes their
+    notifications born before `at`. `still_open` {ref: since}: the ref of a turn is its session's name, so an item open now can
+    have the ref of a closed one; `at` is then not after its beginning, and its notification stays."""
+    out = {}
+    for e in sorted((e for e in events if e.get("kind") == "attention_closed" and e.get("ref") and float(e.get("ts") or 0) >= now - CLOSED_S), key=lambda e: -float(e["ts"])):
+        ref = str(e["ref"])
+        if ref not in out:
+            out[ref] = {"ref": ref, **({"wid": str(e["wid"])} if e.get("wid") else {}), "at": int(min(float(e["ts"]), float(still_open.get(ref) or e["ts"])))}
+    return list(out.values())[:CLOSED_MAX]
+
+
+def payload(ev, closed=()):
+    """What the service worker shows: title and body already without secrets (`preview`), within PLAIN_MAX bytes; `closed` is
+    what it removes (1.202), and gives way to the text: the oldest first."""
     pv = ev.get("preview") or {}
     out = {"kind": ev.get("kind"), "title": str(pv.get("title") or ev.get("title") or "")[:200], "body": str(pv.get("body") or ev.get("body") or "")[:600],
            "session": ev.get("session"), "key": ev.get("key")}
     out.update({k: "1" for k in ("quiet", "urgent") if ev.get(k)})
     out.update({k: str(ev[k]) for k in ("ref", "wid") if ev.get(k)})
     raw = lambda: json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode()  # noqa: E731
+    if closed:
+        out["closed"] = list(closed)
+    while len(raw()) > PLAIN_MAX and out.get("closed"):
+        out["closed"].pop()
+        if not out["closed"]:
+            del out["closed"]
     while len(raw()) > PLAIN_MAX and out["body"]:
         out["body"] = out["body"][:len(out["body"]) * 3 // 4]
     return raw()
@@ -161,7 +183,7 @@ def post(endpoint, body, headers, context=None):
         return e.code
 
 
-def send(directory, subs, events, followed=(), context=None, log=lambda t: None):
+def send(directory, subs, events, followed=(), context=None, log=lambda t: None, closed=()):
     """The events that ring to every subscription {uid: {endpoint, p256dh, auth}}. → the uids whose subscription is over. The log
     never has the address: whoever knows it can write to that browser."""
     ring, key = [e for e in events if wanted(e, followed)], private_key(directory)
@@ -174,7 +196,7 @@ def send(directory, subs, events, followed=(), context=None, log=lambda t: None)
             continue
         for e in ring:
             try:
-                code = post(s["endpoint"], encrypt(payload(e), s["p256dh"], s["auth"]), {
+                code = post(s["endpoint"], encrypt(payload(e, closed), s["p256dh"], s["auth"]), {
                     "Authorization": authorization(key, s["endpoint"]), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream",
                     "TTL": str(TTL_S), "Urgency": "low" if e.get("quiet") else "high"}, context)
             except (OSError, ValueError, KeyError, TypeError) as ex:   # the network, or a broken subscription: the others go on

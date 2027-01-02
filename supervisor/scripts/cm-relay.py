@@ -744,8 +744,15 @@ def web_push(events, wait=False):
     In un thread: un servizio lento non ferma la push dopo (un processo breve lo aspetta prima di uscire)."""
     def go():
         try:
-            followed = {s.get("name") for s in ((read_json(rdir() / "last-state.json", {}).get("full") or {}).get("sessions") or []) if s.get("followed")}
-            for uid in webpush_mod().send(rdir(), webpush_subs(), events, followed, ssl_ctx(), log):
+            full, wp = read_json(rdir() / "last-state.json", {}).get("full") or {}, webpush_mod()
+            followed = {s.get("name") for s in full.get("sessions") or [] if s.get("followed")}
+            if not any(wp.wanted(e, followed) for e in events):
+                return
+            still = {}   # 1.202: le voci aperte, con l'inizio della piu' vecchia per ref
+            for x in full.get("attention") or []:
+                still[str(x.get("ref"))] = min(float(x.get("since") or 0), still.get(str(x.get("ref")), float("inf")))
+            closed = wp.closed_items(read_json(local_dir() / "events.json", {}).values(), still, time.time())
+            for uid in wp.send(rdir(), webpush_subs(), events, followed, ssl_ctx(), log, closed):
                 rtdb("DELETE", f"push/{uid}")
                 _WP_SUBS["subs"].pop(uid, None)
                 log(f"web push {uid[:6]}: iscrizione finita, tolta")
@@ -2860,7 +2867,8 @@ FCM_ATTENTION_KINDS = ("attention_reminder", "attention_closed")
 
 def fcm_attention(kind, ev):
     """1.160 (23/11/2026): la sveglia di un promemoria e della sua chiusura porta ref e wid, cosi' il service worker della
-    web (che non legge /events) toglie la notifica giusta; per gli altri eventi niente."""
+    web (che non legge /events) toglie la notifica giusta; per gli altri eventi niente. 1.202: ai browser la chiusura non va
+    piu' (cm-webpush, SILENT_KINDS); telefono e orologio tolgono la notifica in silenzio, come prima."""
     if kind not in FCM_ATTENTION_KINDS:
         return {}
     return {k: str(ev[k]) for k in ("ref", "wid") if ev.get(k)}

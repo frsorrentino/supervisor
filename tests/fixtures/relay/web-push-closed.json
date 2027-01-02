@@ -1,0 +1,24 @@
+{
+  "_comment": "Contract 1.202: what the service worker reads in a web push. `closed` is optional: the items closed in the last 24 hours, newest first, at most 20, one per `ref`. Close the notifications of the same `ref` or `wid` whose event is BEFORE `at` (the epoch in front of their `key`, which is also their tag). `atlas` is here on purpose: its turn of 1798880074 is closed, the one of this push is open and stays.",
+  "push": {
+    "kind": "turn_blocking",
+    "title": "✋ atlas",
+    "body": "Which of the two drafts do I publish?",
+    "session": "atlas",
+    "key": "1798884000_412",
+    "ref": "atlas",
+    "closed": [
+      {"ref": "q-1798882000-1", "wid": "w43325e36d3", "at": 1798882120},
+      {"ref": "atlas", "wid": "w61725245c5", "at": 1798880108},
+      {"ref": "w0d61d57088", "wid": "w0d61d57088", "at": 1798878013},
+      {"ref": "e-7f3a91", "at": 1798875500}
+    ]
+  },
+  "shown_before": [
+    {"tag": "1798880074_405", "data": {"ref": "atlas", "wid": null}, "closes": true},
+    {"tag": "1798880090_406", "data": {"ref": "atlas", "wid": "w61725245c5"}, "closes": true},
+    {"tag": "1798882003_409", "data": {"ref": "q-1798882000-1", "wid": null}, "closes": true},
+    {"tag": "1798883000_410", "data": {"ref": "w5cafe00001", "wid": "w5cafe00001"}, "closes": false},
+    {"tag": "1798884000_412", "data": {"ref": "atlas", "wid": null}, "closes": false}
+  ]
+}

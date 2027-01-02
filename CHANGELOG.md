@@ -2,6 +2,13 @@
 
 ## 0.3.x
 
+- **0.8.310 — 2027-01-02: «Resolved elsewhere» is no longer a notification in the browser; contract 1.202 (supervisor-risolto-altrove-02-01).**
+  - When an item was closed from another device, the web app received a push for it. A browser has to show something for each push: it showed «Resolved elsewhere», which said nothing about what was resolved, and in Chrome on Linux it stayed.
+  - Now that closure does not go to the browsers. The next push that rings carries `closed`, the items closed in the last 24 hours (at most 20), and the web app removes their notifications.
+  - A session can have a closed item and a new one under the same name: the notification of the new one stays.
+  - Phone and watch do not change: they already removed the notification without a word.
+  - The app's side is app-risolto-altrove-02-01.
+  - Tests: `risolto-altrove-verify.py` RA1-RA6.
 - **0.8.309 — 2027-01-02: a session whose folder is deleted while it is open still reaches the phone (supervisor-cartella-sparita-02-01).**
   - Claude Code then tells the hooks that the session is in `/`. supervisor took it for a session outside the workspace, which stays private: its outcomes and requests stopped arriving, and the app kept showing the last one from before.
   - Now the folder the session started in counts, also after the folder is put back. A session started outside the workspace stays private.

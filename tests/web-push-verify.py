@@ -8,7 +8,7 @@ WP4 che cosa suona: un esito solo di una sessione seguita, mai «avviata» o «r
     sta nei limiti
 WP5 una push del relay: ogni browser iscritto riceve gli eventi e li apre con la sua chiave; una iscrizione finita (404, 410) si
     toglie; un servizio sconosciuto, un dispositivo non accoppiato o una iscrizione illeggibile no, e gli altri si'
-WP6 un evento fuori dal giro (promemoria, «chiusa») con ref e wid; «Scollega» toglie l'iscrizione
+WP6 un evento fuori dal giro (un promemoria) con ref e wid («chiusa» non va ai browser: risolto-altrove-verify); «Scollega» toglie l'iscrizione
 WP7 lo stato porta push.vapid solo con Firebase; il registro non ha mai l'indirizzo; le regole del database: ognuno la propria
 WP8 contratto 1.196 in details/relay.md
 """
@@ -183,10 +183,10 @@ T.check("WP5 the subscriptions that are over leave /push; the others stay; an un
 
 # ------------------------------------------------------------------ WP6
 SENT.clear()
-RL.emit("attention_closed", "atlas", "", ref="r9", session="atlas", extra={"wid": "w9", "quiet": True})
+RL.emit("attention_reminder", "atlas", "", ref="r9", session="atlas", extra={"wid": "w9", "quiet": True})
 settle()
 x6 = who("ipad")
-T.check("WP6 an event outside the round arrives too, quiet, with ref and wid", len(x6) == 1 and {k: x6[0].get(k) for k in ("kind", "ref", "wid", "quiet")} == {"kind": "attention_closed", "ref": "r9", "wid": "w9", "quiet": "1"}
+T.check("WP6 an event outside the round arrives too, quiet, with ref and wid", len(x6) == 1 and {k: x6[0].get(k) for k in ("kind", "ref", "wid", "quiet")} == {"kind": "attention_reminder", "ref": "r9", "wid": "w9", "quiet": "1"}
         and all(h_["Urgency"] == "low" for _, _, h_ in SENT) and len(SENT) == 2, f"{x6} {len(SENT)}")
 DB["allowed"] = {u: True for u in B}
 RL.unpair("ipad")

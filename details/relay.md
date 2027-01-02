@@ -2060,3 +2060,12 @@ A session whose folder is gone (02/01/2027, supervisor-cartella-sparita-02-01). 
 - The scope is now judged by the folder the session started in, when the folder of the payload is `/` or the starting one is gone. A session started out of scope stays private.
 - **Event `reminder`** (1.102) also once per session whose folder is gone: `ref` is `folder:<session name>`, `title` says it all, `body` has the folder. `quiet: true` within `tasks.quiet_hours`. No item in `state`, nothing to answer.
 - Test: `tests/cartella-sparita-verify.py` (CS1-CS4).
+
+Contract 1.202 (02/01/2027, task supervisor-risolto-altrove-02-01). Additive, `v` stays 1. Only the web push of 1.196 changes: a browser must show a notification for each push, so a closed item became «Resolved elsewhere» on the screen.
+
+- **`attention_closed` is no longer sent as a web push.** The event in `/events`, the FCM wake-up with `ref` and `wid`, and the state are as before.
+- **`closed`, optional, in every other web push**: `[{ref, wid?, at}]`, the items closed in the last 24 hours, newest first, at most 20, one per `ref` (its last closure). Absent when there is none. Within the 3000 bytes of the message the oldest ones go first, then `body` gets shorter.
+- **Rule for the service worker**: close the notifications with the same `ref` or `wid` whose event is **before `at`** (strictly; the epoch in front of `_` in their `key`), then show the one of this push. Ignore an entry without `at`.
+- `at` is there because the `ref` of `turn_blocking`, `needs_you` and `turn_failed` is the session's name: without it, a closure of two hours ago would remove the notification of the item that is open now. When such an item is open, `at` is not after its `since`.
+- With the page open the app does not need `closed`: it sees the item leave the state. The same caution about `ref` applies.
+- Fixture: `web-push-closed.json`, with the notifications that go and the ones that stay. Test: `tests/risolto-altrove-verify.py` (RA1-RA6).
